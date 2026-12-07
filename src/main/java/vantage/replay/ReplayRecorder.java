@@ -230,23 +230,34 @@ public final class ReplayRecorder {
             return;
         }
         long at = System.nanoTime();
-        com.mojang.blaze3d.systems.GpuDevice device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
-        com.mojang.blaze3d.systems.CommandEncoder encoder = device.createCommandEncoder();
-        com.mojang.blaze3d.buffers.GpuBuffer buffer = device.createBuffer(() -> "Vantage video frame", USAGE_READBACK, (long) frameBytes);
-        encoder.copyTextureToBuffer(mc.gameRenderer.mainRenderTarget().getColorTexture(), buffer, 0L, () -> {
-            com.mojang.blaze3d.buffers.GpuBufferSlice.MappedView view = null;
+        // Minecraft's screenshot copy: the image arrives top-down, ffmpeg expects bottom-up rows
+        net.minecraft.client.Screenshot.takeScreenshot(mc.getMainRenderTarget(), image -> {
             try {
-                view = buffer.map(true, false);
-                deliver(view.data(), at);
+                if (image.getWidth() != width || image.getHeight() != height) return;
+                if (scratch == null) scratch = new byte[frameBytes];
+                byte[] b = scratch;
+                int i = 0;
+                for (int y = height - 1; y >= 0; y--) {
+                    for (int x = 0; x < width; x++) {
+                        int argb = image.getPixel(x, y);
+                        b[i++] = (byte) (argb >> 16);
+                        b[i++] = (byte) (argb >> 8);
+                        b[i++] = (byte) argb;
+                        b[i++] = (byte) 0xFF;
+                    }
+                }
+                deliver(ByteBuffer.wrap(b), at);
             } catch (Throwable t) {
                 vantage.Vantage.LOG.debug("frame readback failed", t);
             } finally {
-                if (view != null) view.close();
-                buffer.close();
+                image.close();
             }
-        }, 0);
-        encoder.submit();
+        });
+
     }
+
+    private byte[] scratch;            // 1.21.5 to 1.21.10: one frame, converted from the screenshot image
+    private ByteBuffer direct;         // 1.21.4 and older: one frame read from the framebuffer
 
     /** Hands a finished frame to the writer, repeated as often as needed to keep real time. */
     private void deliver(ByteBuffer data, long atNanos) {
