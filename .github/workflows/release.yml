@@ -1,12 +1,10 @@
-# Publishes the mod jar as a GitHub release on every push to main.
+# Publishes the mod jar as a GitHub release. Runs only when started by hand
+# (Actions > release > Run workflow); pushes to main never release.
 # - A new mod_version in gradle.properties makes a new release, tagged v<version>, with notes
 #   listing the merged changes.
-# - A push that keeps the same version replaces the jar on that version's release, so the
-#   download is always the newest build.
+# - Running it again with the same version replaces the jar on that version's release.
 name: release
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
