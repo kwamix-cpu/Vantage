@@ -2,7 +2,7 @@ package vantage.compat;
 
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 
 /**
  * Base for Vantage's screens: the same drawing and input methods on every Minecraft version.
@@ -27,15 +27,15 @@ public abstract class VScreen extends Screen {
 
     protected boolean onKeyUp(int key) { return false; }
 
-    protected final void drawVanilla(Gfx g, int mx, int my, float delta) { super.extractRenderState(g.raw, mx, my, delta); }
+    protected final void drawVanilla(Gfx g, int mx, int my, float delta) { super.render(g.raw, mx, my, delta); }
 
-    protected final void drawVanillaBackground(Gfx g, int mx, int my, float delta) { super.extractBackground(g.raw, mx, my, delta); }
-
-    @Override
-    public final void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) { draw(new Gfx(g), mx, my, delta); }
+    protected final void drawVanillaBackground(Gfx g, int mx, int my, float delta) { super.renderBackground(g.raw, mx, my, delta); }
 
     @Override
-    public final void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) { drawBackground(new Gfx(g), mx, my, delta); }
+    public final void render(GuiGraphics g, int mx, int my, float delta) { draw(new Gfx(g), mx, my, delta); }
+
+    @Override
+    public final void renderBackground(GuiGraphics g, int mx, int my, float delta) { drawBackground(new Gfx(g), mx, my, delta); }
 
     @Override
     public final boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent e, boolean doubled) {
