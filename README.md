@@ -1,13 +1,28 @@
 # Vantage 1.0
 
-A client-side Fabric mod for Minecraft 26.2 by **KwamiX**.
+A client-side Fabric mod for Minecraft 1.21.x and 26.2 by **KwamiX**.
 Fight tracking, a configurable PvP HUD, BetterHitReg, and 3D / map replays of every fight.
+
+## Supported versions
+
+| Minecraft | Java | Status |
+|---|---|---|
+| 26.2 | 25 | Ready |
+| 1.21.11 | 21 | In testing |
+| 1.21.10, 1.21.9, 1.21.8, 1.21.4, 1.21.1 | 21 | Planned |
 
 ## Build
 
     ./gradlew build
 
-The mod jar is in `build/libs/`. Needs Java 25 and Fabric API.
+This builds a jar for every version, each in `versions/<version>/build/libs/`. To build just one:
+`./gradlew :1.21.11:build`. Needs Java 25 (it also builds the Java 21 versions) and an internet connection
+for the first build.
+
+One source tree serves every version through [Stonecutter](https://stonecutter.kikugie.dev).
+Code that differs between versions is marked with `//? if` comments and kept to a few files,
+mostly in `vantage.compat`. In IntelliJ, switch the version you're working on with the Gradle
+tasks under *stonecutter* ("Set active project to ...").
 
 ## In game
 
@@ -27,6 +42,7 @@ Everything is stored in `config/vantage/`:
 | Package | What's in it |
 |---|---|
 | `vantage` | Entry point and commands |
+| `vantage.compat` | Drawing, screens and game calls that differ between Minecraft versions |
 | `vantage.config` | Typed options (`Prefs`) saved to `settings.json` |
 | `vantage.data` | Saved fights and opponents (`Store`) |
 | `vantage.combat` | Hit grading, fight tracking, BetterHitReg |

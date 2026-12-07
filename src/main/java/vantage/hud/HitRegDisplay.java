@@ -1,11 +1,11 @@
 package vantage.hud;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vantage.combat.FightTracker;
 import vantage.combat.HitReg;
 import vantage.config.BoolOption;
 import vantage.ui.Theme;
+import vantage.compat.Gfx;
 
 /** BetterHitReg: how many of your hits the server registered this session, and how fast. */
 public final class HitRegDisplay extends HudModule {
@@ -24,7 +24,7 @@ public final class HitRegDisplay extends HudModule {
 
     @Override public boolean active() { return !onlyFights.on() || FightTracker.active(); }
 
-    @Override public void draw(GuiGraphicsExtractor g, Font f, boolean p) {
+    @Override public void draw(Gfx g, Font f, boolean p) {
         int ok = p ? 18 : HitReg.sOk, tried = p ? 20 : HitReg.sOk + HitReg.sFail, d = p ? 84 : HitReg.sDelayAvg();
         int col = tried == 0 ? Theme.LABEL : ok * 10 >= tried * 9 ? Theme.GOOD : ok * 10 >= tried * 7 ? Theme.WARN : Theme.BAD;
         String v = Theme.pct(ok, tried) + (delay.on() && d > 0 ? " · " + d + "ms" : "");

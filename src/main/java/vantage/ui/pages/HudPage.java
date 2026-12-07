@@ -13,6 +13,7 @@ import vantage.ui.Widgets;
 
 import java.util.ArrayList;
 import java.util.List;
+import vantage.compat.Mc;
 
 /** Every HUD module as a tile: switch it on or off, or open its settings. */
 public final class HudPage extends Page {
@@ -23,7 +24,7 @@ public final class HudPage extends Page {
     @Override public String subtitle() { return "Click a module for its settings"; }
 
     @Override public void build(MenuScreen s, Layout l) {
-        l.row(new Widgets.Button("Edit layout", Theme.Icon.MOVE, true, () -> Minecraft.getInstance().gui.setScreen(new HudEditorScreen(s))),
+        l.row(new Widgets.Button("Edit layout", Theme.Icon.MOVE, true, () -> Mc.setScreen(new HudEditorScreen(s))),
                 new Widgets.Button("Reset layout", Theme.Icon.RESET, false, () -> { Hud.resetAllLayouts(); s.toast("Every module is back in its starting place."); }));
         l.gap(4);
         List<Widget> tiles = new ArrayList<>();

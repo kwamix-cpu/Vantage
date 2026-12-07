@@ -23,3 +23,7 @@ run/
 # OS
 .DS_Store
 Thumbs.db
+
+# Stonecutter: per-version build output
+versions/*/build/
+versions/*/.gradle/

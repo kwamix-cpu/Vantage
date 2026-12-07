@@ -1,11 +1,11 @@
 package vantage.hud;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vantage.combat.FightTracker;
 import vantage.config.BoolOption;
 import vantage.config.IntOption;
 import vantage.ui.Theme;
+import vantage.compat.Gfx;
 
 /** Your current combo next to the crosshair. */
 public final class ComboCounter extends HudModule {
@@ -26,7 +26,7 @@ public final class ComboCounter extends HudModule {
         return FightTracker.comboLive() && FightTracker.combo >= min.i();
     }
 
-    @Override public void draw(GuiGraphicsExtractor g, Font f, boolean p) {
+    @Override public void draw(Gfx g, Font f, boolean p) {
         int w = width(f);
         panel(g, w, height(f), false);
         centered(g, f, String.valueOf(p ? 7 : FightTracker.combo), w / 2, 2, highlight());

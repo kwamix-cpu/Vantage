@@ -1,7 +1,6 @@
 package vantage.hud;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vantage.combat.FightTracker;
 import vantage.combat.HitReg;
 import vantage.config.BoolOption;
@@ -10,6 +9,7 @@ import vantage.ui.Theme;
 
 import java.util.ArrayList;
 import java.util.List;
+import vantage.compat.Gfx;
 
 /** The scoreboard-style panel with live stats for the current fight. */
 public final class FightPanel extends HudModule {
@@ -90,7 +90,7 @@ public final class FightPanel extends HudModule {
         return out;
     }
 
-    @Override public void draw(GuiGraphicsExtractor g, Font f, boolean p) {
+    @Override public void draw(Gfx g, Font f, boolean p) {
         int w = width(f), h = height(f);
         panel(g, w, h, true);
         int y = 4;

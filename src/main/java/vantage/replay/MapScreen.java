@@ -7,17 +7,17 @@ import vantage.config.Prefs;
 import vantage.combat.HitQuality;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import vantage.compat.Gfx;
+import vantage.compat.Mc;
+import vantage.compat.VScreen;
 
 /**
  * Top-down replay of a recorded fight: you and your opponent as discs with fading trails,
  * rings on hits, a distance line, a timeline you can scrub, and 0.5x to 4x playback.
  */
-public class MapScreen extends Screen {
+public class MapScreen extends VScreen {
     private static final int YOU = 0xFF8B5CF6;
     private static final int THEM = 0xFFFF5A5F;
     private static final int CANVAS = 0xFF0B0D12;
@@ -73,7 +73,7 @@ public class MapScreen extends Screen {
 
     @Override
     public void onClose() {
-        Minecraft.getInstance().gui.setScreen(parent);
+        Mc.setScreen(parent);
     }
 
     // ------------------------------------------------------------------ data helpers
@@ -102,8 +102,8 @@ public class MapScreen extends Screen {
     // ------------------------------------------------------------------ drawing
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        super.extractRenderState(g, mx, my, delta);
+    protected void draw(Gfx g, int mx, int my, float delta) {
+        drawVanilla(g, mx, my, delta);
 
         long now = System.nanoTime();
         double dt = Math.min(100, (now - lastNanos) / 1_000_000.0);
@@ -170,7 +170,7 @@ public class MapScreen extends Screen {
         return new int[]{hits, taken, combo, streak};
     }
 
-    private void chip(GuiGraphicsExtractor g, int x, int y, String text, int color) {
+    private void chip(Gfx g, int x, int y, String text, int color) {
         int w = font.width(text) + 10;
         Theme.box(g, x, y, w, 12, 0xC0101318);
         g.text(font, text, x + 5, y + 2, color, true);
@@ -196,7 +196,7 @@ public class MapScreen extends Screen {
     private int sx(double wxp) { return (int) Math.round(cx + cw / 2.0 + (wxp - camX) * camScale); }
     private int sy(double wzp) { return (int) Math.round(cy + ch / 2.0 + (wzp - camZ) * camScale); }
 
-    private void drawGrid(GuiGraphicsExtractor g) {
+    private void drawGrid(Gfx g) {
         double[] steps = {1, 2, 5, 10, 20, 50};
         double step = 50;
         for (double s : steps) if (s * camScale >= 22) { step = s; break; }
@@ -211,7 +211,7 @@ public class MapScreen extends Screen {
         }
     }
 
-    private void drawTrails(GuiGraphicsExtractor g) {
+    private void drawTrails(Gfx g) {
         int a = idx(playhead - TRAIL_MS), b = idx(playhead);
         for (int i = a; i <= b; i++) {
             double age = (playhead - rec.t[i]) / TRAIL_MS;
@@ -222,7 +222,7 @@ public class MapScreen extends Screen {
         }
     }
 
-    private void drawLinkAndRings(GuiGraphicsExtractor g) {
+    private void drawLinkAndRings(Gfx g) {
         double[] p = pos(playhead);
         int ax = sx(p[0]), ay = sy(p[1]), bx = sx(p[2]), by = sy(p[3]);
 
@@ -273,14 +273,14 @@ public class MapScreen extends Screen {
         }
     }
 
-    private void drawPlayers(GuiGraphicsExtractor g) {
+    private void drawPlayers(Gfx g) {
         double[] p = pos(playhead);
         int i = idx(playhead);
         player(g, sx(p[0]), sy(p[1]), rec.pyaw[i], YOU, "You");
         player(g, sx(p[2]), sy(p[3]), rec.oyaw[i], THEM, rec.opponent);
     }
 
-    private void player(GuiGraphicsExtractor g, int x, int y, short yaw, int color, String name) {
+    private void player(Gfx g, int x, int y, short yaw, int color, String name) {
         disc(g, x, y, 5, color);
         double rad = Math.toRadians(yaw);
         // Minecraft yaw 0 faces +z (south); 90 faces -x (west)
@@ -290,7 +290,7 @@ public class MapScreen extends Screen {
         label(g, name, x - font.width(name) / 2, y - 16, Theme.TEXT);
     }
 
-    private void drawScaleBar(GuiGraphicsExtractor g) {
+    private void drawScaleBar(Gfx g) {
         double[] opts = {1, 2, 5, 10, 20, 50};
         double blocks = 1;
         for (double o : opts) { blocks = o; if (o * camScale >= 30) break; }
@@ -302,7 +302,7 @@ public class MapScreen extends Screen {
         label(g, (int) blocks + " b", x + px + 4, y - 4, Theme.LABEL);
     }
 
-    private void drawTimeline(GuiGraphicsExtractor g, int mx, int my) {
+    private void drawTimeline(Gfx g, int mx, int my) {
         rounded(g, cx, tlY, cw, 8, Theme.OFF);
         int prog = (int) Math.round(playhead / dur * cw);
         if (prog > 0) rounded(g, cx, tlY, Math.max(2, prog), 8, Theme.accent());
@@ -318,7 +318,7 @@ public class MapScreen extends Screen {
         g.fill(cx + prog - 1, tlY - 3, cx + prog + 1, tlY + 11, Theme.TEXT);
     }
 
-    private void drawButtons(GuiGraphicsExtractor g, int mx, int my) {
+    private void drawButtons(Gfx g, int mx, int my) {
         String play = playing ? "Pause" : (playhead >= dur ? "Replay" : "Play");
         button(g, cx, btnY, 60, 20, play, Theme.accent(), mx, my, true);
         for (int i = 0; i < SPEEDS.length; i++) {
@@ -328,7 +328,7 @@ public class MapScreen extends Screen {
         g.text(font, time, cx + cw - font.width(time), btnY + 6, Theme.LABEL, true);
     }
 
-    private void button(GuiGraphicsExtractor g, int x, int y, int w, int h, String text, int color, int mx, int my, boolean on) {
+    private void button(Gfx g, int x, int y, int w, int h, String text, int color, int mx, int my, boolean on) {
         boolean hov = inside(mx, my, x, y, w, h);
         rounded(g, x, y, w, h, on ? (hov ? lighten(color) : color) : (hov ? Theme.ROW_HOVER : Theme.CONTROL));
         g.text(font, text, x + w / 2 - font.width(text) / 2, y + 6, Theme.TEXT, true);
@@ -337,7 +337,7 @@ public class MapScreen extends Screen {
     private String notice;
     private long noticeAt;
 
-    private void headerButton(GuiGraphicsExtractor g, int x, int y, int w, String text, int color, int mx, int my) {
+    private void headerButton(Gfx g, int x, int y, int w, String text, int color, int mx, int my) {
         boolean hov = inside(mx, my, x, y, w, 15);
         Theme.box(g, x, y, w, 15, hov ? Theme.lighten(color) : color);
         g.text(font, text, x + w / 2 - font.width(text) / 2, y + 4, Theme.TEXT, true);
@@ -350,36 +350,36 @@ public class MapScreen extends Screen {
 
     // ------------------------------------------------------------------ clipped primitives
 
-    private void hline(GuiGraphicsExtractor g, int x1, int x2, int y, int color) {
+    private void hline(Gfx g, int x1, int x2, int y, int color) {
         if (y <= cy || y >= cy + ch - 1) return;
         int a = Math.max(x1, cx + 1), b = Math.min(x2, cx + cw - 1);
         if (a < b) g.fill(a, y, b, y + 1, color);
     }
 
-    private void dot(GuiGraphicsExtractor g, int x, int y, int r, int color) {
+    private void dot(Gfx g, int x, int y, int r, int color) {
         for (int dy = -r; dy <= r; dy++) hline(g, x - r, x + r + 1, y + dy, color);
     }
 
-    private void disc(GuiGraphicsExtractor g, int x, int y, int r, int color) {
+    private void disc(Gfx g, int x, int y, int r, int color) {
         for (int dy = -r; dy <= r; dy++) {
             int half = (int) Math.sqrt(r * r - dy * dy);
             hline(g, x - half, x + half + 1, y + dy, color);
         }
     }
 
-    private void ring(GuiGraphicsExtractor g, int x, int y, int radius, int color) {
+    private void ring(Gfx g, int x, int y, int radius, int color) {
         for (int deg = 0; deg < 360; deg += 12) {
             double rad = Math.toRadians(deg);
             dot(g, x + (int) Math.round(Math.cos(rad) * radius), y + (int) Math.round(Math.sin(rad) * radius), 0, color);
         }
     }
 
-    private void label(GuiGraphicsExtractor g, String s, int x, int y, int color) {
+    private void label(Gfx g, String s, int x, int y, int color) {
         if (x < cx + 2 || y < cy + 2 || x + font.width(s) > cx + cw - 2 || y + 9 > cy + ch - 2) return;
         g.text(font, s, x, y, color, true);
     }
 
-    private static void rounded(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
+    private static void rounded(Gfx g, int x, int y, int w, int h, int color) {
         g.fill(x + 1, y, x + w - 1, y + h, color);
         g.fill(x, y + 1, x + w, y + h - 1, color);
     }
@@ -407,9 +407,9 @@ public class MapScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
-        double mx = click.x(), my = click.y();
-        if (click.button() == 0) {
+    protected boolean onClick(double evX, double evY, int evB, boolean doubled) {
+        double mx = evX, my = evY;
+        if (evB == 0) {
             if (inside(mx, my, wx + ww - 22, wy + 8, 14, 14)) { onClose(); return true; }
             int pageX = wx + ww - 22 - 6 - 40, d3X = pageX - 4 - 72;
             if (inside(mx, my, pageX, wy + 7, 40, 15)) { FightExport.exportAndOpen(rec); return true; }
@@ -424,27 +424,26 @@ public class MapScreen extends Screen {
             }
             if (inside(mx, my, cx, tlY - 6, cw, 20)) { scrubbing = true; seekTo(mx); return true; }
         }
-        return super.mouseClicked(click, doubled);
+        return false;
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
-        if (scrubbing) { seekTo(click.x()); return true; }
-        return super.mouseDragged(click, dx, dy);
+    protected boolean onDrag(double evX, double evY, int evB, double dx, double dy) {
+        if (scrubbing) { seekTo(evX); return true; }
+        return false;
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent click) {
+    protected boolean onRelease(double evX, double evY, int evB) {
         if (scrubbing) { scrubbing = false; return true; }
-        return super.mouseReleased(click);
+        return false;
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
-        int key = event.key();
+    protected boolean onKey(int key) {
         if (key == 32 || key == 75) { togglePlay(); return true; }                 // Space or K
         if (key == 263) { playhead = Math.max(0, playhead - 1000); return true; }  // Left
         if (key == 262) { playhead = Math.min(dur, playhead + 1000); return true; } // Right
-        return super.keyPressed(event);
+        return false;
     }
 }

@@ -1,23 +1,23 @@
 package vantage.hud;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import vantage.config.Settings;
 import vantage.ui.MenuScreen;
 import vantage.ui.Theme;
 import vantage.ui.Widget;
 import vantage.ui.pages.ModulePage;
+import vantage.compat.Gfx;
+import vantage.compat.Mc;
+import vantage.compat.VScreen;
 
 /**
  * Drag-and-drop HUD layout over the live game, every module showing sample data.
  * Drag to move (snaps to the centre lines and to other modules), drag the corner or scroll to resize,
  * double-click for a module's settings, right-click to hide, arrows nudge, R resets.
  */
-public class HudEditorScreen extends Screen {
+public class HudEditorScreen extends VScreen {
     private static final int SNAP = 4, HANDLE = 6;
 
     private final Screen parent;
@@ -36,13 +36,13 @@ public class HudEditorScreen extends Screen {
     @Override
     public void onClose() {
         Settings.save();
-        Minecraft.getInstance().gui.setScreen(parent);
+        Mc.setScreen(parent);
     }
 
     // Keep the world visible; from the title screen there is no world, so draw the normal backdrop
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        if (Minecraft.getInstance().level == null) super.extractBackground(g, mx, my, delta);
+    protected void drawBackground(Gfx g, int mx, int my, float delta) {
+        if (Minecraft.getInstance().level == null) drawVanillaBackground(g, mx, my, delta);
     }
 
     private HudModule.Box box(HudModule m) { return m.bounds(font, width, height); }
@@ -58,8 +58,8 @@ public class HudEditorScreen extends Screen {
     private int btnY() { return height - 26; }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        super.extractRenderState(g, mx, my, delta);
+    protected void draw(Gfx g, int mx, int my, float delta) {
+        drawVanilla(g, mx, my, delta);
         // faint thirds grid: modules snap to the nearest screen point when dropped
         for (int i = 1; i < 3; i++) {
             g.fill(width * i / 3, 0, width * i / 3 + 1, height, 0x10FFFFFF);
@@ -104,7 +104,7 @@ public class HudEditorScreen extends Screen {
         button(g, menuX(), "Settings", false, mx, my);
     }
 
-    private void button(GuiGraphicsExtractor g, int x, String text, boolean primary, int mx, int my) {
+    private void button(Gfx g, int x, String text, boolean primary, int mx, int my) {
         boolean hot = Theme.inside(mx, my, x, btnY(), 60, 18);
         int bg = primary ? (hot ? Theme.lighten(Theme.accent()) : Theme.accent()) : (hot ? Theme.ROW_HOVER : Theme.CONTROL);
         Theme.box(g, x, btnY(), 60, 18, bg);
@@ -122,15 +122,15 @@ public class HudEditorScreen extends Screen {
     // ------------------------------------------------------------------ input
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
-        double mx = click.x(), my = click.y();
-        if (click.button() == 0) {
+    protected boolean onClick(double evX, double evY, int evB, boolean doubled) {
+        double mx = evX, my = evY;
+        if (evB == 0) {
             if (Theme.inside(mx, my, doneX(), btnY(), 60, 18)) { Widget.clickSound(); onClose(); return true; }
             if (Theme.inside(mx, my, resetX(), btnY(), 60, 18)) { Widget.clickSound(); Hud.resetAllLayouts(); return true; }
             if (Theme.inside(mx, my, menuX(), btnY(), 60, 18)) {
                 Widget.clickSound();
                 Settings.save();
-                Minecraft.getInstance().gui.setScreen(new MenuScreen(vantage.ui.pages.Pages.HUD));
+                Mc.setScreen(new MenuScreen(vantage.ui.pages.Pages.HUD));
                 return true;
             }
             if (selected != null && onHandle(selected, mx, my)) { startResize(selected); return true; }
@@ -138,14 +138,14 @@ public class HudEditorScreen extends Screen {
         HudModule m = moduleAt(mx, my);
         if (m == null) {
             selected = null;
-            return super.mouseClicked(click, doubled);
+            return false;
         }
-        if (click.button() == 1) { m.enabled.toggle(); Settings.save(); return true; }
-        if (click.button() == 0) {
+        if (evB == 1) { m.enabled.toggle(); Settings.save(); return true; }
+        if (evB == 0) {
             long now = System.currentTimeMillis();
             if (m == lastClicked && now - lastClickAt < 350) {
                 Settings.save();
-                Minecraft.getInstance().gui.setScreen(new MenuScreen(new ModulePage(m)));
+                Mc.setScreen(new MenuScreen(new ModulePage(m)));
                 return true;
             }
             lastClicked = m;
@@ -162,7 +162,7 @@ public class HudEditorScreen extends Screen {
             }
             return true;
         }
-        return super.mouseClicked(click, doubled);
+        return false;
     }
 
     private void startResize(HudModule m) {
@@ -174,18 +174,18 @@ public class HudEditorScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
-        if (dragging == null) return super.mouseDragged(click, dx, dy);
+    protected boolean onDrag(double evX, double evY, int evB, double dx, double dy) {
+        if (dragging == null) return false;
         if (resizing) {
             int bw = dragging.width(font), bh = dragging.height(font);
-            double s = Math.max((click.x() - resizeX0) / Math.max(1, bw), (click.y() - resizeY0) / Math.max(1, bh));
+            double s = Math.max((evX - resizeX0) / Math.max(1, bw), (evY - resizeY0) / Math.max(1, bh));
             dragging.scale.set((int) Math.round(s * 20) * 5);
             HudModule.Box now = box(dragging);
             dragging.moveTo(Math.min(resizeX0, width - now.w()), Math.min(resizeY0, height - now.h()), font, width, height);
             return true;
         }
         HudModule.Box b = box(dragging);
-        int x = (int) click.x() - offX, y = (int) click.y() - offY;
+        int x = (int) evX - offX, y = (int) evY - offY;
         x = Math.max(0, Math.min(width - b.w(), x));
         y = Math.max(0, Math.min(height - b.h(), y));
         guideX = guideY = -1;
@@ -209,7 +209,7 @@ public class HudEditorScreen extends Screen {
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent click) {
+    protected boolean onRelease(double evX, double evY, int evB) {
         if (dragging != null) {
             dragging = null;
             resizing = false;
@@ -217,7 +217,7 @@ public class HudEditorScreen extends Screen {
             Settings.save();
             return true;
         }
-        return super.mouseReleased(click);
+        return false;
     }
 
     @Override
@@ -232,8 +232,7 @@ public class HudEditorScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
-        int key = event.key();
+    protected boolean onKey(int key) {
         if (key == 82) { Hud.resetAllLayouts(); return true; } // R
         if (selected != null) {
             HudModule.Box b = box(selected);
@@ -247,12 +246,12 @@ public class HudEditorScreen extends Screen {
                 case 45, 333 -> { selected.resize(selected.scale.i() - 5, font, width, height); Settings.save(); return true; }
                 case 48, 320 -> { selected.resize(100, font, width, height); Settings.save(); return true; }
                 case 259, 261 -> { selected.enabled.toggle(); Settings.save(); return true; }
-                default -> { return super.keyPressed(event); }
+                default -> { return false; }
             }
             selected.moveTo(Math.max(0, Math.min(width - b.w(), nx)), Math.max(0, Math.min(height - b.h(), ny)), font, width, height);
             Settings.save();
             return true;
         }
-        return super.keyPressed(event);
+        return false;
     }
 }

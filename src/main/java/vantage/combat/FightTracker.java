@@ -16,6 +16,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
+import vantage.compat.Mc;
 
 /**
  * Live fight state: opens a fight on your first hit on a player, keeps KWAMSTER-style stats
@@ -617,7 +618,7 @@ public final class FightTracker {
                 + " \u00a78\u00b7 \u00a77crits \u00a7f" + r.crits
                 + " \u00a78\u00b7 \u00a77registered \u00a7f" + r.regOk + "/" + (r.regOk + r.regFail)
                 + " \u00a78\u00b7 \u00a77" + Theme.clock(r.durationMs);
-        mc.player.sendSystemMessage(Component.literal(line));
+        Mc.chat(Component.literal(line));
     }
 
     private static void remind(Opponent o) {
@@ -631,6 +632,6 @@ public final class FightTracker {
         int[] rec = Store.recordAgainst(o);
         if (rec[2] > 0) sb.append(" \u00a78\u00b7 \u00a7a").append(rec[0]).append("W \u00a7c").append(rec[1]).append("L");
         if (!o.note.isBlank()) sb.append(" \u00a78\u00b7 \u00a7f").append(o.note);
-        mc.player.sendSystemMessage(Component.literal(sb.toString()));
+        Mc.chat(Component.literal(sb.toString()));
     }
 }

@@ -2,11 +2,12 @@ package vantage.hud;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vantage.config.Prefs;
 import vantage.config.Settings;
 
 import java.util.List;
+import vantage.compat.Gfx;
+import vantage.compat.Mc;
 
 /** All HUD modules, in drawing order, and the in-game drawing of them. */
 public final class Hud {
@@ -25,10 +26,10 @@ public final class Hud {
 
     public static void init() {}
 
-    public static void render(GuiGraphicsExtractor g) {
+    public static void render(Gfx g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
-        if (mc.gui.screen() instanceof HudEditorScreen) return; // the editor draws previews itself
+        if (Mc.screen() instanceof HudEditorScreen) return; // the editor draws previews itself
         Font font = mc.font;
         int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
         for (HudModule m : MODULES) {

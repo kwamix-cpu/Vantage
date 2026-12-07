@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import vantage.compat.Mc;
 
 /**
  * Shares a fight as one self-contained HTML page (stats, timeline, aim, top-down replay). The page
@@ -104,6 +105,6 @@ public final class FightExport {
     }
 
     private static void say(Minecraft mc, String msg) {
-        if (mc.player != null) mc.player.sendSystemMessage(Component.literal(msg));
+        Mc.chat(Component.literal(msg));
     }
 }
