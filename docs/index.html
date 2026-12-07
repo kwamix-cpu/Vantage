@@ -331,7 +331,7 @@ function mapCard(host, F) {
   const op = el("circle", { r: 7, fill: "var(--them)", stroke: "var(--panel)", "stroke-width": 2 }, svg);
   const meL = txt(svg, 0, 0, F.you || "You", "middle"), opL = txt(svg, 0, 0, F.opp, "middle");
   card.appendChild(svg);
-  card.insertAdjacentHTML("beforeend", `<div class="controls"><button id="play">Play</button><input id="scrub" type="range" min="0" max="1000" value="1000" aria-label="Replay position"><span class="time" id="ptime"></span></div>
+  card.insertAdjacentHTML("beforeend", `<div class="controls"><button id="play">Play</button><input id="scrub" type="range" min="0" max="1000" value="1000" step="1" aria-label="Replay position"><span class="time" id="ptime"></span></div>
     <div class="legend"><span><i class="sw" style="background:var(--you)"></i>${esc(F.you || "You")}</span><span><i class="sw" style="background:var(--them)"></i>${esc(F.opp)}</span></div>`);
   host.appendChild(card);
   const end = F.path[F.path.length - 1].t || 1;
@@ -349,21 +349,28 @@ function mapCard(host, F) {
     opL.setAttribute("x", sx(p.ox)); opL.setAttribute("y", sy(p.oz) - 12);
     $("ptime").textContent = clock(t) + " / " + clock(end);
   }
-  let playing = false, last = 0;
-  const scrub = $("scrub");
-  scrub.oninput = () => { playing = false; $("play").textContent = "Play"; draw(scrub.value / 1000 * end); };
-  $("play").onclick = () => {
-    playing = !playing; $("play").textContent = playing ? "Pause" : "Play";
-    if (playing && +scrub.value >= 1000) scrub.value = 0;
-    last = performance.now(); requestAnimationFrame(frame);
+  // The position lives in cur (ms). The slider only shows it: reading it back each frame rounded
+  // away the frame's progress on fights longer than ~16 s, so the replay never moved.
+  let playing = false, last = 0, cur = end;
+  const scrub = $("scrub"), play = $("play");
+  scrub.max = Math.max(1, Math.round(end));
+  const stop = () => { playing = false; play.textContent = "Play"; };
+  scrub.oninput = () => { stop(); cur = +scrub.value; draw(cur); };
+  play.onclick = () => {
+    if (playing) { stop(); return; }
+    if (cur >= end) cur = 0;
+    playing = true; play.textContent = "Pause";
+    last = 0; requestAnimationFrame(frame);
   };
   function frame(now) {
     if (!playing) return;
-    const t = Math.min(end, scrub.value / 1000 * end + (now - last)); last = now;
-    scrub.value = Math.round(t / end * 1000); draw(t);
-    if (t >= end) { playing = false; $("play").textContent = "Play"; return; }
+    if (last) cur = Math.min(end, cur + Math.max(0, now - last));
+    last = now;
+    scrub.value = Math.round(cur); draw(cur);
+    if (cur >= end) { stop(); return; }
     requestAnimationFrame(frame);
   }
+  scrub.value = scrub.max;
   draw(end);
   if (F.path.length < 60) card.insertAdjacentHTML("beforeend", `<div class="note">The path is simplified to ${F.path.length} points so the link fits in a chat message.</div>`);
 }
