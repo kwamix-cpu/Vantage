@@ -1,4 +1,4 @@
-# Vantage 1.0
+# Vantage 1.1
 
 A client-side Fabric mod for Minecraft 26.2 by **KwamiX**.
 Fight tracking, a configurable PvP HUD, BetterHitReg, and 3D / map replays of every fight.
@@ -11,14 +11,16 @@ This is Vantage for **Minecraft 26.2** (Java 25). Each Minecraft version has its
 
     ./gradlew build
 
-The mod jar is `build/libs/vantage-1.0.0+26.2.jar`. Needs Fabric API and Java 25 or newer to run; building
+The mod jar is `build/libs/vantage-1.1.0+26.2.jar`. Needs Fabric API and Java 25 or newer to run; building
 needs Java 25.
 
 ## In game
 
 * **Insert** (or `/vantage`) opens the menu: Overview, HUD, Combat, Fights, Opponents, Replays, BetterHitReg, Appearance.
 * `/vantage hud` edits the HUD layout. Drag to move, drag the corner or scroll to resize, double-click for settings.
-* `/vantage replay` watches your last fight in 3D. `/vantage share` saves a page you can send to friends.
+* `/vantage replay` watches your last fight in 3D. `/vantage share` saves an offline page you can send to friends.
+* `/vantage link` (last fight), `/vantage link stats` and `/vantage link session` copy a link to the stats page at
+  [kwamix-cpu.github.io/Vantage](https://kwamix-cpu.github.io/Vantage/). The stats ride inside the link itself; see `docs/README.md`.
 * `/vantage note <player> <text>`, `/vantage tag <player> <none|friend|rival|sus>`, `/vantage show <player>`, `/vantage forget <player>`.
 * `/vantage ffmpeg [path]` and `/vantage videos` for MP4 export.
 
@@ -39,7 +41,10 @@ Everything is stored in `config/vantage/`:
 | `vantage.hud` | HUD modules and the layout editor |
 | `vantage.replay` | Block recording (`WorldTape`, `Arena`), 3D replay, map replay, MP4, fight pages |
 | `vantage.ui` | Menu screen, widgets, theme; `ui.pages` has one class per sidebar page |
-| `vantage.mixin` | BetterHitReg on connect, attack clicks |
+| `vantage.share` | Shareable stats links (`ShareCodec` packs a fight or your stats into the link) |
+| `vantage.mixin` | BetterHitReg on connect, attack clicks, jump and damage timing for jump resets |
+
+`docs/` is the stats page, served by GitHub Pages.
 
 ## How it works
 
@@ -69,7 +74,8 @@ Vantage runs entirely on your own game; nothing is sent to any server.
 ## Credits
 
 Made by **KwamiX**. Inspired by builtdoor's mods **Combat Tracker**, **Directional Momentum** and **KWAMSTER**.
-Hit tiers and their default colours follow KWAMSTER 1.1.0 (MIT): see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Hit tiers and their default colours follow KWAMSTER 1.1.0 (MIT), and the jump reset detection approach is adapted
+from Combat Tracker (MIT): see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 

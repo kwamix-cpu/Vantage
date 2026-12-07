@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vantage stats</title>
+<meta name="description" content="PvP stats shared from the Vantage client.">
+<meta property="og:title" content="Vantage stats">
+<meta property="og:description" content="Fight stats, jump reset timing, reach and aim, shared from the Vantage client.">
+<meta name="theme-color" content="#8b5cf6">
+<style>
+  :root {
+    --bg: #0b0d12; --panel: #12151c; --surface: #1a1e27; --line: rgba(255,255,255,.10); --line-hi: rgba(255,255,255,.18);
+    --text: #f3f5f8; --label: #b8c2cf; --dim: #8a93a1;
+    --accent: #8b5cf6; --accent-soft: #b794f6;
+    --you: #8b5cf6; --them: #e8702a;
+    --good: #3ddc84; --bad: #ff5a5f; --warn: #ffc53d;
+    --band: rgba(61,220,132,.12);
+    --r: 10px;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 18px 56px; }
+  a { color: var(--accent-soft); }
+  .brand { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 14px; }
+  .brand b { color: var(--accent-soft); font-weight: 700; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; margin-bottom: 16px; }
+  .head { border-top: 3px solid var(--dim); }
+  .head h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); line-height: 1.2; }
+  .head .res { margin-right: 10px; }
+  .head .vs { color: var(--dim); font-weight: 400; margin-right: 8px; }
+  .sub { color: var(--dim); margin-top: 6px; }
+  h2 { margin: 0 0 4px; font-size: 13px; letter-spacing: .07em; text-transform: uppercase; color: var(--accent-soft); }
+  .hint { color: var(--dim); font-size: 13px; margin: 0 0 12px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .tile { background: var(--surface); border-radius: 8px; padding: 12px 14px; }
+  .tile .k { color: var(--label); font-size: 13px; }
+  .tile .v { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  .tile .d { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+  .stat { background: var(--surface); border-radius: 6px; padding: 7px 10px; display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+  .stat span:first-child { color: var(--label); }
+  .stat span:last-child { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--dim); font: 11px system-ui, sans-serif; }
+  .axis { stroke: var(--line-hi); stroke-width: 1; }
+  .grid-line { stroke: var(--line); stroke-width: 1; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--label); font-size: 13px; margin-top: 10px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .note { color: var(--dim); font-size: 12px; margin-top: 8px; }
+  .summary { display: flex; flex-wrap: wrap; gap: 8px 22px; color: var(--label); font-size: 14px; margin-bottom: 10px; }
+  .summary b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .bars { display: grid; gap: 8px; }
+  .bar { display: grid; grid-template-columns: 70px 1fr 96px; gap: 10px; align-items: center; font-size: 14px; }
+  .bar .t { height: 10px; background: var(--surface); border-radius: 5px; overflow: hidden; }
+  .bar .f { height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+  .bar span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--label); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th { text-align: left; color: var(--label); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; padding: 6px 8px; border-bottom: 1px solid var(--line-hi); }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  td.num, th.num { text-align: right; }
+  .pill { display: inline-block; min-width: 48px; text-align: center; border-radius: 4px; padding: 1px 6px; font-size: 12px; font-weight: 700; }
+  .W { background: rgba(61,220,132,.16); color: var(--good); } .L { background: rgba(255,90,95,.16); color: var(--bad); } .E { background: var(--surface); color: var(--dim); }
+  .controls { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+  button { background: var(--surface); color: var(--text); border: 1px solid var(--line-hi); border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  .time { color: var(--label); font-variant-numeric: tabular-nums; min-width: 92px; text-align: right; }
+  #tip { position: fixed; pointer-events: none; background: #222734; border: 1px solid var(--line-hi); color: var(--text); padding: 6px 9px; border-radius: 6px; font-size: 13px; line-height: 1.35; display: none; z-index: 10; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+  .empty { color: var(--dim); }
+  .msg { text-align: center; padding: 60px 16px; }
+  .msg h1 { font-size: 24px; margin: 0 0 10px; }
+  .msg p { color: var(--label); max-width: 560px; margin: 8px auto; }
+  code { background: var(--surface); padding: 1px 6px; border-radius: 4px; }
+  footer { color: var(--dim); font-size: 12px; text-align: center; margin-top: 28px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main id="app">
+  <div class="brand"><b>Vantage</b> stats</div>
+  <div id="out"></div>
+  <footer>Everything on this page comes from the link itself: nothing was uploaded anywhere. Made with the <a href="https://github.com/kwamix-cpu/Vantage">Vantage</a> client.</footer>
+</main>
+<div id="tip" role="tooltip"></div>
+<script>
+"use strict";
+/* ---------- decoding: mirrors vantage.share.ShareCodec (version 1) ---------- */
+function b64urlToBytes(s) {
+  s = s.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  const bin = atob(s), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function inflateRaw(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+class Reader {
+  constructor(b) { this.b = b; this.i = 0; this.td = new TextDecoder(); }
+  u() { let r = 0, m = 1, x; do { x = this.b[this.i++]; if (x === undefined) throw new Error("The link is cut off."); r += (x & 127) * m; m *= 128; } while (x & 128); return r; }
+  s() { const v = this.u(); return v % 2 ? -(v + 1) / 2 : v / 2; }
+  str() { const n = this.u(); const t = this.td.decode(this.b.subarray(this.i, this.i + n)); this.i += n; return t; }
+  list(n, f) { const a = []; for (let k = 0; k < n; k++) a.push(f()); return a; }
+}
+function decode(bytes) {
+  const r = new Reader(bytes);
+  const version = r.u();
+  if (version !== 1) throw new Error("This link was made by a newer Vantage (format " + version + "). Update the page from the Vantage source.");
+  const kind = r.u();
+  if (kind === 1) return decodeFight(r);
+  if (kind === 2) return decodeStats(r);
+  throw new Error("Unknown link type.");
+}
+function decodeFight(r) {
+  const F = { kind: "fight" };
+  F.you = r.str(); F.opp = r.str(); F.start = r.u() * 1000; F.dur = r.u(); F.result = r.u();
+  ["hits", "swings", "misses", "crits", "sprints", "three", "taken", "combo", "streak"].forEach(k => F[k] = r.u());
+  F.reachAvg = r.u() / 100; F.reachMax = r.u() / 100; F.damage = r.u() / 10;
+  F.missAvg = r.u() / 100; F.missMax = r.u() / 100; F.overReach = r.u();
+  F.rOk = r.u(); F.rTried = r.u(); F.window = r.u();
+  F.interval = r.u();
+  F.aim = r.list(4, () => r.u());
+  F.regOk = r.u(); F.regFail = r.u(); F.regCooldown = r.u(); F.regDelay = r.u();
+  F.resets = r.list(r.u(), () => r.s());
+  const ne = r.u(); F.eventsTotal = r.u();
+  let t = 0; F.events = [];
+  for (let k = 0; k < ne; k++) {
+    t += r.u() * 10;
+    const e = { t, k: r.u() };
+    if (e.k === 0) { e.tier = r.u(); e.reach = r.u() / 100; }
+    else if (e.k === 2) e.reach = r.u() / 100;
+    else if (e.k === 3 || e.k === 4) e.ms = r.s();
+    F.events.push(e);
+  }
+  const np = r.u(); F.path = [];
+  if (np > 0) {
+    F.pathEnd = r.u() * 10;
+    let pt = 0, a = 0, b = 0, c = 0, d = 0;
+    for (let k = 0; k < np; k++) {
+      pt += r.u() * 10; a += r.s(); b += r.s(); c += r.s(); d += r.s();
+      F.path.push({ t: pt, px: a / 4, pz: b / 4, ox: c / 4, oz: d / 4 });
+    }
+  }
+  return F;
+}
+function decodeStats(r) {
+  const S = { kind: "stats" };
+  S.you = r.str(); S.scope = r.str(); S.made = r.u() * 1000;
+  ["fights", "w", "l", "e", "hits", "swings", "crits", "sprints", "three", "taken", "rOk", "rTried", "window", "regOk", "regFail", "combo"].forEach(k => S[k] = r.u());
+  S.reachAvg = r.u() / 100; S.reachMax = r.u() / 100; S.interval = r.u(); S.time = r.u();
+  S.aim = r.list(4, () => r.u());
+  S.resets = r.list(r.u(), () => r.s());
+  const n = r.u(); S.recent = [];
+  let start = 0;
+  for (let k = 0; k < n; k++) {
+    const f = { opp: r.str() };
+    const ds = r.s(); start = k === 0 ? ds : start + ds; f.start = start * 1000;
+    f.result = r.u(); f.hits = r.u(); f.swings = r.u(); f.taken = r.u(); f.reach = r.u() / 100;
+    f.combo = r.u(); f.rOk = r.u(); f.rTried = r.u(); f.dur = r.u() * 100;
+    S.recent.push(f);
+  }
+  return S;
+}
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (a, b) => b > 0 ? Math.round(a * 100 / b) + "%" : "–";
+const clock = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const signed = v => (v > 0 ? "+" : "") + v;
+const RESULT = ["ENDED", "WIN", "LOSS"], RES_CLASS = ["E", "W", "L"], RES_COLOR = ["var(--dim)", "var(--good)", "var(--bad)"];
+const TIER = ["3-block crit", "3-block sprint", "3-block", "Crit", "Sprint", "Hit", "Weak"];
+const AIM = ["Center", "Edge", "High", "Low"];
+const date = ms => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function txt(parent, x, y, s, anchor) { const t = el("text", { x, y, "text-anchor": anchor || "start" }, parent); t.textContent = s; return t; }
+
+const tip = $("tip");
+function hover(node, html) {
+  node.addEventListener("pointerenter", () => { tip.innerHTML = html; tip.style.display = "block"; });
+  node.addEventListener("pointermove", e => {
+    const w = tip.offsetWidth, x = e.clientX + 14 + w > innerWidth ? e.clientX - w - 14 : e.clientX + 14;
+    tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px";
+  });
+  node.addEventListener("pointerleave", () => { tip.style.display = "none"; });
+}
+function tile(k, v, d) { return `<div class="tile"><div class="k">${esc(k)}</div><div class="v">${v}</div><div class="d">${d || "&nbsp;"}</div></div>`; }
+function stat(k, v) { return `<div class="stat"><span>${esc(k)}</span><span>${v}</span></div>`; }
+function mean(a) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0; }
+function sd(a) { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(a.reduce((s, v) => s + (v - m) * (v - m), 0) / (a.length - 1)); }
+function median(a) { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; }
+
+/* ---------- charts ---------- */
+
+/* Jump reset timing: each attempt as a dot on a -200..+200 ms axis, with the success window shaded. */
+function resetChart(host, resets, windowMs) {
+  const card = document.createElement("section");
+  card.className = "card";
+  const ok = resets.filter(v => v >= 0 && v <= windowMs), early = resets.filter(v => v < 0), late = resets.filter(v => v > windowMs);
+  card.innerHTML = `<h2>Jump reset timing</h2><p class="hint">Each dot is one attempt: when you jumped, measured from the moment the hit landed. Inside the green band (0–${windowMs} ms) is a reset; left of 0 you jumped too early, right of the band too late.</p>`;
+  if (!resets.length) { card.innerHTML += `<p class="empty">No jump reset attempts recorded.</p>`; host.appendChild(card); return; }
+  card.innerHTML += `<div class="summary"><span>Resets <b>${ok.length}/${resets.length}</b> (${pct(ok.length, resets.length)})</span>
+    <span>Too early <b>${early.length}</b></span><span>Too late <b>${late.length}</b></span>
+    <span>Median <b>${signed(Math.round(median(resets)))} ms</b></span><span>Spread (SD) <b>${Math.round(sd(resets))} ms</b></span></div>`;
+  const W = 960, H = 150, L = 34, R = 14, top = 10, base = 112, lo = -200, hi = 200;
+  const x = v => L + (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (W - L - R);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Jump reset timing, one dot per attempt" });
+  el("rect", { x: x(0), y: top, width: x(windowMs) - x(0), height: base - top, fill: "var(--band)", rx: 4 }, svg);
+  for (let v = lo; v <= hi; v += 50) {
+    el("line", { x1: x(v), x2: x(v), y1: top, y2: base, class: "grid-line" }, svg);
+    txt(svg, x(v), base + 18, (v > 0 ? "+" : "") + v + " ms", "middle");
+  }
+  el("line", { x1: L, x2: W - R, y1: base, y2: base, class: "axis" }, svg);
+  el("line", { x1: x(0), x2: x(0), y1: top, y2: base, stroke: "var(--line-hi)", "stroke-width": 1.5 }, svg);
+  txt(svg, x(windowMs / 2), top + 14, "reset", "middle").setAttribute("style", "fill: var(--good)");
+  txt(svg, x(-100), top + 14, "too early", "middle");
+  txt(svg, x(140), top + 14, "too late", "middle");
+  // stack dots in 10 ms columns so repeats are visible, not hidden on top of each other
+  const cols = {}, height = {};
+  resets.forEach(v => { const k = Math.round(Math.max(lo, Math.min(hi, v)) / 10); height[k] = (height[k] || 0) + 1; });
+  const tallest = Math.max(...Object.values(height));
+  const gap = Math.min(11, (base - top - 30) / Math.max(1, tallest - 1)), rad = Math.max(2, Math.min(4.5, gap / 2 - 0.5));
+  resets.forEach((v, i) => {
+    const key = Math.round(Math.max(lo, Math.min(hi, v)) / 10), n = cols[key] = (cols[key] || 0) + 1;
+    const good = v >= 0 && v <= windowMs;
+    const c = el("circle", { cx: x(key * 10), cy: base - 8 - (n - 1) * gap, r: rad, fill: good ? "var(--good)" : "var(--bad)", stroke: "var(--panel)", "stroke-width": rad > 3 ? 2 : 1 }, svg);
+    const hit = el("circle", { cx: c.getAttribute("cx"), cy: c.getAttribute("cy"), r: 9, fill: "transparent" }, svg);
+    hover(hit, `Attempt ${i + 1}: <b>${signed(v)} ms</b><br>${good ? "Reset" : v < 0 ? "Too early" : "Too late"}`);
+  });
+  card.appendChild(svg);
+  card.insertAdjacentHTML("beforeend", `<div class="legend"><span><i class="sw" style="background:var(--good)"></i>Reset</span><span><i class="sw" style="background:var(--bad)"></i>Missed (early or late)</span></div>
+    <div class="note">Timed on the player's own client, so ping delays the hit and the jump equally. A wide spread is what human timing looks like; a macro lands on nearly the same number every time.</div>`);
+  host.appendChild(card);
+}
+
+/* Reach of every hit and miss over the fight, with vanilla's 3.0 limit marked. */
+function reachChart(host, F) {
+  const card = document.createElement("section");
+  card.className = "card";
+  const hits = F.events.filter(e => e.k === 0), miss = F.events.filter(e => e.k === 2 && e.reach > 0), taken = F.events.filter(e => e.k === 1);
+  card.innerHTML = `<h2>Reach over the fight</h2><p class="hint">Distance to the opponent's hitbox on every swing. Vanilla reach is 3.0 blocks.</p>`;
+  if (!hits.length && !miss.length) { card.innerHTML += `<p class="empty">No hits in this link.</p>`; host.appendChild(card); return; }
+  const W = 960, H = 230, L = 40, R = 14, top = 10, base = 190;
+  const end = Math.max(F.dur, ...F.events.map(e => e.t), 1);
+  const all = hits.concat(miss).map(e => e.reach);
+  const yLo = Math.min(2, Math.floor(Math.min(...all) * 2) / 2), yHi = Math.max(3.5, Math.ceil(Math.max(...all) * 2) / 2);
+  const x = t => L + t / end * (W - L - R), y = v => base - (v - yLo) / (yHi - yLo) * (base - top);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Reach of each swing over time" });
+  for (let v = yLo; v <= yHi + 1e-9; v += 0.5) {
+    el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: "grid-line" }, svg);
+    txt(svg, L - 6, y(v) + 4, v.toFixed(1), "end");
+  }
+  el("line", { x1: L, x2: W - R, y1: y(3), y2: y(3), stroke: "var(--warn)", "stroke-width": 1.5, "stroke-dasharray": "5 4" }, svg);
+  txt(svg, W - R, y(3) - 5, "3.0 vanilla", "end");
+  el("line", { x1: L, x2: W - R, y1: base, y2: base, class: "axis" }, svg);
+  const steps = Math.min(8, Math.max(2, Math.round(end / 5000)));
+  for (let k = 0; k <= steps; k++) txt(svg, x(end * k / steps), base + 18, clock(end * k / steps), "middle");
+  taken.forEach(e => el("line", { x1: x(e.t), x2: x(e.t), y1: base, y2: base - 8, stroke: "var(--them)", "stroke-width": 2, "stroke-linecap": "round" }, svg));
+  miss.forEach(e => {
+    const cx = x(e.t), cy = y(e.reach), g = el("g", {}, svg);
+    el("path", { d: `M${cx - 4} ${cy - 4}L${cx + 4} ${cy + 4}M${cx + 4} ${cy - 4}L${cx - 4} ${cy + 4}`, stroke: "var(--dim)", "stroke-width": 2, "stroke-linecap": "round" }, g);
+    hover(el("circle", { cx, cy, r: 9, fill: "transparent" }, g), `Miss at ${clock(e.t)}<br><b>${e.reach.toFixed(2)}</b> blocks`);
+  });
+  hits.forEach(e => {
+    const cx = x(e.t), cy = y(e.reach);
+    el("circle", { cx, cy, r: 4.5, fill: "var(--you)", stroke: "var(--panel)", "stroke-width": 2 }, svg);
+    hover(el("circle", { cx, cy, r: 9, fill: "transparent" }, svg), `Hit at ${clock(e.t)}<br><b>${e.reach.toFixed(2)}</b> blocks · ${TIER[e.tier] || "Hit"}`);
+  });
+  card.appendChild(svg);
+  card.insertAdjacentHTML("beforeend", `<div class="legend"><span><i class="sw" style="background:var(--you)"></i>Hit</span><span>✕ Miss</span><span><i class="sw" style="background:var(--them)"></i>Hit taken (ticks on the axis)</span></div>`
+    + (F.eventsTotal > F.events.length ? `<div class="note">Showing ${F.events.length} of ${F.eventsTotal} events so the link fits in a chat message. The totals above count all of them.</div>` : ""));
+  host.appendChild(card);
+}
+
+function aimCard(aim) {
+  const total = aim.reduce((a, b) => a + b, 0), max = Math.max(1, ...aim);
+  const rows = aim.map((v, i) => `<div class="bar"><span>${AIM[i]}</span><div class="t"><div class="f" style="width:${v / max * 100}%"></div></div><span>${v} · ${pct(v, total)}</span></div>`).join("");
+  return `<section class="card"><h2>Aim on the hitbox</h2><p class="hint">Where the crosshair met their hitbox on each hit.</p>${total ? `<div class="bars">${rows}</div>` : `<p class="empty">No hits.</p>`}</section>`;
+}
+
+/* Hit rhythm: gap between consecutive hits in a combo. */
+function rhythmCard(F) {
+  const hits = F.events.filter(e => e.k === 0), gaps = [];
+  for (let i = 1; i < hits.length; i++) { const g = hits[i].t - hits[i - 1].t; if (g > 0 && g <= 1500) gaps.push(g); }
+  if (gaps.length < 2) return `<section class="card"><h2>Hit rhythm</h2><p class="empty">Not enough hits in a row.</p></section>`;
+  const W = 460, H = 160, L = 34, R = 10, top = 10, base = 130, bins = 12, lo = 0, hi = 1200, bw = (hi - lo) / bins;
+  const counts = new Array(bins).fill(0); gaps.forEach(g => counts[Math.min(bins - 1, Math.floor((g - lo) / bw))]++);
+  const cmax = Math.max(...counts);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Histogram of gaps between hits" });
+  el("line", { x1: L, x2: W - R, y1: base, y2: base, class: "axis" }, svg);
+  const colW = (W - L - R) / bins;
+  counts.forEach((c, i) => {
+    const h = c / cmax * (base - top), bx = L + i * colW + 1;
+    if (c) el("path", { d: `M${bx} ${base}V${base - h + 4}q0 -4 4 -4h${colW - 10}q4 0 4 4V${base}Z`, fill: "var(--accent)" }, svg);
+    hover(el("rect", { x: bx, y: top, width: colW - 2, height: base - top, fill: "transparent" }, svg), `${i * bw}–${(i + 1) * bw} ms<br><b>${c}</b> gaps`);
+  });
+  for (let v = 0; v <= hi; v += 300) txt(svg, L + v / hi * (W - L - R), base + 18, v + " ms", "middle");
+  const wrap = document.createElement("section"); wrap.className = "card";
+  wrap.innerHTML = `<h2>Hit rhythm</h2><p class="hint">Time between one hit and the next.</p><div class="summary"><span>Average <b>${Math.round(mean(gaps))} ms</b></span><span>Spread (SD) <b>${Math.round(sd(gaps))} ms</b></span></div>`;
+  wrap.appendChild(svg);
+  return wrap;
+}
+
+/* Top-down replay of both fighters. */
+function mapCard(host, F) {
+  if (F.path.length < 2) return;
+  const card = document.createElement("section"); card.className = "card";
+  card.innerHTML = `<h2>Top-down replay</h2><p class="hint">Both players seen from above. Positions are relative to where the fight started.</p>`;
+  const W = 960, H = 420, pad = 30;
+  const xs = F.path.flatMap(p => [p.px, p.ox]), zs = F.path.flatMap(p => [p.pz, p.oz]);
+  let x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  const span = Math.max(6, x1 - x0, (z1 - z0) * (W / H)), cxm = (x0 + x1) / 2, czm = (z0 + z1) / 2;
+  const sc = (W - pad * 2) / span;
+  const sx = v => W / 2 + (v - cxm) * sc, sy = v => H / 2 + (v - czm) * sc;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Top-down paths of both players" });
+  el("rect", { x: 0, y: 0, width: W, height: H, fill: "#0f1218", rx: 8 }, svg);
+  const step = Math.pow(10, Math.floor(Math.log10(span / 4)));
+  for (let g = Math.ceil((cxm - span / 2) / step) * step; g <= cxm + span / 2; g += step) el("line", { x1: sx(g), x2: sx(g), y1: 0, y2: H, class: "grid-line" }, svg);
+  for (let g = Math.ceil((czm - H / sc / 2) / step) * step; g <= czm + H / sc / 2; g += step) el("line", { x1: 0, x2: W, y1: sy(g), y2: sy(g), class: "grid-line" }, svg);
+  txt(svg, 12, H - 12, `grid: ${step} block${step === 1 ? "" : "s"}`);
+  const line = (k1, k2, color) => el("polyline", { points: F.path.map(p => sx(p[k1]) + "," + sy(p[k2])).join(" "), fill: "none", stroke: color, "stroke-width": 2, "stroke-opacity": .45, "stroke-linejoin": "round" }, svg);
+  line("px", "pz", "var(--you)"); line("ox", "oz", "var(--them)");
+  const me = el("circle", { r: 7, fill: "var(--you)", stroke: "var(--panel)", "stroke-width": 2 }, svg);
+  const op = el("circle", { r: 7, fill: "var(--them)", stroke: "var(--panel)", "stroke-width": 2 }, svg);
+  const meL = txt(svg, 0, 0, F.you || "You", "middle"), opL = txt(svg, 0, 0, F.opp, "middle");
+  card.appendChild(svg);
+  card.insertAdjacentHTML("beforeend", `<div class="controls"><button id="play">Play</button><input id="scrub" type="range" min="0" max="1000" value="1000" aria-label="Replay position"><span class="time" id="ptime"></span></div>
+    <div class="legend"><span><i class="sw" style="background:var(--you)"></i>${esc(F.you || "You")}</span><span><i class="sw" style="background:var(--them)"></i>${esc(F.opp)}</span></div>`);
+  host.appendChild(card);
+  const end = F.path[F.path.length - 1].t || 1;
+  function at(t) {
+    let i = 0; while (i < F.path.length - 2 && F.path[i + 1].t < t) i++;
+    const a = F.path[i], b = F.path[i + 1], f = b.t > a.t ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 0;
+    const lerp = k => a[k] + (b[k] - a[k]) * f;
+    return { px: lerp("px"), pz: lerp("pz"), ox: lerp("ox"), oz: lerp("oz") };
+  }
+  function draw(t) {
+    const p = at(t);
+    me.setAttribute("cx", sx(p.px)); me.setAttribute("cy", sy(p.pz));
+    op.setAttribute("cx", sx(p.ox)); op.setAttribute("cy", sy(p.oz));
+    meL.setAttribute("x", sx(p.px)); meL.setAttribute("y", sy(p.pz) - 12);
+    opL.setAttribute("x", sx(p.ox)); opL.setAttribute("y", sy(p.oz) - 12);
+    $("ptime").textContent = clock(t) + " / " + clock(end);
+  }
+  let playing = false, last = 0;
+  const scrub = $("scrub");
+  scrub.oninput = () => { playing = false; $("play").textContent = "Play"; draw(scrub.value / 1000 * end); };
+  $("play").onclick = () => {
+    playing = !playing; $("play").textContent = playing ? "Pause" : "Play";
+    if (playing && +scrub.value >= 1000) scrub.value = 0;
+    last = performance.now(); requestAnimationFrame(frame);
+  };
+  function frame(now) {
+    if (!playing) return;
+    const t = Math.min(end, scrub.value / 1000 * end + (now - last)); last = now;
+    scrub.value = Math.round(t / end * 1000); draw(t);
+    if (t >= end) { playing = false; $("play").textContent = "Play"; return; }
+    requestAnimationFrame(frame);
+  }
+  draw(end);
+  if (F.path.length < 60) card.insertAdjacentHTML("beforeend", `<div class="note">The path is simplified to ${F.path.length} points so the link fits in a chat message.</div>`);
+}
+
+/* ---------- pages ---------- */
+function renderFight(F) {
+  document.title = `${RESULT[F.result]} vs ${F.opp} · Vantage`;
+  const out = $("out");
+  const acc = F.swings ? Math.round(F.hits * 100 / F.swings) : null;
+  out.innerHTML = `<section class="card head" style="border-top-color:${RES_COLOR[F.result]}">
+      <h1><span class="res" style="color:${RES_COLOR[F.result]}">${RESULT[F.result]}</span><span class="vs">vs</span>${esc(F.opp)}</h1>
+      <div class="sub">${F.you ? esc(F.you) + " · " : ""}${date(F.start)} · ${clock(F.dur)}</div></section>
+    <section class="card"><div class="tiles">
+      ${tile("Accuracy", acc == null ? "–" : acc + "%", `${F.hits} of ${F.swings} swings`)}
+      ${tile("Average reach", F.reachAvg.toFixed(2), `max ${F.reachMax.toFixed(2)}`)}
+      ${tile("Best combo", F.combo, `taken ${F.taken} hits`)}
+      ${tile("Jump resets", pct(F.rOk, F.rTried), `${F.rOk} of ${F.rTried} attempts`)}
+      ${tile("Hits registered", pct(F.regOk, F.regOk + F.regFail), F.regDelay ? `about ${F.regDelay} ms to register` : "")}
+    </div></section>
+    <section class="card"><h2>All stats</h2><div class="grid" style="margin-top:10px">
+      ${stat("Crits", F.crits)}${stat("Sprint hits", F.sprints)}${stat("3-block hits", F.three)}${stat("Best streak", F.streak)}
+      ${stat("Misses", F.misses)}${stat("Miss reach avg", F.missAvg ? F.missAvg.toFixed(2) : "–")}${stat("Over 3.0 misses", F.overReach)}
+      ${stat("Hit interval", F.interval ? F.interval + " ms" : "–")}${stat("Damage taken", F.damage.toFixed(1))}
+      ${stat("Ignored (their hit cooldown)", F.regCooldown)}
+    </div></section>
+    <div id="charts"></div>`;
+  const charts = $("charts");
+  resetChart(charts, F.resets, F.window);
+  reachChart(charts, F);
+  const two = document.createElement("div"); two.className = "two";
+  two.insertAdjacentHTML("beforeend", aimCard(F.aim));
+  const r = rhythmCard(F); if (typeof r === "string") two.insertAdjacentHTML("beforeend", r); else two.appendChild(r);
+  charts.appendChild(two);
+  mapCard(charts, F);
+}
+
+function renderStats(S) {
+  document.title = `${S.you || "Player"}'s stats · Vantage`;
+  const out = $("out");
+  const decided = S.w + S.l;
+  out.innerHTML = `<section class="card head" style="border-top-color:var(--accent)">
+      <h1>${esc(S.you || "Player")}<span class="vs" style="margin-left:10px">stats</span></h1>
+      <div class="sub">${esc(S.scope)} · ${S.fights} fight${S.fights === 1 ? "" : "s"} · ${Math.round(S.time / 60)} min fighting · shared ${date(S.made)}</div></section>
+    <section class="card"><div class="tiles">
+      ${tile("Win rate", pct(S.w, decided), `${S.w}W ${S.l}L${S.e ? " · " + S.e + " ended" : ""}`)}
+      ${tile("Accuracy", pct(S.hits, S.swings), `${S.hits} of ${S.swings} swings`)}
+      ${tile("Average reach", S.reachAvg.toFixed(2), `max ${S.reachMax.toFixed(2)}`)}
+      ${tile("Jump resets", pct(S.rOk, S.rTried), `${S.rOk} of ${S.rTried} attempts`)}
+      ${tile("Best combo", S.combo, "")}
+    </div></section>
+    <section class="card"><h2>Totals</h2><div class="grid" style="margin-top:10px">
+      ${stat("Hits", S.hits)}${stat("Crits", S.crits)}${stat("Sprint hits", S.sprints)}${stat("3-block hits", S.three)}
+      ${stat("Hits taken", S.taken)}${stat("Hit interval", S.interval ? S.interval + " ms" : "–")}${stat("Hits registered", pct(S.regOk, S.regOk + S.regFail))}
+    </div></section>
+    <div id="charts"></div>`;
+  const charts = $("charts");
+  resetChart(charts, S.resets, S.window);
+  charts.insertAdjacentHTML("beforeend", aimCard(S.aim));
+  const rows = S.recent.map(f => `<tr><td><span class="pill ${RES_CLASS[f.result]}">${RESULT[f.result]}</span></td><td>${esc(f.opp)}</td>
+      <td class="num">${pct(f.hits, f.swings)}</td><td class="num">${f.reach.toFixed(2)}</td><td class="num">${f.combo}</td>
+      <td class="num">${f.rOk}/${f.rTried}</td><td class="num">${f.taken}</td><td class="num">${clock(f.dur)}</td><td>${date(f.start)}</td></tr>`).join("");
+  charts.insertAdjacentHTML("beforeend", `<section class="card"><h2>Recent fights</h2>
+    ${S.recent.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Result</th><th>Opponent</th><th class="num">Acc</th><th class="num">Reach</th><th class="num">Combo</th><th class="num">Resets</th><th class="num">Taken</th><th class="num">Time</th><th>When</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      : `<p class="empty">No fights listed.</p>`}
+    ${S.recent.length < S.fights ? `<div class="note">The newest ${S.recent.length} of ${S.fights} fights, so the link fits in a chat message. The numbers above count all of them.</div>` : ""}</section>`);
+}
+
+function message(title, body) {
+  $("out").innerHTML = `<section class="card msg"><h1>${title}</h1>${body}</section>`;
+}
+
+async function main() {
+  const frag = location.hash.replace(/^#/, "").trim();
+  if (!frag) {
+    message("Vantage stats", `<p>This page shows fights and stats shared from the Vantage client.</p>
+      <p>In game, run <code>/vantage link</code> for your last fight or <code>/vantage link stats</code> for everything, then paste the link.</p>`);
+    return;
+  }
+  if (typeof DecompressionStream === "undefined") {
+    message("Browser too old", "<p>This page needs a current Chrome, Edge, Firefox or Safari to unpack the link.</p>");
+    return;
+  }
+  try {
+    const data = decode(await inflateRaw(b64urlToBytes(frag)));
+    if (data.kind === "fight") renderFight(data); else renderStats(data);
+  } catch (e) {
+    console.error(e);
+    message("This link didn't open", `<p>${esc(e.message || e)}</p><p>Links get cut off by some apps. Copy the whole link again from the game.</p>`);
+  }
+}
+addEventListener("hashchange", main);
+main();
+</script>
+</body>
+</html>

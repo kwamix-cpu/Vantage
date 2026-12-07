@@ -17,7 +17,7 @@ import java.util.Map;
 
 /**
  * Saved fights and opponents (config/vantage/notebook.json, the same file as earlier versions, so
- * nothing is lost when updating). Written in the background so saving never stalls the game.
+ * nothing is lost when updating). Written on the IO thread ({@link Io}) so saving never stalls the game.
  */
 public final class Store {
     private static final int MAX_FIGHTS = 300;
@@ -58,38 +58,51 @@ public final class Store {
 
     public static void saveIfDirty() { if (dirty) save(); }
 
-    /** One background writer, so saves never overlap and always land in order. */
-    private static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "Vantage save");
-        t.setDaemon(true);
-        return t;
-    });
+    /**
+     * The newest copy waiting to be written. Saves that pile up while one is being written collapse into
+     * one, so a burst of saves costs one write.
+     */
+    private static final java.util.concurrent.atomic.AtomicReference<SaveFile> NEXT = new java.util.concurrent.atomic.AtomicReference<>();
 
-    /** Saves in the background. */
+    /**
+     * Saves in the background. Only the two lists are copied here (a few hundred references); turning
+     * them into JSON, which with 30 kept replays is several megabytes, happens on the IO thread. Doing
+     * that here used to stall the game for a moment every time a fight ended (the freeze on a kill).
+     */
     public static void save() {
-        String json = snapshot();
-        if (json != null) IO.execute(() -> write(json));
+        SaveFile s = copy();
+        dirty = false;
+        if (NEXT.getAndSet(s) == null) Io.run(Store::writeNext);
     }
 
     /** Saves and waits (for shutdown). */
     public static void saveNow() {
-        String json = snapshot();
-        if (json == null) return;
-        try {
-            IO.submit(() -> write(json)).get(10, java.util.concurrent.TimeUnit.SECONDS);
-        } catch (Exception e) {
-            write(json);
+        save();
+        if (!Io.flush(10)) {
+            SaveFile s = NEXT.getAndSet(null);
+            if (s == null) s = copy();
+            String json = toJson(s);
+            if (json != null) write(json);
         }
     }
 
-    private static String snapshot() {
+    private static SaveFile copy() {
         SaveFile s = new SaveFile();
         s.opponents.addAll(OPPONENTS.values());
         s.fights.addAll(FIGHTS);
+        return s;
+    }
+
+    private static void writeNext() {
+        SaveFile s = NEXT.getAndSet(null);
+        if (s == null) return;
+        String json = toJson(s);
+        if (json != null) write(json);
+    }
+
+    private static String toJson(SaveFile s) {
         try {
-            String json = GSON.toJson(s);
-            dirty = false;
-            return json;
+            return GSON.toJson(s);
         } catch (Exception e) {
             Vantage.LOG.warn("Could not save fights", e);
             return null;
@@ -116,7 +129,21 @@ public final class Store {
         for (int i = Prefs.Replay.KEPT.i(); i < FIGHTS.size(); i++) {
             if (FIGHTS.get(i).hasReplay()) FIGHTS.get(i).dropReplay();
         }
+        keepArenaInMemory(r);
         touch();
+    }
+
+    /**
+     * Only one fight keeps its blocks in memory (up to ~25 MB each); the rest are read back from
+     * config/vantage/arenas when a replay opens. Keeping every fight's arena used to grow the heap
+     * by tens of megabytes per kill until the garbage collector froze the game.
+     */
+    public static void keepArenaInMemory(FightRecord keep) {
+        for (FightRecord f : FIGHTS) {
+            if (f == keep) continue;
+            f.arenaLive = null;
+            f.arenaJob = null;
+        }
     }
 
     public static void removeFight(int index) {

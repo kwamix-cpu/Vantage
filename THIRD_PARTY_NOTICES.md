@@ -28,3 +28,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Combat Tracker
+
+Vantage's jump reset detection (`vantage.combat.JumpResets`: timing the real jump against the
+damage event on the client's clock, the lookback, cooldown and air/ground windows) and the idea of
+carrying shared stats in the link fragment are adapted from Combat Tracker by builtdoor, released
+under the same MIT License as above (Copyright (c) 2026 builtdoor).

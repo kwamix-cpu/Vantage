@@ -51,13 +51,10 @@ public final class FightTracker {
     private static FightRecord lastFiled;
     private static long lastFiledAt;
 
-    // jump resets (tick based)
-    private static long tickNo;
-    private static boolean prevGround = true;
-    private static double prevY;
-    private static long lastJumpTick = -100;
-    private static long resetHitTick = -100;   // tick of a grounded hit waiting for its jump
-    private static boolean resetOpen;
+    // jump resets: timings of this fight's attempts (see JumpResets)
+    private static int[] resetMs = new int[16];
+    private static int resetN;
+    public static JumpResets.Attempt lastReset;
 
     // stoplight: opponent position history (one entry per tick)
     private static final double[] histX = new double[6], histZ = new double[6];
@@ -160,6 +157,27 @@ public final class FightTracker {
         if (track != null) track.event((int) (now - start), 2, 0, Math.max(0, reach));
     }
 
+    /** A finished jump reset attempt during a fight. */
+    private static void onReset(JumpResets.Attempt a, long now) {
+        resetsTried++;
+        boolean ok = a.result() == JumpResets.Result.OK;
+        if (ok) resetsOk++;
+        if (resetN == resetMs.length) resetMs = java.util.Arrays.copyOf(resetMs, resetN * 2);
+        resetMs[resetN++] = a.deltaMs();
+        lastReset = a;
+        lastActivity = now;
+        HudEvents.reset(a);
+        // kind 3 = reset ok, 4 = missed; the "reach" slot carries the timing in ms for the viewers
+        if (track != null) track.event((int) (now - start), ok ? 3 : 4, a.result().ordinal(), a.deltaMs());
+        if (Prefs.Combat.CHAT_PER_HIT.on() && Prefs.Combat.chat()) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player != null) {
+                String word = ok ? "\u00a7aJump reset" : a.result() == JumpResets.Result.EARLY ? "\u00a7cToo early" : "\u00a7cToo late";
+                mc.player.sendSystemMessage(Component.literal(word + " \u00a77" + (a.deltaMs() > 0 ? "+" : "") + a.deltaMs() + " ms"));
+            }
+        }
+    }
+
     /** DISCONNECT fires on a network thread: only set a flag there; the next tick closes the fight. */
     public static void markDisconnect() { disconnectPending = true; }
 
@@ -167,17 +185,9 @@ public final class FightTracker {
     public static void tick(Minecraft mc) {
         HitReg.tick(mc);
         if (disconnectPending) { disconnectPending = false; end(FightRecord.ENDED); }
-        if (mc.player == null) { lastHealth = -1; return; }
+        if (mc.player == null) { lastHealth = -1; JumpResets.tick(null); return; }
         long now = System.currentTimeMillis();
         float health = mc.player.getHealth();
-        tickNo++;
-
-        // A jump: on the ground last tick, in the air now, and moving up
-        boolean ground = mc.player.onGround();
-        double y = mc.player.getY();
-        boolean jumped = prevGround && !ground && y > prevY + 0.01;
-        prevGround = ground;
-        prevY = y;
 
         if (opponent != null && lastHealth >= 0 && health < lastHealth) {
             lastHurtAt = now;
@@ -186,37 +196,11 @@ public final class FightTracker {
             combo = 0;
             lastActivity = now;
             if (track != null) track.event((int) (now - start), 1, 0, 0);
-            // Grounded hit: a jump in the next two ticks is a reset; a jump 1-3 ticks early is a failed try
-            boolean groundedHit = ground || jumped;
-            if (groundedHit) {
-                if (tickNo - lastJumpTick >= 1 && tickNo - lastJumpTick <= 3 && !jumped) {
-                    resetsTried++;
-                    if (track != null) track.event((int) (now - start), 4, 0, 0);
-                } else {
-                    resetHitTick = tickNo;
-                    resetOpen = true;
-                }
-            }
         }
         lastHealth = health;
 
-        if (jumped) {
-            lastJumpTick = tickNo;
-            if (opponent != null && resetOpen) {
-                long d = tickNo - resetHitTick;
-                if (d <= Prefs.Combat.RESET_WINDOW.i()) {
-                    resetsOk++;
-                    resetsTried++;
-                    resetOpen = false;
-                    if (track != null) track.event((int) (now - start), 3, 0, 0);
-                } else if (d <= 6) {
-                    resetsTried++;
-                    resetOpen = false;
-                    if (track != null) track.event((int) (now - start), 4, 0, 0);
-                }
-            }
-        }
-        if (resetOpen && tickNo - resetHitTick > 6) resetOpen = false;
+        JumpResets.Attempt a = JumpResets.tick(mc.player);
+        if (a != null && opponent != null) onReset(a, now);
 
         if (opponent == null) return;
 
@@ -358,7 +342,8 @@ public final class FightTracker {
         intervalSum = 0;
         intervalN = 0;
         prevHitForInterval = 0;
-        resetOpen = false;
+        resetN = 0;
+        lastReset = null;
 
         combo = bestCombo = streak = bestStreak = 0;
         reachSum = reachMax = damageTaken = 0;
@@ -544,6 +529,7 @@ public final class FightTracker {
         r.regCooldown = HitReg.cooldown;
         r.regDelay = HitReg.delayAvg();
         r.resetsTried = resetsTried;
+        r.resetMs = java.util.Arrays.copyOf(resetMs, resetN);
         r.intervalAvg = intervalAvg();
         r.aim = aim.clone();
         r.missReachAvg = Math.round(missReachAvg() * 100.0) / 100.0;
@@ -579,29 +565,28 @@ public final class FightTracker {
         chatSummary(r);
     }
 
-    /** Saves the blocks recorded during the fight, so the 3D replay can rebuild them anywhere. */
+    /**
+     * Saves the blocks recorded during the fight, so the 3D replay can rebuild them anywhere.
+     * Building the arena copies every captured section (up to ~25 MB), so it happens on the IO
+     * thread together with the write. It used to run here, on the game thread, at the moment of the
+     * kill. The tape only holds plain arrays by now and is no longer touched by this class.
+     */
     private static void saveArena(FightRecord r) {
         WorldTape tp = tape;
         tape = null;
         if (tp == null || !r.has3d()) return;
-        try {
-            Arena a = tp.finish();
-            if (a == null) return;
-            String name = r.start + ".arena";
-            r.arena = name;
-            r.arenaLive = a;
-            Thread t = new Thread(() -> {
-                try {
-                    a.save(name);
-                } catch (Exception e) {
-                    vantage.Vantage.LOG.warn("Could not save the arena", e);
-                }
-            }, "Vantage arena save");
-            t.setDaemon(true);
-            t.start();
-        } catch (Throwable t) {
-            vantage.Vantage.LOG.warn("Arena save failed", t);
-        }
+        String name = r.start + ".arena";
+        r.arena = name;
+        r.arenaJob = vantage.data.Io.submit(() -> {
+            try {
+                Arena a = tp.finish();
+                if (a != null) a.save(name);
+                return a;
+            } catch (Throwable t) {
+                vantage.Vantage.LOG.warn("Could not save the arena", t);
+                return null;
+            }
+        });
     }
 
     private static void chatSummary(FightRecord r) {

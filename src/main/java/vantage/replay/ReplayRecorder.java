@@ -128,12 +128,27 @@ public final class ReplayRecorder {
 
     public static void forgetSearch() { searched = false; }
 
+    /** From the last background search; never starts a process (safe to call every frame). */
+    public static boolean ffmpegFound() { return searched && cachedFfmpeg != null; }
+
+    /** Searches on a background thread and hands the result (path or null) back on the game thread. */
+    public static void findFfmpegAsync(java.util.function.Consumer<String> then) {
+        Thread t = new Thread(() -> {
+            String f = findFfmpeg();
+            cachedFfmpeg = f;
+            searched = true;
+            Minecraft.getInstance().execute(() -> then.accept(f));
+        }, "Vantage ffmpeg search");
+        t.setDaemon(true);
+        t.start();
+    }
+
     // ------------------------------------------------------------------ start and stop
 
     /** Starts recording. Returns why it could not start, or null. */
     public static String start(String fightName) {
         if (active != null) return "Already recording.";
-        String ffmpeg = findFfmpeg();
+        String ffmpeg = searched && cachedFfmpeg != null ? cachedFfmpeg : findFfmpeg();
         cachedFfmpeg = ffmpeg;
         searched = true;
         if (ffmpeg == null) {

@@ -16,6 +16,7 @@ import vantage.data.Opponent;
 import vantage.data.Store;
 import vantage.replay.FightExport;
 import vantage.replay.ReplayRecorder;
+import vantage.share.ShareLinks;
 
 /** /vantage and its sub-commands. */
 final class Commands {
@@ -54,6 +55,29 @@ final class Commands {
                 return 1;
             }));
 
+            // Shareable links to the stats page on GitHub Pages (docs/ in this repo)
+            root.then(lit("site")
+                    .executes(ctx -> {
+                        say(ctx, "Stats page: " + ShareLinks.pageUrl());
+                        return 1;
+                    })
+                    .then(arg("address", StringArgumentType.greedyString()).executes(ctx -> {
+                        String u = ShareLinks.setPageUrl(StringArgumentType.getString(ctx, "address"));
+                        say(ctx, "Stats page set to " + u + ". Use /vantage site default to go back.");
+                        return 1;
+                    })));
+
+            root.then(lit("link")
+                    .executes(ctx -> {
+                        FightRecord last = Store.latest();
+                        if (last == null) { say(ctx, "No fights yet."); return 0; }
+                        return ShareLinks.share(ShareLinks.fight(last), "Fight") ? 1 : 0;
+                    })
+                    .then(lit("stats").executes(ctx ->
+                            ShareLinks.share(ShareLinks.stats(false), "Stats") ? 1 : 0))
+                    .then(lit("session").executes(ctx ->
+                            ShareLinks.share(ShareLinks.stats(true), "Session stats") ? 1 : 0)));
+
             root.then(lit("replay").executes(ctx -> {
                 FightRecord last = null;
                 for (FightRecord f : Store.fights()) if (f.has3d()) { last = f; break; }
@@ -65,16 +89,14 @@ final class Commands {
             root.then(lit("ffmpeg")
                     .executes(ctx -> {
                         ReplayRecorder.forgetSearch();
-                        String f = ReplayRecorder.findFfmpeg();
-                        say(ctx, f != null ? "Using ffmpeg: " + f : "ffmpeg not found. Run /vantage ffmpeg <full path to ffmpeg.exe>");
+                        ReplayRecorder.findFfmpegAsync(f -> say(ctx, f != null ? "Using ffmpeg: " + f : "ffmpeg not found. Run /vantage ffmpeg <full path to ffmpeg.exe>"));
                         return 1;
                     })
                     .then(arg("path", StringArgumentType.greedyString()).executes(ctx -> {
                         Prefs.Replay.FFMPEG.set(StringArgumentType.getString(ctx, "path").replace("\"", "").trim());
                         Settings.save();
                         ReplayRecorder.forgetSearch();
-                        String f = ReplayRecorder.findFfmpeg();
-                        say(ctx, f != null ? "Using ffmpeg: " + f : "That path didn't work. Check it points at ffmpeg.exe.");
+                        ReplayRecorder.findFfmpegAsync(f -> say(ctx, f != null ? "Using ffmpeg: " + f : "That path didn't work. Check it points at ffmpeg.exe."));
                         return 1;
                     })));
 
