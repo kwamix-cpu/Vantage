@@ -1,5 +1,6 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT'
+    // 1.21.x is obfuscated, so it uses Loom's remapping variant with official Mojang names
+    id 'net.fabricmc.fabric-loom-remap' version '1.19.3'
     id 'maven-publish'
 }
 
@@ -9,9 +10,9 @@ base { archivesName = project.archives_base_name }
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    // 26.1+ is unobfuscated: plain implementation, no mappings, no remapping
-    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 }
 
 processResources {
@@ -22,13 +23,12 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = "UTF-8"
-    options.release.set(25)
+    options.release.set(21)
 }
 
 java {
-    if (JavaVersion.current() < JavaVersion.VERSION_25) {
-        toolchain.languageVersion = JavaLanguageVersion.of(25)
-    }
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
 }
 
 jar {
