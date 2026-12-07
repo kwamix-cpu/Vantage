@@ -34,7 +34,12 @@ public final class Arena {
     private static final int MAGIC_V1 = 0x56415231; // 1.7.0: one box captured at the end of the fight
     private static final int MAGIC_V2 = 0x56415232; // 1.8.0: sections captured during the fight + changes
     private static final long PLACE_BUDGET_NS = 25_000_000; // per tick while building
-    private static final int FLAGS = Block.UPDATE_CLIENTS; // redraw only: no neighbour updates, no physics
+    /**
+     * Redraw only. UPDATE_KNOWN_SHAPE matters: without it every placed or removed block re-shapes its
+     * neighbours (fences, panes, walls, stairs, snowy grass...), so they no longer match what we placed
+     * and were skipped when putting things back, leaving ghost blocks in the sky after a replay.
+     */
+    private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     /** A box of blocks; x fastest, then z, then y. Position relative to the block the fight started on. */
     public record Region(int x, int y, int z, int sx, int sy, int sz, short[] data) {
@@ -301,6 +306,10 @@ public final class Arena {
         private final int baseX, baseY, baseZ;
         private final BlockState[] pal;
         private final BlockState[][] before;
+        /** True when the arena was rebuilt in the sky: nothing real lives there, so put it all back. */
+        private final boolean inSky;
+        /** What was in the world at positions a change touched that the starting blocks did not cover. */
+        private final Map<Long, BlockState> untracked = new HashMap<>();
         private int region, placedInRegion, placedTotal;
         private final int total;
         private boolean restored;
@@ -310,8 +319,9 @@ public final class Arena {
         private int applied;          // changes applied so far
         private int appliedUpTo = -1; // time they were applied up to
 
-        Stage(ClientLevel level, Arena a, int baseX, int baseY, int baseZ, BlockState[] pal) {
+        Stage(ClientLevel level, Arena a, int baseX, int baseY, int baseZ, BlockState[] pal, boolean inSky) {
             this.level = level;
+            this.inSky = inSky;
             this.a = a;
             this.baseX = baseX;
             this.baseY = baseY;
@@ -368,11 +378,27 @@ public final class Arena {
             }
         }
 
+        private BlockState state(int idx) { return idx >= 0 && idx < pal.length ? pal[idx] : null; }
+
         private void set(int x, int y, int z, int idx) {
-            BlockState s = idx >= 0 && idx < pal.length ? pal[idx] : null;
+            BlockState s = state(idx);
             if (s == null) return;
             BlockPos p = new BlockPos(baseX + x, baseY + y, baseZ + z);
-            if (level.getBlockState(p) != s) level.setBlock(p, s, FLAGS);
+            BlockState now = level.getBlockState(p);
+            if (now == s) return;
+            long key = pack(x, y, z);
+            Short start = baseAt.get(key);
+            // a position we did not place at the start: remember what the world had there
+            if ((start == null || state(start) == null) && !untracked.containsKey(key)) untracked.put(key, now);
+            level.setBlock(p, s, FLAGS);
+        }
+
+        private void putBackUntracked(long key) {
+            BlockState orig = untracked.get(key);
+            if (orig == null) return;
+            int x = (int) (key >> 38), z = (int) (key << 26 >> 38), y = (int) (key << 52 >> 52);
+            BlockPos p = new BlockPos(baseX + x, baseY + y, baseZ + z);
+            if (level.getBlockState(p) != orig) level.setBlock(p, orig, FLAGS);
         }
 
         /** Brings the blocks to how they were at time t (ms into the fight). */
@@ -383,7 +409,8 @@ public final class Arena {
                 for (Map.Entry<Long, Short> e : baseAt.entrySet()) {
                     long k = e.getKey();
                     int x = (int) (k >> 38), z = (int) (k << 26 >> 38), y = (int) (k << 52 >> 52);
-                    set(x, y, z, e.getValue());
+                    if (state(e.getValue()) == null) putBackUntracked(k);
+                    else set(x, y, z, e.getValue());
                 }
                 applied = 0;
             }
@@ -410,10 +437,16 @@ public final class Arena {
                     int idx = r.data()[i];
                     BlockState placed = idx >= 0 && idx < pal.length ? pal[idx] : null;
                     p.set(baseX + r.x() + i % r.sx(), baseY + r.y() + i / (r.sx() * r.sz()), baseZ + r.z() + (i / r.sx()) % r.sz());
-                    // only put back blocks still as we left them (the server may have updated some since)
-                    if (level.getBlockState(p) == placed && placed != bf[i]) level.setBlock(p, bf[i], FLAGS);
+                    if (placed == null || placed == bf[i]) continue;
+                    BlockState now = level.getBlockState(p);
+                    if (now == bf[i]) continue;
+                    // On the real spot, only put back blocks still as we left them (the server may have
+                    // updated some since). In the sky nothing real is there, so always clear it.
+                    if (inSky || now == placed) level.setBlock(p, bf[i], FLAGS);
                 }
             }
+            for (Long k : untracked.keySet()) putBackUntracked(k);
+            untracked.clear();
         }
     }
 }

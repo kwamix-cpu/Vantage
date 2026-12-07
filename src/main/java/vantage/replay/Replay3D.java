@@ -123,7 +123,7 @@ public final class Replay3D {
             ax = bx + (rec.originX - ox);
             ay = by + (rec.originY - oy);
             az = bz + (rec.originZ - oz);
-            stage = new Arena.Stage(level, arena, bx, by, bz, pal.states);
+            stage = new Arena.Stage(level, arena, bx, by, bz, pal.states, !real);
             arenaBlocks = arena.blockCount();
         } else {
             // Fights from before blocks were recorded: play on the ground here
