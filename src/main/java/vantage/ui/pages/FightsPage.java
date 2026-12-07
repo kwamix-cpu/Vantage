@@ -39,9 +39,9 @@ public final class FightsPage extends Page {
         Mc.setScreen(new MapScreen(s, f));
     }
 
+    /** Copies a link to this fight on the stats page (the offline HTML file is still /vantage share). */
     static void page(MenuScreen s, FightRecord f) {
-        FightExport.exportAndOpen(f);
-        s.toast("Fight page saved; its path is on your clipboard.");
+        if (vantage.share.ShareLinks.share(vantage.share.ShareLinks.fight(f), "Fight")) s.toast("Link copied. Paste it anywhere.");
     }
 
     private static boolean shown(FightRecord f) {
@@ -80,6 +80,11 @@ public final class FightsPage extends Page {
             }));
             l.add(new Widgets.ActionRow("Fight pages folder", "Shareable pages are saved here", "Open", false,
                     () -> FightExport.open(FightExport.dir())));
+            l.add(new Widgets.ActionRow("Share all stats", "Copies a link to your stats page with every fight shown here",
+                    "Copy link", false, () -> {
+                if (vantage.share.ShareLinks.share(vantage.share.ShareLinks.stats(filter == 3), "Stats")) s.toast("Stats link copied.");
+            }));
+
             l.end();
         }
     }

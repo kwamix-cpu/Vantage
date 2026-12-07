@@ -61,9 +61,12 @@ public final class Arena {
         return FabricLoader.getInstance().getConfigDir().resolve("vantage").resolve("arenas");
     }
 
+    /** Writes to a temporary file first, so a replay opened mid-write never reads half a file. */
     public void save(String name) throws Exception {
         Files.createDirectories(dir());
-        try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(Files.newOutputStream(dir().resolve(name))))) {
+        Path tmp = dir().resolve(name + ".tmp");
+        try (DataOutputStream out = new DataOutputStream(new java.io.BufferedOutputStream(
+                new GZIPOutputStream(Files.newOutputStream(tmp)), 1 << 16))) {
             out.writeInt(MAGIC_V2);
             out.writeInt(palette.size());
             for (String p : palette) out.writeUTF(p);
@@ -80,6 +83,7 @@ public final class Arena {
                 out.writeShort(cv[i]);
             }
         }
+        Files.move(tmp, dir().resolve(name), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
     }
 
     private static void writeRle(DataOutputStream out, short[] d) throws Exception {
@@ -146,12 +150,15 @@ public final class Arena {
         }
     }
 
+    /** Deletes on the IO thread, after any save of the same file that is still queued. */
     public static void delete(String name) {
         if (name == null) return;
-        try {
-            Files.deleteIfExists(dir().resolve(name));
-        } catch (Exception ignored) {
-        }
+        vantage.data.Io.run(() -> {
+            try {
+                Files.deleteIfExists(dir().resolve(name));
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     // ------------------------------------------------------------------ block states <-> text

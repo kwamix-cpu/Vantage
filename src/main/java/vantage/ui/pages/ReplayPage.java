@@ -40,12 +40,13 @@ public final class ReplayPage extends Page {
 
         l.card("MP4 videos", "record button in the 3D replay");
         l.add(new Widgets.InfoRow("ffmpeg", "Needed to make videos. Put ffmpeg.exe in config/vantage or on your PATH.",
-                ReplayRecorder::ffmpegStatus, () -> ReplayRecorder.findFfmpeg() != null ? Theme.GOOD : Theme.WARN));
+                ReplayRecorder::ffmpegStatus, () -> ReplayRecorder.ffmpegFound() ? Theme.GOOD : Theme.WARN));
         l.add(Widgets.option(Prefs.Replay.VIDEO_FPS));
         l.add(Widgets.option(Prefs.Replay.VIDEO_QUALITY));
         l.add(new Widgets.ActionRow("Look for ffmpeg again", "After installing it, without restarting", "Search", false, () -> {
             ReplayRecorder.forgetSearch();
-            s.toast(ReplayRecorder.findFfmpeg() != null ? "Found ffmpeg." : "ffmpeg still not found.");
+            s.toast("Looking for ffmpeg...");
+            ReplayRecorder.findFfmpegAsync(f -> s.toast(f != null ? "Found ffmpeg." : "ffmpeg still not found."));
         }));
         l.end();
 

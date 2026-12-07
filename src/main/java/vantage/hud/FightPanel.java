@@ -62,7 +62,15 @@ public final class FightPanel extends HudModule {
         if (rows[6].on()) out.add(new Row("3-Block", three + " · " + Theme.pct(three, hits), Theme.PINK));
         if (rows[7].on()) {
             int ok = p ? 1 : FightTracker.resetsOk, tried = p ? 1 : FightTracker.resetsTried;
-            out.add(new Row("Resets", ok + "/" + tried + " · " + Theme.pct(ok, tried), tried == 0 ? Theme.LABEL : Theme.GOOD));
+            String text = ok + "/" + tried + " · " + Theme.pct(ok, tried);
+            int color = tried == 0 ? Theme.LABEL : Theme.GOOD;
+            // the last attempt's timing for a few seconds: "+42 ms", red when early or late
+            vantage.combat.JumpResets.Attempt last = p ? new vantage.combat.JumpResets.Attempt(42, vantage.combat.JumpResets.Result.OK) : HudEvents.lastReset;
+            if (last != null && (p || System.currentTimeMillis() - HudEvents.lastResetAt < 3000)) {
+                text += " · " + (last.deltaMs() > 0 ? "+" : "") + last.deltaMs() + "ms";
+                if (last.result() != vantage.combat.JumpResets.Result.OK) color = Theme.BAD;
+            }
+            out.add(new Row("Resets", text, color));
         }
         if (rows[8].on()) {
             int iv = p ? 501 : FightTracker.intervalAvg();

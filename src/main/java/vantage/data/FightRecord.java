@@ -23,6 +23,7 @@ public final class FightRecord {
     public double missReachAvg, missReachMax;
     public int overReach;
     public int resetsOk, resetsTried;
+    public int[] resetMs;                // each jump reset attempt: jump time minus hit time, in ms (negative = early)
     public int intervalAvg;
     public int[] aim = new int[4];       // center, edge, high, low
 
@@ -49,7 +50,9 @@ public final class FightRecord {
     public byte[] eq;                    // hit tier (HitQuality) for hits
     public float[] er;                   // reach for hits
 
-    public transient Arena arenaLive;
+    public transient volatile Arena arenaLive;
+    /** The arena being built and written on the IO thread right after the fight; null once done or released. */
+    public transient volatile java.util.concurrent.Future<Arena> arenaJob;
     public transient Object[] liveGearYou, liveGearOpp; // exact item stacks, this session only
 
     /** Another player near the fight, sampled with the fighters. Absent samples have X_PRESENT clear. */
@@ -77,6 +80,7 @@ public final class FightRecord {
         Arena.delete(arena);
         arena = null;
         arenaLive = null;
+        arenaJob = null;
     }
 
     public String resultText() { return result == WIN ? "WIN" : result == LOSS ? "LOSS" : "ENDED"; }

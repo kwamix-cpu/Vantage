@@ -86,8 +86,22 @@ public final class Replay3D {
         this.rec = rec;
         this.dur = Math.max(1, rec.t[rec.t.length - 1]);
         this.level = mc.level;
-        Arena arena = rec.arenaLive != null ? rec.arenaLive : Arena.load(rec.arena);
-        if (arena != null) rec.arenaLive = arena;
+        Arena arena = rec.arenaLive;
+        java.util.concurrent.Future<Arena> job = rec.arenaJob;
+        if (arena == null && job != null) {
+            // The fight just ended and its blocks are still being written: wait for them
+            try {
+                arena = job.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (Exception e) {
+                vantage.Vantage.LOG.warn("Arena was not ready", e);
+            }
+        }
+        if (arena == null) arena = Arena.load(rec.arena);
+        if (arena != null) {
+            rec.arenaLive = arena;
+            rec.arenaJob = null;
+            vantage.data.Store.keepArenaInMemory(rec);
+        }
         if (arena != null && !arena.regions.isEmpty()) {
             BlockStatePalette pal = new BlockStatePalette(arena.decodePalette());
             int ox = (int) Math.floor(rec.originX), oy = (int) Math.floor(rec.originY), oz = (int) Math.floor(rec.originZ);

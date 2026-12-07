@@ -11,6 +11,8 @@ public final class HudEvents {
     public static double lastReach;
     public static long lastHitAt;
     public static FightRecord summary;
+    public static vantage.combat.JumpResets.Attempt lastReset;
+    public static long lastResetAt;
     public static long summaryAt;
     private static final ArrayDeque<Long> CLICKS = new ArrayDeque<>();
 
@@ -25,6 +27,11 @@ public final class HudEvents {
     public static void summary(FightRecord r) {
         summary = r;
         summaryAt = System.currentTimeMillis();
+    }
+
+    public static void reset(vantage.combat.JumpResets.Attempt a) {
+        lastReset = a;
+        lastResetAt = System.currentTimeMillis();
     }
 
     public static void click() {

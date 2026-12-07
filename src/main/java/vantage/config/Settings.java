@@ -62,14 +62,27 @@ public final class Settings {
 
     public static void saveIfDirty() { if (dirty) save(); }
 
+    /**
+     * Builds the JSON here (small) and writes it on the IO thread: this runs every tick while a slider
+     * is dragged, and a disk write on the game thread each time made the menu stutter.
+     */
     public static void save() {
         try {
             JsonObject out = loaded.deepCopy();
             for (Option<?> o : OPTIONS.values()) out.add(o.id, o.toJson());
-            Files.createDirectories(dir());
-            Files.writeString(file(), GSON.toJson(out));
             loaded = out;
             dirty = false;
+            String json = GSON.toJson(out);
+            vantage.data.Io.run(() -> {
+                try {
+                    Files.createDirectories(dir());
+                    Path tmp = dir().resolve("settings.json.tmp");
+                    Files.writeString(tmp, json);
+                    Files.move(tmp, file(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } catch (Exception e) {
+                    Vantage.LOG.warn("Could not save settings", e);
+                }
+            });
         } catch (Exception e) {
             Vantage.LOG.warn("Could not save settings", e);
         }

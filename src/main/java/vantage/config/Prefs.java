@@ -15,6 +15,7 @@ public final class Prefs {
         HitReg.TCP_NODELAY.get();
         Opponents.REMINDERS.get();
         Replay.CAPTURE_CHUNKS.get();
+        Share.PAGE_URL.get();
     }
 
     private static String pct(int v) { return v + "%"; }
@@ -47,8 +48,10 @@ public final class Prefs {
                 "Time without any hits before a fight is filed", 10, 3, 60, 1, v -> v + " s");
         public static final IntOption STOPLIGHT = new IntOption("combat.stoplight", "Direction sensitivity",
                 "How fast the opponent must move for the direction light to change", 15, 3, 40, 1, v -> String.format("%.1f b/s", v / 10.0));
-        public static final IntOption RESET_WINDOW = new IntOption("combat.resetWindow", "Jump reset window",
-                "How soon after being hit a jump counts as a jump reset", 2, 1, 4, 1, v -> v + (v == 1 ? " tick" : " ticks"));
+        // New id: the old "combat.resetWindow" was in ticks, and reading it as ms would give 2 ms
+        public static final IntOption RESET_WINDOW_MS = new IntOption("combat.resetWindowMs", "Jump reset window",
+                "A jump this soon after being hit counts as a jump reset. Later is late, before the hit is early.",
+                80, 40, 150, 5, v -> v + " ms");
         public static final BoolOption HIT_SOUNDS = new BoolOption("combat.hitSounds", "Hit sounds",
                 "Play each hit tier's sound when you land a hit", true);
 
@@ -117,5 +120,10 @@ public final class Prefs {
                 "Higher quality makes bigger files", 1, "Small", "Normal", "High");
         public static final TextOption FFMPEG = new TextOption("replay.ffmpeg", "ffmpeg path",
                 "Set with /vantage ffmpeg <path> (empty: look in the usual places)", "");
+    }
+
+    public static final class Share {
+        public static final TextOption PAGE_URL = new TextOption("share.pageUrl", "Stats page address",
+                "Where shared links open. Empty: Vantage's own stats page. Set with /vantage site <address>.", "");
     }
 }
