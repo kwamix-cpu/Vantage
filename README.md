@@ -14,6 +14,10 @@ This is Vantage for **Minecraft 26.2** (Java 25). Each Minecraft version has its
 The mod jar is `build/libs/vantage-1.1.0+26.2.jar`. Needs Fabric API and Java 25 or newer to run; building
 needs Java 25.
 
+Every push to `main` builds the jar and publishes it on the [Releases](https://github.com/kwamix-cpu/Vantage/releases) page
+(`.github/workflows/release.yml`). Bump `mod_version` in `gradle.properties` for a new release; pushes that keep
+the same version replace that release's jar.
+
 ## In game
 
 * **Insert** (or `/vantage`) opens the menu: Overview, HUD, Combat, Fights, Opponents, Replays, BetterHitReg, Appearance.
