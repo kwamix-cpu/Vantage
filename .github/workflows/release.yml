@@ -1,0 +1,60 @@
+# Publishes the mod jar as a GitHub release on every push to main.
+# - A new mod_version in gradle.properties makes a new release, tagged v<version>, with notes
+#   listing the merged changes.
+# - A push that keeps the same version replaces the jar on that version's release, so the
+#   download is always the newest build.
+name: release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: gradle/actions/wrapper-validation@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+      - run: chmod +x ./gradlew
+      - run: ./gradlew build --no-daemon
+
+      - name: Read version
+        id: v
+        run: |
+          version=$(grep '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          mc=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          jar="build/libs/vantage-${version}+${mc}.jar"
+          test -f "$jar" || { echo "Jar not found: $jar"; ls build/libs; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "mc=$mc" >> "$GITHUB_OUTPUT"
+          echo "jar=$jar" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.v.outputs.version }}
+          VERSION: ${{ steps.v.outputs.version }}
+          MC: ${{ steps.v.outputs.mc }}
+          JAR: ${{ steps.v.outputs.jar }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$JAR" --clobber
+            echo "Updated the jar on $TAG"
+          else
+            gh release create "$TAG" "$JAR" \
+              --target "$GITHUB_SHA" \
+              --title "Vantage $VERSION for Minecraft $MC" \
+              --generate-notes
+            echo "Released $TAG"
+          fi
