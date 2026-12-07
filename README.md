@@ -1,4 +1,4 @@
-# Vantage 1.1
+# Vantage
 
 A client-side Fabric mod for Minecraft 26.2 by **KwamiX**.
 Fight tracking, a configurable PvP HUD, BetterHitReg, and 3D / map replays of every fight.
