@@ -1,18 +1,18 @@
 # Vantage 1.0
 
-A client-side Fabric mod for Minecraft 26.2 by **KwamiX**.
+A client-side Fabric mod for Minecraft 1.21.8 by **KwamiX**.
 Fight tracking, a configurable PvP HUD, BetterHitReg, and 3D / map replays of every fight.
 
 ## This project
 
-This is Vantage for **Minecraft 26.2** (Java 25). Each Minecraft version has its own project and its own jar.
+This is Vantage for **Minecraft 1.21.8** (Java 21). Each Minecraft version has its own project and its own jar.
 
 ## Build
 
     ./gradlew build
 
-The mod jar is `build/libs/vantage-1.0.0+26.2.jar`. Needs Fabric API and Java 25 or newer to run; building
-needs Java 25.
+The mod jar is `build/libs/vantage-1.0.0+1.21.8.jar`. Needs Fabric API and Java 21 or newer to run; building
+needs Java 21 or newer.
 
 ## In game
 
