@@ -209,7 +209,7 @@ function resetChart(host, resets, windowMs) {
   card.innerHTML += `<div class="summary"><span>Resets <b>${ok.length}/${resets.length}</b> (${pct(ok.length, resets.length)})</span>
     <span>Too early <b>${early.length}</b></span><span>Too late <b>${late.length}</b></span>
     <span>Median <b>${signed(Math.round(median(resets)))} ms</b></span><span>Spread (SD) <b>${Math.round(sd(resets))} ms</b></span></div>`;
-  const W = 960, H = 150, L = 34, R = 14, top = 10, base = 112, lo = -200, hi = 200;
+  const W = 960, H = 150, L = 34, R = 14, top = 10, base = 112, lo = -200, hi = 300;
   const x = v => L + (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (W - L - R);
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Jump reset timing, one dot per attempt" });
   el("rect", { x: x(0), y: top, width: x(windowMs) - x(0), height: base - top, fill: "var(--band)", rx: 4 }, svg);
@@ -221,7 +221,7 @@ function resetChart(host, resets, windowMs) {
   el("line", { x1: x(0), x2: x(0), y1: top, y2: base, stroke: "var(--line-hi)", "stroke-width": 1.5 }, svg);
   txt(svg, x(windowMs / 2), top + 14, "reset", "middle").setAttribute("style", "fill: var(--good)");
   txt(svg, x(-100), top + 14, "too early", "middle");
-  txt(svg, x(140), top + 14, "too late", "middle");
+  txt(svg, x(Math.min(hi - 30, Math.max(windowMs + 60, 160))), top + 14, "too late", "middle");
   // stack dots in 10 ms columns so repeats are visible, not hidden on top of each other
   const cols = {}, height = {};
   resets.forEach(v => { const k = Math.round(Math.max(lo, Math.min(hi, v)) / 10); height[k] = (height[k] || 0) + 1; });

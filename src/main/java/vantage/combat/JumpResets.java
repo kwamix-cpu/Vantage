@@ -12,7 +12,8 @@ import vantage.config.Prefs;
  * - OK: 0 ms up to the window (Combat settings, 80 ms by default)
  * - LATE: after the window
  * - EARLY: you jumped up to two ticks before the hit
- * A jump further than 200 ms from a hit is not an attempt at all and is ignored.
+ * Attempts are captured from 0 to 300 ms after the hit (and up to 200 ms before it); a jump further
+ * away is not an attempt at all and is ignored.
  *
  * How the two events are found (the old tracker read both from movement and health, which is why it
  * was off):
@@ -35,10 +36,10 @@ public final class JumpResets {
     private static final int LOOKBACK_TICKS = 2;
     /** One exchange gives one result. */
     private static final int COOLDOWN_TICKS = 4;
-    /** How long a hit waits for its jump: on the ground, and in the air (you have to land first). */
-    private static final int WINDOW_GROUND = 6, WINDOW_AIR = 10;
-    /** Further than this from the hit, either way, it was just a jump. */
-    private static final int MAX_MS = 200;
+    /** How long a hit waits for its jump: on the ground (7 ticks covers 300 ms), and in the air (you land first). */
+    private static final int WINDOW_GROUND = 7, WINDOW_AIR = 10;
+    /** Captured range: up to 300 ms after the hit, 200 ms before it. Further away it was just a jump. */
+    public static final int MAX_LATE_MS = 300, MAX_EARLY_MS = 200;
     /** Horizontal speed after a hit that only knockback gives (fall, fire and poison give none). */
     private static final double KNOCKBACK_MIN = 0.065;
 
@@ -147,7 +148,7 @@ public final class JumpResets {
 
     private static Attempt score(long nanos) {
         int ms = (int) Math.round(nanos / 1_000_000.0);
-        if (Math.abs(ms) > MAX_MS) return null;
+        if (ms > MAX_LATE_MS || ms < -MAX_EARLY_MS) return null;
         lastResultTick = tick;
         return new Attempt(ms, classify(ms));
     }

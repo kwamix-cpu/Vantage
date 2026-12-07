@@ -51,7 +51,9 @@ public final class Prefs {
         // New id: the old "combat.resetWindow" was in ticks, and reading it as ms would give 2 ms
         public static final IntOption RESET_WINDOW_MS = new IntOption("combat.resetWindowMs", "Jump reset window",
                 "A jump this soon after being hit counts as a jump reset. Later is late, before the hit is early.",
-                80, 40, 150, 5, v -> v + " ms");
+                80, 40, 300, 5, v -> v + " ms");
+        public static final BoolOption RESET_CHAT = new BoolOption("combat.resetChat", "Jump reset timings in chat",
+                "A chat line with the ms timing of every jump reset attempt (only you see it)", true);
         public static final BoolOption HIT_SOUNDS = new BoolOption("combat.hitSounds", "Hit sounds",
                 "Play each hit tier's sound when you land a hit", true);
 
