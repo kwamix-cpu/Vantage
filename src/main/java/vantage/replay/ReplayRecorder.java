@@ -230,23 +230,19 @@ public final class ReplayRecorder {
             return;
         }
         long at = System.nanoTime();
-        com.mojang.blaze3d.systems.GpuDevice device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
-        com.mojang.blaze3d.systems.CommandEncoder encoder = device.createCommandEncoder();
-        com.mojang.blaze3d.buffers.GpuBuffer buffer = device.createBuffer(() -> "Vantage video frame", USAGE_READBACK, (long) frameBytes);
-        encoder.copyTextureToBuffer(mc.gameRenderer.mainRenderTarget().getColorTexture(), buffer, 0L, () -> {
-            com.mojang.blaze3d.buffers.GpuBufferSlice.MappedView view = null;
-            try {
-                view = buffer.map(true, false);
-                deliver(view.data(), at);
-            } catch (Throwable t) {
-                vantage.Vantage.LOG.debug("frame readback failed", t);
-            } finally {
-                if (view != null) view.close();
-                buffer.close();
-            }
-        }, 0);
-        encoder.submit();
+        // Read the frame straight from the game's framebuffer (bottom-up RGBA, as ffmpeg expects)
+        if (direct == null) direct = ByteBuffer.allocateDirect(frameBytes);
+        direct.clear();
+        com.mojang.blaze3d.platform.GlStateManager._glBindFramebuffer(org.lwjgl.opengl.GL30.GL_READ_FRAMEBUFFER, mc.getMainRenderTarget().frameBufferId);
+        org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_PACK_ALIGNMENT, 1);
+        org.lwjgl.opengl.GL11.glReadPixels(0, 0, width, height, org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, direct);
+        direct.clear();
+        deliver(direct, at);
+
     }
+
+    private byte[] scratch;            // 1.21.5 to 1.21.10: one frame, converted from the screenshot image
+    private ByteBuffer direct;         // 1.21.4 and older: one frame read from the framebuffer
 
     /** Hands a finished frame to the writer, repeated as often as needed to keep real time. */
     private void deliver(ByteBuffer data, long atNanos) {
