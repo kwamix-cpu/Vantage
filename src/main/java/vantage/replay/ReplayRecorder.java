@@ -6,12 +6,6 @@ import vantage.ui.Theme;
 import vantage.config.Prefs;
 import vantage.combat.HitQuality;
 
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.systems.CommandEncoder;
-import com.mojang.blaze3d.systems.GpuDevice;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -28,6 +22,7 @@ import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
+import vantage.compat.Mc;
 
 /**
  * Records the 3D replay to an MP4 with ffmpeg. Every frame the world has finished drawing (before
@@ -198,11 +193,11 @@ public final class ReplayRecorder {
             mc.execute(() -> {
                 if (mc.player == null) return;
                 if (ok) {
-                    mc.player.sendSystemMessage(Component.literal("\u00a75[Vantage] \u00a7fSaved video \u00a7a" + file.getFileName()
+                    Mc.chat(Component.literal("\u00a75[Vantage] \u00a7fSaved video \u00a7a" + file.getFileName()
                             + (dropped > 0 ? " \u00a77(" + dropped + " frames repeated)" : "")));
                     FightExport.open(file.getParent());
                 } else {
-                    mc.player.sendSystemMessage(Component.literal("\u00a7c[Vantage] The video could not be saved"
+                    Mc.chat(Component.literal("\u00a7c[Vantage] The video could not be saved"
                             + (error != null ? ": " + error : "") + ". See vantage-videos/ffmpeg-last.log."));
                 }
             });
@@ -235,12 +230,11 @@ public final class ReplayRecorder {
             return;
         }
         long at = System.nanoTime();
-        RenderTarget target = mc.gameRenderer.mainRenderTarget();
-        GpuDevice device = RenderSystem.getDevice();
-        CommandEncoder encoder = device.createCommandEncoder();
-        GpuBuffer buffer = device.createBuffer(() -> "Vantage video frame", USAGE_READBACK, (long) frameBytes);
-        encoder.copyTextureToBuffer(target.getColorTexture(), buffer, 0L, () -> {
-            GpuBufferSlice.MappedView view = null;
+        com.mojang.blaze3d.systems.GpuDevice device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
+        com.mojang.blaze3d.systems.CommandEncoder encoder = device.createCommandEncoder();
+        com.mojang.blaze3d.buffers.GpuBuffer buffer = device.createBuffer(() -> "Vantage video frame", USAGE_READBACK, (long) frameBytes);
+        encoder.copyTextureToBuffer(mc.gameRenderer.mainRenderTarget().getColorTexture(), buffer, 0L, () -> {
+            com.mojang.blaze3d.buffers.GpuBufferSlice.MappedView view = null;
             try {
                 view = buffer.map(true, false);
                 deliver(view.data(), at);

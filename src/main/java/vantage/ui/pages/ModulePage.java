@@ -9,6 +9,7 @@ import vantage.ui.MenuScreen;
 import vantage.ui.Page;
 import vantage.ui.Theme;
 import vantage.ui.Widgets;
+import vantage.compat.Mc;
 
 /** Settings for one HUD module: its own options, then size, look and placement. */
 public final class ModulePage extends Page {
@@ -43,7 +44,7 @@ public final class ModulePage extends Page {
 
         l.card("Placement");
         l.add(Widgets.option(m.anchor));
-        l.row(new Widgets.Button("Move on screen", Theme.Icon.MOVE, true, () -> Minecraft.getInstance().gui.setScreen(new HudEditorScreen(s))),
+        l.row(new Widgets.Button("Move on screen", Theme.Icon.MOVE, true, () -> Mc.setScreen(new HudEditorScreen(s))),
                 new Widgets.Button("Reset placement", Theme.Icon.RESET, false, () -> { m.resetLayout(); s.toast(m.name + " is back in its starting place."); }));
         l.end();
     }

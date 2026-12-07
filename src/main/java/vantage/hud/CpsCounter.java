@@ -1,10 +1,10 @@
 package vantage.hud;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vantage.combat.FightTracker;
 import vantage.config.BoolOption;
 import vantage.ui.Theme;
+import vantage.compat.Gfx;
 
 /** Attack clicks per second. */
 public final class CpsCounter extends HudModule {
@@ -22,7 +22,7 @@ public final class CpsCounter extends HudModule {
 
     @Override public boolean active() { return !onlyFights.on() || FightTracker.active(); }
 
-    @Override public void draw(GuiGraphicsExtractor g, Font f, boolean p) {
+    @Override public void draw(Gfx g, Font f, boolean p) {
         int w = width(f);
         panel(g, w, 14, false);
         text(g, f, "CPS", 5, 3, Theme.LABEL);

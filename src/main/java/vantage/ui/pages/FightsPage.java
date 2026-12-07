@@ -15,6 +15,7 @@ import vantage.ui.Widgets;
 
 import java.util.ArrayList;
 import java.util.List;
+import vantage.compat.Mc;
 
 /** Every saved fight: watch it in 3D, on the map, or as a shareable page. */
 public final class FightsPage extends Page {
@@ -35,7 +36,7 @@ public final class FightsPage extends Page {
 
     static void map(MenuScreen s, FightRecord f) {
         if (!f.hasReplay()) { s.toast("This fight has no recording any more."); return; }
-        Minecraft.getInstance().gui.setScreen(new MapScreen(s, f));
+        Mc.setScreen(new MapScreen(s, f));
     }
 
     static void page(MenuScreen s, FightRecord f) {

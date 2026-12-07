@@ -1,11 +1,11 @@
 package vantage.hud;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vantage.combat.HitQuality;
 import vantage.config.BoolOption;
 import vantage.config.IntOption;
 import vantage.ui.Theme;
+import vantage.compat.Gfx;
 
 /** A pill under the crosshair for each hit: reach and hit tier, in the tier's colour. */
 public final class HitIndicator extends HudModule {
@@ -36,7 +36,7 @@ public final class HitIndicator extends HudModule {
         return HudEvents.lastTier != null && age >= 0 && age <= duration.i();
     }
 
-    @Override public void draw(GuiGraphicsExtractor g, Font f, boolean p) {
+    @Override public void draw(Gfx g, Font f, boolean p) {
         HitQuality q = p ? HitQuality.THREE_BLOCK_CRIT : HudEvents.lastTier;
         double reach = p ? 2.97 : HudEvents.lastReach;
         if (q == null) return;

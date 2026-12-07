@@ -2,10 +2,10 @@ package vantage.ui;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
 import vantage.config.Prefs;
+import vantage.compat.Gfx;
 
 /**
  * Something on a menu page. Positions are in page space (before scrolling); the screen translates the
@@ -20,7 +20,7 @@ public abstract class Widget {
 
     /** What a widget needs while drawing or handling input. */
     public static final class Ctx {
-        public GuiGraphicsExtractor g;
+        public Gfx g;
         public Font font;
         public int mx, my;
         public float dt;          // seconds since last frame

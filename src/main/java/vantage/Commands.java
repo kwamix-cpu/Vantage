@@ -4,6 +4,9 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.network.chat.Component;
 import vantage.config.Prefs;
@@ -18,36 +21,40 @@ import vantage.replay.ReplayRecorder;
 final class Commands {
     private Commands() {}
 
+    private static LiteralArgumentBuilder<FabricClientCommandSource> lit(String name) { return ClientCommands.literal(name); }
+
+    private static <T> RequiredArgumentBuilder<FabricClientCommandSource, T> arg(String name, ArgumentType<T> type) { return ClientCommands.argument(name, type); }
+
     static void register() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registry) -> {
-            var root = ClientCommands.literal("vantage").executes(ctx -> { Vantage.requestMenu(); return 1; });
+            var root = lit("vantage").executes(ctx -> { Vantage.requestMenu(); return 1; });
 
-            root.then(ClientCommands.literal("note")
-                    .then(ClientCommands.argument("player", StringArgumentType.word())
-                            .then(ClientCommands.argument("text", StringArgumentType.greedyString())
+            root.then(lit("note")
+                    .then(arg("player", StringArgumentType.word())
+                            .then(arg("text", StringArgumentType.greedyString())
                                     .executes(Commands::note))));
 
-            root.then(ClientCommands.literal("tag")
-                    .then(ClientCommands.argument("player", StringArgumentType.word())
-                            .then(ClientCommands.argument("tag", StringArgumentType.word())
+            root.then(lit("tag")
+                    .then(arg("player", StringArgumentType.word())
+                            .then(arg("tag", StringArgumentType.word())
                                     .executes(Commands::tag))));
 
-            root.then(ClientCommands.literal("show")
-                    .then(ClientCommands.argument("player", StringArgumentType.word())
+            root.then(lit("show")
+                    .then(arg("player", StringArgumentType.word())
                             .executes(Commands::show)));
 
-            root.then(ClientCommands.literal("forget")
-                    .then(ClientCommands.argument("player", StringArgumentType.word())
+            root.then(lit("forget")
+                    .then(arg("player", StringArgumentType.word())
                             .executes(Commands::forget)));
 
-            root.then(ClientCommands.literal("share").executes(ctx -> {
+            root.then(lit("share").executes(ctx -> {
                 FightRecord last = Store.latest();
                 if (last == null) { say(ctx, "No fights yet."); return 0; }
                 FightExport.exportAndOpen(last);
                 return 1;
             }));
 
-            root.then(ClientCommands.literal("replay").executes(ctx -> {
+            root.then(lit("replay").executes(ctx -> {
                 FightRecord last = null;
                 for (FightRecord f : Store.fights()) if (f.has3d()) { last = f; break; }
                 if (last == null) { say(ctx, "No 3D replays yet. Fight someone first."); return 0; }
@@ -55,14 +62,14 @@ final class Commands {
                 return 1;
             }));
 
-            root.then(ClientCommands.literal("ffmpeg")
+            root.then(lit("ffmpeg")
                     .executes(ctx -> {
                         ReplayRecorder.forgetSearch();
                         String f = ReplayRecorder.findFfmpeg();
                         say(ctx, f != null ? "Using ffmpeg: " + f : "ffmpeg not found. Run /vantage ffmpeg <full path to ffmpeg.exe>");
                         return 1;
                     })
-                    .then(ClientCommands.argument("path", StringArgumentType.greedyString()).executes(ctx -> {
+                    .then(arg("path", StringArgumentType.greedyString()).executes(ctx -> {
                         Prefs.Replay.FFMPEG.set(StringArgumentType.getString(ctx, "path").replace("\"", "").trim());
                         Settings.save();
                         ReplayRecorder.forgetSearch();
@@ -71,7 +78,7 @@ final class Commands {
                         return 1;
                     })));
 
-            root.then(ClientCommands.literal("videos").executes(ctx -> {
+            root.then(lit("videos").executes(ctx -> {
                 try {
                     java.nio.file.Files.createDirectories(ReplayRecorder.videosDir());
                 } catch (Exception ignored) {
@@ -80,7 +87,7 @@ final class Commands {
                 return 1;
             }));
 
-            root.then(ClientCommands.literal("hud").executes(ctx -> { Vantage.requestEditor(); return 1; }));
+            root.then(lit("hud").executes(ctx -> { Vantage.requestEditor(); return 1; }));
 
             dispatcher.register(root);
         });

@@ -1,14 +1,13 @@
 package vantage.replay;
 
-
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
+import vantage.compat.Mc;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -174,13 +173,13 @@ public final class Arena {
                 for (String name : new String[]{"getValue", "get"}) {
                     for (Method m : BuiltInRegistries.BLOCK.getClass().getMethods()) {
                         if (blockLookup == null && m.getName().equals(name) && m.getParameterCount() == 1
-                                && m.getParameterTypes()[0].isAssignableFrom(Identifier.class)) blockLookup = m;
+                                && m.getParameterTypes()[0].isAssignableFrom(Mc.ID_CLASS)) blockLookup = m;
                     }
                 }
                 if (blockLookup == null) vantage.Vantage.LOG.warn("Arena: no block lookup method found on the block registry");
             }
             if (blockLookup == null) return null;
-            Object o = blockLookup.invoke(BuiltInRegistries.BLOCK, Identifier.parse(key));
+            Object o = blockLookup.invoke(BuiltInRegistries.BLOCK, Mc.parseId(key));
             if (o instanceof Optional<?> opt) o = opt.orElse(null);
             if (o != null && !(o instanceof Block)) o = o.getClass().getMethod("value").invoke(o);
             return o instanceof Block b ? b : null;

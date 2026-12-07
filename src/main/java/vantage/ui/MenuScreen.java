@@ -1,10 +1,7 @@
 package vantage.ui;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import vantage.config.Prefs;
 import vantage.config.Settings;
@@ -15,12 +12,15 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import vantage.compat.Gfx;
+import vantage.compat.Mc;
+import vantage.compat.VScreen;
 
 /**
  * Vantage's menu: a sidebar of pages on the left, the open page on the right. Pages scroll and are
  * clipped to their area; sub-pages (a module's settings) open with a back button.
  */
-public class MenuScreen extends Screen {
+public class MenuScreen extends VScreen {
     private static final int SIDE_W = 112, HEAD_H = 40, FOOT_H = 18;
     private static Page lastPage;
 
@@ -141,15 +141,15 @@ public class MenuScreen extends Screen {
     // ------------------------------------------------------------------ drawing
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {
+    protected void drawBackground(Gfx g, int mx, int my, float delta) {
         if (Prefs.Appearance.BLUR.on() || Minecraft.getInstance().level == null) {
-            super.extractBackground(g, mx, my, delta);
+            drawVanillaBackground(g, mx, my, delta);
         }
         int dim = Math.round(Prefs.Appearance.DIM.i() * 2.55f);
         if (dim > 0) g.fill(0, 0, width, height, Theme.alpha(0, dim));
     }
 
-    private void setCtx(GuiGraphicsExtractor g, int mx, int my, float dt) {
+    private void setCtx(Gfx g, int mx, int my, float dt) {
         ctx.g = g;
         ctx.font = font;
         ctx.mx = mx;
@@ -159,11 +159,11 @@ public class MenuScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+    protected void draw(Gfx g, int mx, int my, float delta) {
         long now = System.nanoTime();
         float dt = Math.min(0.1f, (now - lastNanos) / 1e9f);
         lastNanos = now;
-        super.extractRenderState(g, mx, my, delta);
+        drawVanilla(g, mx, my, delta);
         if (rebuildRequested) rebuild();
 
         scroll += (scrollTarget - scroll) * (Prefs.Appearance.ANIMATIONS.on() ? Math.min(1, dt * 18) : 1);
@@ -179,8 +179,8 @@ public class MenuScreen extends Screen {
         // page, clipped to its area and scrolled
         int off = (int) Math.round(scroll);
         g.enableScissor(cx - 2, cy, cx + cw + 2, cy + ch);
-        g.pose().pushMatrix();
-        g.pose().translate(0, -off);
+        g.push();
+        g.translate(0, -off);
         boolean inContent = Theme.inside(mx, my, cx - 2, cy, cw + 4, ch) && popover == null;
         setCtx(g, mx, inContent ? my + off : -10000, dt);
         for (Widget w : widgets) {
@@ -189,7 +189,7 @@ public class MenuScreen extends Screen {
         }
         String tip = null;
         if (inContent) for (Widget w : widgets) if (w.over(ctx)) { String t = w.tooltip(ctx); if (t != null) tip = t; }
-        g.pose().popMatrix();
+        g.pop();
         g.disableScissor();
 
         // scrollbar
@@ -217,7 +217,7 @@ public class MenuScreen extends Screen {
         if (tip != null && popover == null) drawTooltip(g, tip, mx, my);
     }
 
-    private void drawSidebar(GuiGraphicsExtractor g, int mx, int my) {
+    private void drawSidebar(Gfx g, int mx, int my) {
         Theme.text(g, font, "VANTAGE", wx + 12, wy + 12, Theme.TEXT);
         Theme.text(g, font, "by KwamiX", wx + 12, wy + 23, Theme.DIM);
         int y = wy + 42;
@@ -233,7 +233,7 @@ public class MenuScreen extends Screen {
         Theme.text(g, font, vantage.Vantage.VERSION + " · 26.2", wx + 12, wy + wh - 13, Theme.DIM);
     }
 
-    private void drawHeader(GuiGraphicsExtractor g, int mx, int my) {
+    private void drawHeader(Gfx g, int mx, int my) {
         Page p = current();
         int x = cx;
         if (!stack.isEmpty()) {
@@ -251,7 +251,7 @@ public class MenuScreen extends Screen {
         Theme.hline(g, cx, cx + cw, cy - 4, Theme.LINE);
     }
 
-    private void drawTooltip(GuiGraphicsExtractor g, String tip, int mx, int my) {
+    private void drawTooltip(Gfx g, String tip, int mx, int my) {
         int w = Math.min(220, font.width(tip) + 10);
         List<String> lines = wrap(tip, w - 10);
         int h = lines.size() * 10 + 6;
@@ -282,9 +282,9 @@ public class MenuScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
-        double mx = click.x(), my = click.y();
-        int button = click.button();
+    protected boolean onClick(double evX, double evY, int evB, boolean doubled) {
+        double mx = evX, my = evY;
+        int button = evB;
         if (popover != null) {
             setCtx(null, (int) mx, (int) my, 0);
             if (popover.over(ctx)) popover.click(ctx, button);
@@ -313,28 +313,28 @@ public class MenuScreen extends Screen {
                 }
             }
         }
-        return super.mouseClicked(click, doubled);
+        return false;
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
+    protected boolean onDrag(double evX, double evY, int evB, double dx, double dy) {
         if (pressed != null) {
-            pageCtx(click.x(), click.y());
+            pageCtx(evX, evY);
             pressed.drag(ctx);
             return true;
         }
-        return super.mouseDragged(click, dx, dy);
+        return false;
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent click) {
+    protected boolean onRelease(double evX, double evY, int evB) {
         if (pressed != null) {
-            pageCtx(click.x(), click.y());
+            pageCtx(evX, evY);
             pressed.release(ctx);
             pressed = null;
         }
         Settings.saveIfDirty();
-        return super.mouseReleased(click);
+        return false;
     }
 
     @Override
@@ -348,15 +348,15 @@ public class MenuScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
-        if (event.key() == 256) { // Esc: close popover, then go back, then close
+    protected boolean onKey(int key) {
+        if (key == 256) { // Esc: close popover, then go back, then close
             if (popover != null) { popover = null; return true; }
             if (!stack.isEmpty()) { back(); return true; }
         }
-        return super.keyPressed(event);
+        return false;
     }
 
     public static void openMenu() {
-        Minecraft.getInstance().gui.setScreen(new MenuScreen());
+        Mc.setScreen(new MenuScreen());
     }
 }

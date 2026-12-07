@@ -7,14 +7,14 @@ import vantage.config.Prefs;
 import vantage.combat.HitQuality;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.HashSet;
 import java.util.Set;
+import vantage.compat.Gfx;
+import vantage.compat.Mc;
+import vantage.compat.VScreen;
 
 /**
  * Controls for the 3D replay, drawn over the live world. The screen takes the keyboard and mouse so
@@ -24,7 +24,7 @@ import java.util.Set;
  * Ctrl: fly faster - drag: look around - scroll: fly speed / orbit distance - F: flip broadcast side
  * H: hide controls - V: record MP4 - R: restart - Esc: exit
  */
-public class Replay3DScreen extends Screen {
+public class Replay3DScreen extends VScreen {
     private static final String[] SPEED_LABELS = {"0.25x", "0.5x", "1x", "2x", "4x"};
 
     /** Movement keys held this frame, for the free camera. */
@@ -77,7 +77,7 @@ public class Replay3DScreen extends Screen {
 
     // The world is the picture: no blur or dim behind this screen
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {
+    protected void drawBackground(Gfx g, int mx, int my, float delta) {
     }
 
     @Override
@@ -95,7 +95,7 @@ public class Replay3DScreen extends Screen {
     @Override
     public void onClose() {
         r.stop();
-        Minecraft.getInstance().gui.setScreen(back);
+        Mc.setScreen(back);
     }
 
     @Override
@@ -123,13 +123,13 @@ public class Replay3DScreen extends Screen {
     // ------------------------------------------------------------------ drawing
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+    protected void draw(Gfx g, int mx, int my, float delta) {
         long now = System.nanoTime();
         double dt = Math.min(100, (now - lastNanos) / 1_000_000.0);
         lastNanos = now;
         r.frame(Minecraft.getInstance(), dt, input());
 
-        super.extractRenderState(g, mx, my, delta);
+        drawVanilla(g, mx, my, delta);
 
         // a recording ends one second after the fight does
         if (recorder != null) {
@@ -167,7 +167,7 @@ public class Replay3DScreen extends Screen {
         drawBar(g, mx, my);
     }
 
-    private void drawHeader(GuiGraphicsExtractor g, int mx, int my) {
+    private void drawHeader(Gfx g, int mx, int my) {
         FightRecord rec = r.rec;
         String res = rec.resultText();
         String title = res + "  vs " + rec.opponent;
@@ -194,7 +194,7 @@ public class Replay3DScreen extends Screen {
         g.text(font, hint, width / 2 - font.width(hint) / 2, 13, Theme.LABEL, true);
     }
 
-    private void drawRecord(GuiGraphicsExtractor g, int mx, int my) {
+    private void drawRecord(Gfx g, int mx, int my) {
         int x = recX(), y = 8, w = 96;
         boolean hov = Theme.inside(mx, my, x, y, w, 16);
         if (recorder != null) {
@@ -233,19 +233,19 @@ public class Replay3DScreen extends Screen {
         noticeAt = System.currentTimeMillis();
     }
 
-    private void drawChips(GuiGraphicsExtractor g) {
+    private void drawChips(Gfx g) {
         chip(g, 8, 34, "Hits " + r.hits, Theme.HITS);
         chip(g, 8, 48, "Combo " + r.combo, Theme.accentSoft());
         chip(g, 8, 62, "Taken " + r.taken, Theme.BAD);
     }
 
-    private void chip(GuiGraphicsExtractor g, int x, int y, String text, int color) {
+    private void chip(Gfx g, int x, int y, String text, int color) {
         int w = font.width(text) + 10;
         Theme.box(g, x, y, w, 12, 0xC0101318);
         g.text(font, text, x + 5, y + 2, color, true);
     }
 
-    private void drawHitPill(GuiGraphicsExtractor g) {
+    private void drawHitPill(Gfx g) {
         if (r.lastTier == null) return;
         long age = System.currentTimeMillis() - r.lastHitShownAt;
         if (age < 0 || age > 900) return;
@@ -257,7 +257,7 @@ public class Replay3DScreen extends Screen {
         g.text(font, text, x + 7, y + 3, Theme.fade(r.lastTier.color(), a), true);
     }
 
-    private void drawBar(GuiGraphicsExtractor g, int mx, int my) {
+    private void drawBar(Gfx g, int mx, int my) {
         Theme.glass(g, barX, barY, barW, barH, Theme.BG);
 
         // timeline with hit ticks
@@ -296,7 +296,7 @@ public class Replay3DScreen extends Screen {
         g.text(font, time, barX + barW - 10 - font.width(time), by + 5, Theme.LABEL, true);
     }
 
-    private void button(GuiGraphicsExtractor g, int x, int y, int w, String text, boolean on, int mx, int my) {
+    private void button(Gfx g, int x, int y, int w, String text, boolean on, int mx, int my) {
         boolean hov = Theme.inside(mx, my, x, y, w, 16);
         Theme.box(g, x, y, w, 16, on ? (hov ? Theme.lighten(Theme.accent()) : Theme.accent()) : (hov ? Theme.ROW_HOVER : Theme.CONTROL));
         g.text(font, text, x + w / 2 - font.width(text) / 2, y + 4, Theme.TEXT, true);
@@ -314,13 +314,13 @@ public class Replay3DScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
-        double mx = click.x(), my = click.y();
-        if (click.button() == 0 && (recorder != null || !hideUi) && Theme.inside(mx, my, recX(), 8, 96, 16)) {
+    protected boolean onClick(double evX, double evY, int evB, boolean doubled) {
+        double mx = evX, my = evY;
+        if (evB == 0 && (recorder != null || !hideUi) && Theme.inside(mx, my, recX(), 8, 96, 16)) {
             toggleRecording();
             return true;
         }
-        if (click.button() == 0 && !hideUi) {
+        if (evB == 0 && !hideUi) {
             if (Theme.inside(mx, my, width - 24, 8, 16, 16)) { onClose(); return true; }
             if (Theme.inside(mx, my, tlX, tlY - 5, tlW, 16)) { scrubbing = true; seekMouse(mx); return true; }
             int by = barY + 24;
@@ -347,19 +347,19 @@ public class Replay3DScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
-        if (scrubbing) { seekMouse(click.x()); return true; }
+    protected boolean onDrag(double evX, double evY, int evB, double dx, double dy) {
+        if (scrubbing) { seekMouse(evX); return true; }
         if (looking) {
-            if (r.mode == Replay3D.Mode.FREE) r.look((click.x() - lastMx) * 0.35, (click.y() - lastMy) * 0.35);
-            lastMx = click.x();
-            lastMy = click.y();
+            if (r.mode == Replay3D.Mode.FREE) r.look((evX - lastMx) * 0.35, (evY - lastMy) * 0.35);
+            lastMx = evX;
+            lastMy = evY;
             return true;
         }
-        return super.mouseDragged(click, dx, dy);
+        return false;
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent click) {
+    protected boolean onRelease(double evX, double evY, int evB) {
         scrubbing = false;
         looking = false;
         return true;
@@ -374,8 +374,7 @@ public class Replay3DScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
-        int key = event.key();
+    protected boolean onKey(int key) {
         held.add(key);
         switch (key) {
             case 80, 75 -> togglePlay();                                   // P, K
@@ -386,14 +385,14 @@ public class Replay3DScreen extends Screen {
             case 86 -> toggleRecording();                                  // V: record video
             case 70 -> r.flipBroadcastSide();                              // F
             case 49, 50, 51, 52, 53 -> r.setMode(Replay3D.Mode.values()[key - 49]); // 1-5
-            default -> { return super.keyPressed(event); }                 // Esc closes
+            default -> { return false; }                 // Esc closes
         }
         return true;
     }
 
     @Override
-    public boolean keyReleased(KeyEvent event) {
-        held.remove(event.key());
+    protected boolean onKeyUp(int key) {
+        held.remove(key);
         return true;
     }
 }

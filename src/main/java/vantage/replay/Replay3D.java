@@ -14,6 +14,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.UUID;
+import vantage.compat.Mc;
 
 /**
  * Vantage's own 3D replay. Rebuilds the fight's blocks (on the real spot when you're there, otherwise in
@@ -153,7 +154,7 @@ public final class Replay3D {
         }
 
         savedCameraType = mc.options.getCameraType();
-        savedHideGui = mc.gui.hud.isHidden();
+        savedHideGui = Mc.hudHidden();
         savedSmartCull = mc.smartCull;
         startHurt = mc.player.hurtTime;
     }
@@ -180,7 +181,7 @@ public final class Replay3D {
     private static boolean sameDimension(FightRecord rec) {
         Minecraft mc = Minecraft.getInstance();
         try {
-            return mc.level != null && rec.dimension != null && mc.level.dimension().identifier().toString().equals(rec.dimension);
+            return mc.level != null && rec.dimension != null && Mc.dimension(mc.level).equals(rec.dimension);
         } catch (Throwable t) {
             return false;
         }
@@ -191,7 +192,7 @@ public final class Replay3D {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || rec.dimension == null) return false;
         try {
-            if (!mc.level.dimension().identifier().toString().equals(rec.dimension)) return false;
+            if (!Mc.dimension(mc.level).equals(rec.dimension)) return false;
         } catch (Throwable t) {
             return false;
         }
@@ -205,7 +206,7 @@ public final class Replay3D {
         if (rec != null && rec.has3d() && (mc0.level == null || mc0.player == null)) {
             // From the title screen: choose any world, and the replay starts once you're in it
             vantage.Vantage.queueWorldReplay(rec);
-            mc0.gui.setScreen(new net.minecraft.client.gui.screens.worldselection.SelectWorldScreen(back));
+            Mc.setScreen(new net.minecraft.client.gui.screens.worldselection.SelectWorldScreen(back));
             return null;
         }
         String why = whyNot(rec);
@@ -228,17 +229,12 @@ public final class Replay3D {
         }
         active = r;
         mc.smartCull = false;
-        setHudHidden(mc, true);
+        Mc.setHudHidden(true);
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         r.seekTo(0);
         r.applyCamera(mc, 0, null);
-        mc.gui.setScreen(new Replay3DScreen(r, back));
+        Mc.setScreen(new Replay3DScreen(r, back));
         return null;
-    }
-
-    /** 26.2 has no hideGui option any more: the HUD (F1) is a toggle on Gui.hud. */
-    private static void setHudHidden(Minecraft mc, boolean hidden) {
-        if (mc.gui.hud.isHidden() != hidden) mc.gui.hud.toggle();
     }
 
     public static void stopActive() {
@@ -266,7 +262,7 @@ public final class Replay3D {
             }
         }
         if (mc.player != null) mc.setCameraEntity(mc.player);
-        setHudHidden(mc, savedHideGui);
+        Mc.setHudHidden(savedHideGui);
         mc.options.setCameraType(savedCameraType);
         mc.smartCull = savedSmartCull;
     }
@@ -346,8 +342,8 @@ public final class Replay3D {
         if (mc.player.hurtTime > r.startHurt && mc.player.hurtTime > 0) {
             r.stopReason = "Replay stopped: you took damage.";
             r.stop();
-            if (mc.gui.screen() instanceof Replay3DScreen) mc.gui.setScreen(null);
-            mc.player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§c[Vantage] " + r.stopReason));
+            if (Mc.screen() instanceof Replay3DScreen) Mc.setScreen(null);
+            Mc.chat(net.minecraft.network.chat.Component.literal("§c[Vantage] " + r.stopReason));
             return;
         }
         r.tick();

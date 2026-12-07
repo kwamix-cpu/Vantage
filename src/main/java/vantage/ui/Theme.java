@@ -1,8 +1,8 @@
 package vantage.ui;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vantage.config.Prefs;
+import vantage.compat.Gfx;
 
 /** Colours and drawing helpers shared by every Vantage screen and HUD module. */
 public final class Theme {
@@ -65,7 +65,7 @@ public final class Theme {
     // ------------------------------------------------------------------ shapes
 
     /** Filled box with its corner pixels left out (reads as slightly rounded). */
-    public static void box(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
+    public static void box(Gfx g, int x, int y, int w, int h, int color) {
         if (w <= 0 || h <= 0) return;
         if (w < 3 || h < 3) { g.fill(x, y, x + w, y + h, color); return; }
         g.fill(x + 1, y, x + w - 1, y + h, color);
@@ -73,23 +73,23 @@ public final class Theme {
     }
 
     /** Box with a 1 px border. */
-    public static void frame(GuiGraphicsExtractor g, int x, int y, int w, int h, int fill, int border) {
+    public static void frame(Gfx g, int x, int y, int w, int h, int fill, int border) {
         box(g, x, y, w, h, border);
         box(g, x + 1, y + 1, w - 2, h - 2, fill);
     }
 
     /** Panel with a soft drop shadow and a faint highlight under the top edge. */
-    public static void glass(GuiGraphicsExtractor g, int x, int y, int w, int h, int bg) {
+    public static void glass(Gfx g, int x, int y, int w, int h, int bg) {
         g.fill(x + 1, y + h, x + w - 1, y + h + 1, 0x40000000);
         g.fill(x + 2, y + h + 1, x + w - 2, y + h + 2, 0x20000000);
         box(g, x, y, w, h, bg);
         g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x10FFFFFF);
     }
 
-    public static void hline(GuiGraphicsExtractor g, int x1, int x2, int y, int color) { g.fill(x1, y, x2, y + 1, color); }
+    public static void hline(Gfx g, int x1, int x2, int y, int color) { g.fill(x1, y, x2, y + 1, color); }
 
     /** A round-ish dot of radius r. */
-    public static void dot(GuiGraphicsExtractor g, int cx, int cy, int r, int color) {
+    public static void dot(Gfx g, int cx, int cy, int r, int color) {
         for (int dy = -r; dy <= r; dy++) {
             int half = (int) Math.round(Math.sqrt(r * r - dy * dy + 0.25));
             g.fill(cx - half, cy + dy, cx + half + 1, cy + dy + 1, color);
@@ -98,13 +98,13 @@ public final class Theme {
 
     // ------------------------------------------------------------------ text
 
-    public static void text(GuiGraphicsExtractor g, Font f, String s, int x, int y, int color) { g.text(f, s, x, y, color, true); }
+    public static void text(Gfx g, Font f, String s, int x, int y, int color) { g.text(f, s, x, y, color, true); }
 
-    public static void textFlat(GuiGraphicsExtractor g, Font f, String s, int x, int y, int color) { g.text(f, s, x, y, color, false); }
+    public static void textFlat(Gfx g, Font f, String s, int x, int y, int color) { g.text(f, s, x, y, color, false); }
 
-    public static void centered(GuiGraphicsExtractor g, Font f, String s, int cx, int y, int color) { g.text(f, s, cx - f.width(s) / 2, y, color, true); }
+    public static void centered(Gfx g, Font f, String s, int cx, int y, int color) { g.text(f, s, cx - f.width(s) / 2, y, color, true); }
 
-    public static void right(GuiGraphicsExtractor g, Font f, String s, int rightX, int y, int color) { g.text(f, s, rightX - f.width(s), y, color, true); }
+    public static void right(Gfx g, Font f, String s, int rightX, int y, int color) { g.text(f, s, rightX - f.width(s), y, color, true); }
 
     /** Cuts text to fit a width, ending in "..". */
     public static String fit(Font f, String s, int maxW) {
@@ -167,7 +167,7 @@ public final class Theme {
         Icon(String... rows) { this.rows = rows; }
     }
 
-    public static void icon(GuiGraphicsExtractor g, Icon icon, int x, int y, int color) {
+    public static void icon(Gfx g, Icon icon, int x, int y, int color) {
         for (int r = 0; r < 8; r++) {
             String row = icon.rows[r];
             int c = 0;

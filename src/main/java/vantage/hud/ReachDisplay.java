@@ -1,10 +1,10 @@
 package vantage.hud;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vantage.config.BoolOption;
 import vantage.config.IntOption;
 import vantage.ui.Theme;
+import vantage.compat.Gfx;
 
 /** The reach of your last hit, as a small readout. */
 public final class ReachDisplay extends HudModule {
@@ -33,7 +33,7 @@ public final class ReachDisplay extends HudModule {
         return HudEvents.lastTier != null && System.currentTimeMillis() - HudEvents.lastHitAt < hideAfter.i() * 1000L;
     }
 
-    @Override public void draw(GuiGraphicsExtractor g, Font f, boolean p) {
+    @Override public void draw(Gfx g, Font f, boolean p) {
         int w = width(f);
         panel(g, w, 14, false);
         text(g, f, "Reach", 5, 3, Theme.LABEL);

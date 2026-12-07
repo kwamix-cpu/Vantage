@@ -3,7 +3,7 @@
   "id": "vantage",
   "version": "${version}",
   "name": "Vantage",
-  "description": "A PvP companion for Fabric 26.2. Tracks every fight live (reach, accuracy, combos, crits, jump resets, hit quality, hit registration), shows it on a fully customisable HUD, and saves each fight so you can replay it in 3D or top-down, export it as an MP4, or share it as a page. Open with Insert or /vantage.",
+  "description": "A PvP companion for Fabric. Tracks every fight live (reach, accuracy, combos, crits, jump resets, hit quality, hit registration), shows it on a fully customisable HUD, and saves each fight so you can replay it in 3D or top-down, export it as an MP4, or share it as a page. Open with Insert or /vantage.",
   "authors": ["KwamiX"],
   "license": "MIT",
   "icon": "assets/vantage/icon.png",

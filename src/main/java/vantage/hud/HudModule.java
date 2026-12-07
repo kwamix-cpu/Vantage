@@ -1,7 +1,6 @@
 package vantage.hud;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vantage.config.BoolOption;
 import vantage.config.ChoiceOption;
 import vantage.config.ColorOption;
@@ -11,6 +10,7 @@ import vantage.ui.Theme;
 
 import java.util.ArrayList;
 import java.util.List;
+import vantage.compat.Gfx;
 
 /**
  * One HUD element. Every module has the same base settings (on/off, position, size, background,
@@ -70,24 +70,24 @@ public abstract class HudModule {
     public abstract boolean active();
 
     /** Draws at (0, 0) in unscaled space. In preview mode, draws sample data. */
-    public abstract void draw(GuiGraphicsExtractor g, Font f, boolean preview);
+    public abstract void draw(Gfx g, Font f, boolean preview);
 
     // ------------------------------------------------------------------ helpers for subclasses
 
-    protected void text(GuiGraphicsExtractor g, Font f, String s, int x, int y, int color) {
+    protected void text(Gfx g, Font f, String s, int x, int y, int color) {
         g.text(f, s, x, y, color, shadow.on());
     }
 
-    protected void right(GuiGraphicsExtractor g, Font f, String s, int rightX, int y, int color) {
+    protected void right(Gfx g, Font f, String s, int rightX, int y, int color) {
         text(g, f, s, rightX - f.width(s), y, color);
     }
 
-    protected void centered(GuiGraphicsExtractor g, Font f, String s, int cx, int y, int color) {
+    protected void centered(Gfx g, Font f, String s, int cx, int y, int color) {
         text(g, f, s, cx - f.width(s) / 2, y, color);
     }
 
     /** The background panel (if switched on), with an optional coloured top edge. */
-    protected void panel(GuiGraphicsExtractor g, int w, int h, boolean accentEdge) {
+    protected void panel(Gfx g, int w, int h, boolean accentEdge) {
         if (!background.on()) return;
         int a = Math.round(opacity.i() * 2.55f);
         Theme.box(g, 0, 0, w, h, Theme.alpha(0x101318, a));
@@ -147,16 +147,16 @@ public abstract class HudModule {
     }
 
     /** Draws at its place on screen, scaled. */
-    public void render(GuiGraphicsExtractor g, Font f, int sw, int sh, boolean preview) {
+    public void render(Gfx g, Font f, int sw, int sh, boolean preview) {
         Box b = bounds(f, sw, sh);
         float s = scaleF();
-        g.pose().pushMatrix();
-        g.pose().translate(b.x(), b.y());
-        g.pose().scale(s, s);
+        g.push();
+        g.translate(b.x(), b.y());
+        g.scale(s, s);
         try {
             draw(g, f, preview);
         } finally {
-            g.pose().popMatrix();
+            g.pop();
         }
     }
 }

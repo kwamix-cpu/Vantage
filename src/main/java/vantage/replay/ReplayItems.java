@@ -1,12 +1,11 @@
 package vantage.replay;
 
-
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import vantage.compat.Mc;
 
 import java.lang.reflect.Method;
 import java.util.HashMap;
@@ -59,7 +58,7 @@ public final class ReplayItems {
         try {
             Method m = lookup();
             if (m != null) {
-                Object o = m.invoke(BuiltInRegistries.ITEM, Identifier.parse(id));
+                Object o = m.invoke(BuiltInRegistries.ITEM, Mc.parseId(id));
                 if (o instanceof java.util.Optional<?> opt) o = opt.orElse(null);
                 if (o != null && !(o instanceof Item)) o = o.getClass().getMethod("value").invoke(o); // a Holder
                 if (o instanceof Item item) made = new ItemStack(item);
@@ -76,7 +75,7 @@ public final class ReplayItems {
         lookupSearched = true;
         for (String name : new String[]{"getValue", "get"}) {
             for (Method m : BuiltInRegistries.ITEM.getClass().getMethods()) {
-                if (m.getName().equals(name) && m.getParameterCount() == 1 && m.getParameterTypes()[0].isAssignableFrom(Identifier.class)) {
+                if (m.getName().equals(name) && m.getParameterCount() == 1 && m.getParameterTypes()[0].isAssignableFrom(Mc.ID_CLASS)) {
                     lookup = m;
                     return m;
                 }

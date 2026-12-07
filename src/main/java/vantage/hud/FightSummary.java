@@ -1,11 +1,11 @@
 package vantage.hud;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vantage.config.ChoiceOption;
 import vantage.config.IntOption;
 import vantage.data.FightRecord;
 import vantage.ui.Theme;
+import vantage.compat.Gfx;
 
 /** The result card shown when a fight ends. */
 public final class FightSummary extends HudModule {
@@ -44,7 +44,7 @@ public final class FightSummary extends HudModule {
         return demo;
     }
 
-    @Override public void draw(GuiGraphicsExtractor g, Font f, boolean p) {
+    @Override public void draw(Gfx g, Font f, boolean p) {
         FightRecord r = p ? demo() : HudEvents.summary;
         if (r == null) return;
         float a = 1f;

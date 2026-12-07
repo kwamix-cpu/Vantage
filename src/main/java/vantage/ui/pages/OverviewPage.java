@@ -9,6 +9,7 @@ import vantage.ui.MenuScreen;
 import vantage.ui.Page;
 import vantage.ui.Theme;
 import vantage.ui.Widgets;
+import vantage.compat.Mc;
 
 /** At a glance: how you're doing, your last fight, and the things you do most. */
 public final class OverviewPage extends Page {
@@ -62,7 +63,7 @@ public final class OverviewPage extends Page {
 
         l.card("Quick actions");
         l.add(new Widgets.ActionRow("Edit HUD layout", "Move and resize everything on screen", "Edit", true,
-                () -> Minecraft.getInstance().gui.setScreen(new HudEditorScreen(s))));
+                () -> Mc.setScreen(new HudEditorScreen(s))));
         l.add(new Widgets.ActionRow("All fights", Store.fights().size() + " saved", "Open", false, () -> s.open(Pages.FIGHTS)));
         l.add(new Widgets.ActionRow("Opponents", Store.opponentCount() + " in your notebook", "Open", false, () -> s.open(Pages.OPPONENTS)));
         l.end();

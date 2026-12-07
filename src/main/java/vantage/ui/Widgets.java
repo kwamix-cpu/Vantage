@@ -1,7 +1,6 @@
 package vantage.ui;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vantage.config.BoolOption;
 import vantage.config.ChoiceOption;
 import vantage.config.ColorOption;
@@ -12,6 +11,7 @@ import vantage.config.TextOption;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import vantage.compat.Gfx;
 
 /** The standard menu widgets. Every row is the same height family so pages line up. */
 public final class Widgets {
@@ -21,7 +21,7 @@ public final class Widgets {
 
     // ------------------------------------------------------------------ small controls (draw only)
 
-    static void switchKnob(GuiGraphicsExtractor g, int x, int y, float anim, boolean enabled) {
+    static void switchKnob(Gfx g, int x, int y, float anim, boolean enabled) {
         int track = Theme.mix(Theme.OFF, Theme.accent(), anim);
         if (!enabled) track = Theme.CONTROL;
         Theme.box(g, x, y, 24, 12, track);
@@ -29,7 +29,7 @@ public final class Widgets {
         Theme.box(g, kx, y + 2, 8, 8, enabled ? Theme.TEXT : Theme.DIM);
     }
 
-    static void button(GuiGraphicsExtractor g, Font f, int x, int y, int w, int h, String text, Theme.Icon icon,
+    static void button(Gfx g, Font f, int x, int y, int w, int h, String text, Theme.Icon icon,
                        boolean primary, boolean hot, boolean enabled) {
         int bg = !enabled ? Theme.CONTROL : primary ? (hot ? Theme.lighten(Theme.accent()) : Theme.accent())
                 : (hot ? Theme.ROW_HOVER : Theme.CONTROL);

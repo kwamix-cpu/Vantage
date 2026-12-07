@@ -11,6 +11,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.HitResult;
+import vantage.compat.Mc;
 
 /** Classifies each of your swings: reach, charge, crit, sprint, tier, aim placement, and misses. */
 public final class Combat {
@@ -21,7 +22,7 @@ public final class Combat {
     /** Every left-click attack, called from the startAttack mixin, including ones that hit nothing. */
     public static void onStartAttack(Minecraft mc) {
         try {
-            if (mc.player == null || mc.gui.screen() != null) return;
+            if (mc.player == null || Mc.screen() != null) return;
             FightTracker.noteSwing();
             HudEvents.click();
             HitResult hr = mc.hitResult;
@@ -110,6 +111,6 @@ public final class Combat {
         String line = q.chatColor + String.format("%.2f", reach) + " " + q.label
                 + " \u00a78\u00b7 \u00a77combo \u00a7f" + FightTracker.combo
                 + " \u00a78\u00b7 \u00a77" + Theme.pct(FightTracker.hits, FightTracker.swings);
-        mc.player.sendSystemMessage(Component.literal(line));
+        Mc.chat(Component.literal(line));
     }
 }
