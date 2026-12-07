@@ -1,0 +1,121 @@
+package vantage.config;
+
+/**
+ * Every setting outside the HUD modules (those live with their module), grouped by the menu page that
+ * shows them. Ids are what the settings file uses; never rename one.
+ */
+public final class Prefs {
+    private Prefs() {}
+
+    /** Loads the classes below so their options register before settings are read. */
+    public static void init() {
+        Appearance.ACCENT.get();
+        Combat.DISPLAY.get();
+        Tiers.init();
+        HitReg.TCP_NODELAY.get();
+        Opponents.REMINDERS.get();
+        Replay.CAPTURE_CHUNKS.get();
+    }
+
+    private static String pct(int v) { return v + "%"; }
+
+    public static final class Appearance {
+        public static final ColorOption ACCENT = new ColorOption("app.accent", "Accent colour",
+                "The highlight colour used across the menu and HUD", 0xFF8B5CF6, false);
+        public static final BoolOption BLUR = new BoolOption("app.blur", "Blur behind menus",
+                "Blur the game behind Vantage's menu (off: just darken it)", true);
+        public static final IntOption DIM = new IntOption("app.dim", "Background dim",
+                "How dark the game gets behind the menu", 45, 0, 90, 5, Prefs::pct);
+        public static final BoolOption SOUNDS = new BoolOption("app.sounds", "Click sounds",
+                "Play a soft click when you press buttons in the menu", true);
+        public static final BoolOption ANIMATIONS = new BoolOption("app.animations", "Animations",
+                "Smooth hover and switch animations", true);
+    }
+
+    public static final class Combat {
+        public static final ChoiceOption DISPLAY = new ChoiceOption("combat.display", "Show stats as",
+                "Live HUD, lines in chat, or both", 2, "HUD", "Chat", "Both");
+        public static final BoolOption CHAT_SUMMARY = new BoolOption("combat.chatSummary", "Chat summary",
+                "A one-line result in chat when a fight ends", true);
+        public static final BoolOption CHAT_PER_HIT = new BoolOption("combat.chatPerHit", "Chat line per hit",
+                "A short line in chat for every hit you land", false);
+        public static final IntOption THREE_BLOCK = new IntOption("combat.threeBlock", "3-block distance",
+                "Reach at which a hit counts as a 3-block hit", 300, 280, 300, 5, v -> String.format("%.2f", v / 100.0));
+        public static final IntOption COMBO_TIMEOUT = new IntOption("combat.comboTimeout", "Combo resets after",
+                "Time without landing a hit before your combo ends", 2500, 500, 6000, 250, v -> String.format("%.2f s", v / 1000.0));
+        public static final IntOption FIGHT_END = new IntOption("combat.fightEnd", "Fight ends after",
+                "Time without any hits before a fight is filed", 10, 3, 60, 1, v -> v + " s");
+        public static final IntOption STOPLIGHT = new IntOption("combat.stoplight", "Direction sensitivity",
+                "How fast the opponent must move for the direction light to change", 15, 3, 40, 1, v -> String.format("%.1f b/s", v / 10.0));
+        public static final IntOption RESET_WINDOW = new IntOption("combat.resetWindow", "Jump reset window",
+                "How soon after being hit a jump counts as a jump reset", 2, 1, 4, 1, v -> v + (v == 1 ? " tick" : " ticks"));
+        public static final BoolOption HIT_SOUNDS = new BoolOption("combat.hitSounds", "Hit sounds",
+                "Play each hit tier's sound when you land a hit", true);
+
+        public static boolean hud() { return DISPLAY.i() != 1; }
+
+        public static boolean chat() { return DISPLAY.i() != 0; }
+    }
+
+    /** Colour and sound per hit tier, in HitQuality order. */
+    public static final class Tiers {
+        public static final ColorOption[] COLOR = new ColorOption[7];
+        public static final ChoiceOption[] SOUND = new ChoiceOption[7];
+        static final String[] IDS = {"threeBlockCrit", "threeBlockSprint", "threeBlock", "crit", "sprint", "hit", "weak"};
+        static final String[] LABELS = {"3-block crit", "3-block sprint", "3-block", "Crit", "Sprint", "Hit", "Weak"};
+        static final int[] COLORS = {0xFFFFD43B, 0xFF3DDC97, 0xFFB794F6, 0xFFFF922B, 0xFF4DABF7, 0xFFE9ECEF, 0xFF868E96};
+        static final int[] SOUNDS = {1, 2, 3, 4, 5, 0, 0};
+        public static final String[] SOUND_NAMES = {"Off", "XP orb", "Pling", "Chime", "Bell", "Hat", "Snare", "Bass", "Click"};
+
+        static {
+            for (int i = 0; i < 7; i++) {
+                COLOR[i] = new ColorOption("tier." + IDS[i] + ".color", LABELS[i] + " colour", "", COLORS[i], false);
+                SOUND[i] = new ChoiceOption("tier." + IDS[i] + ".sound", LABELS[i] + " sound", "", SOUNDS[i], SOUND_NAMES);
+            }
+        }
+
+        static void init() {}
+    }
+
+    public static final class HitReg {
+        public static final BoolOption TCP_NODELAY = new BoolOption("hitreg.tcpNoDelay", "BetterHitReg",
+                "Sends every hit to the server the instant you click. Takes effect the next time you join a server.", true);
+    }
+
+    public static final class Opponents {
+        public static final BoolOption REMINDERS = new BoolOption("notes.reminders", "Reminders",
+                "When you fight someone you've met before, show their tag, record and note in chat", true);
+    }
+
+    public static final class Replay {
+        public static final IntOption CAPTURE_CHUNKS = new IntOption("replay.chunks", "Capture distance",
+                "How far around the fight blocks are recorded for the 3D replay", 8, 1, 8, 1, v -> v + (v == 1 ? " chunk" : " chunks"));
+        public static final IntOption CAPTURE_BELOW = new IntOption("replay.below", "Capture depth",
+                "How far below the fighters blocks are recorded", 32, 16, 64, 16, v -> v + " blocks");
+        public static final IntOption CAPTURE_ABOVE = new IntOption("replay.above", "Capture height",
+                "How far above the fighters blocks are recorded", 48, 16, 96, 16, v -> v + " blocks");
+        public static final IntOption NEARBY = new IntOption("replay.nearby", "Nearby players",
+                "Record other players within this distance of the fight", 32, 0, 64, 4, v -> v == 0 ? "Off" : v + " blocks");
+        public static final ChoiceOption PLACE = new ChoiceOption("replay.place", "Where it plays",
+                "On the real spot when the blocks there still match, or always rebuilt above you", 0, "Where it happened", "Above me");
+        public static final ChoiceOption CAMERA = new ChoiceOption("replay.camera", "Starting camera",
+                "The camera a 3D replay opens with (1-5 switch while watching)", 2,
+                "Free camera", "Orbit", "Broadcast", "Your view", "Their view");
+        public static final IntOption FLY_SPEED = new IntOption("replay.flySpeed", "Free camera speed",
+                "Blocks per second when flying the free camera", 10, 2, 40, 2, v -> v + " b/s");
+        public static final IntOption ORBIT = new IntOption("replay.orbit", "Orbit distance",
+                "How far the orbit camera circles from the fight", 8, 3, 30, 1, v -> v + " blocks");
+        public static final BoolOption NAMETAGS = new BoolOption("replay.nametags", "Names above players",
+                "Show names over the fighters in the 3D replay", true);
+        public static final BoolOption SOUNDS = new BoolOption("replay.sounds", "Hit sounds in replays",
+                "Play hit sounds as the replay reaches each hit", true);
+        public static final IntOption KEPT = new IntOption("replay.kept", "Replays kept",
+                "Older fights keep their stats but lose their replay", 30, 5, 150, 5, v -> v + " fights");
+        public static final ChoiceOption VIDEO_FPS = new ChoiceOption("replay.videoFps", "Video frame rate",
+                "60 fps needs the game above 60 FPS while recording", 0, "30 fps", "60 fps");
+        public static final ChoiceOption VIDEO_QUALITY = new ChoiceOption("replay.videoQuality", "Video quality",
+                "Higher quality makes bigger files", 1, "Small", "Normal", "High");
+        public static final TextOption FFMPEG = new TextOption("replay.ffmpeg", "ffmpeg path",
+                "Set with /vantage ffmpeg <path> (empty: look in the usual places)", "");
+    }
+}

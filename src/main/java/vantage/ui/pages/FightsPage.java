@@ -1,0 +1,163 @@
+package vantage.ui.pages;
+
+import net.minecraft.client.Minecraft;
+import vantage.data.FightRecord;
+import vantage.data.Store;
+import vantage.replay.FightExport;
+import vantage.replay.MapScreen;
+import vantage.replay.Replay3D;
+import vantage.ui.Layout;
+import vantage.ui.MenuScreen;
+import vantage.ui.Page;
+import vantage.ui.Theme;
+import vantage.ui.Widget;
+import vantage.ui.Widgets;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Every saved fight: watch it in 3D, on the map, or as a shareable page. */
+public final class FightsPage extends Page {
+    private static final String[] FILTERS = {"All", "Wins", "Losses", "This session"};
+    private static int filter;
+    private static boolean confirmClear;
+
+    @Override public String title() { return "Fights"; }
+
+    @Override public Theme.Icon icon() { return Theme.Icon.FILM; }
+
+    @Override public String subtitle() { return "Click a result to correct it · right-click a fight to delete it"; }
+
+    static void watch3d(MenuScreen s, FightRecord f) {
+        String why = Replay3D.open(f, s);
+        if (why != null) s.toast(why);
+    }
+
+    static void map(MenuScreen s, FightRecord f) {
+        if (!f.hasReplay()) { s.toast("This fight has no recording any more."); return; }
+        Minecraft.getInstance().gui.setScreen(new MapScreen(s, f));
+    }
+
+    static void page(MenuScreen s, FightRecord f) {
+        FightExport.exportAndOpen(f);
+        s.toast("Fight page saved; its path is on your clipboard.");
+    }
+
+    private static boolean shown(FightRecord f) {
+        return switch (filter) {
+            case 1 -> f.result == FightRecord.WIN;
+            case 2 -> f.result == FightRecord.LOSS;
+            case 3 -> f.start >= Store.SESSION_START;
+            default -> true;
+        };
+    }
+
+    @Override public void build(MenuScreen s, Layout l) {
+        l.add(new Widgets.Chips(FILTERS, () -> filter, i -> { filter = i; s.requestRebuild(); }));
+        l.gap(4);
+        List<FightRecord> list = new ArrayList<>();
+        for (FightRecord f : Store.fights()) if (shown(f)) list.add(f);
+        int[] r = Store.record(filter == 3);
+        l.card(list.size() + (list.size() == 1 ? " fight" : " fights"), r[0] + "W " + r[1] + "L");
+        if (list.isEmpty()) l.add(new Widgets.Note(() -> filter == 0 ? "No fights yet. Hit a player to start one." : "No fights match this filter."));
+        int shown = 0;
+        for (FightRecord f : list) {
+            if (shown++ >= 100) { l.add(new Widgets.Note(() -> "Showing the latest 100.")); break; }
+            l.add(new FightRow(f, s, true));
+        }
+        l.end();
+
+        if (!Store.fights().isEmpty()) {
+            l.card("Manage");
+            l.add(new Widgets.ActionRow("Delete every fight", "Removes all saved fights and their replays. Opponents are kept.",
+                    confirmClear ? "Sure?" : "Delete", false, () -> {
+                if (!confirmClear) { confirmClear = true; s.requestRebuild(); return; }
+                confirmClear = false;
+                Store.clearFights();
+                s.toast("Every fight was deleted.");
+                s.requestRebuild();
+            }));
+            l.add(new Widgets.ActionRow("Fight pages folder", "Shareable pages are saved here", "Open", false,
+                    () -> FightExport.open(FightExport.dir())));
+            l.end();
+        }
+    }
+
+    /** One fight: result, opponent, key stats, and replay buttons. */
+    static final class FightRow extends Widget {
+        private static final int BW = 40;
+        final FightRecord f;
+        final MenuScreen s;
+        final boolean deletable;
+
+        FightRow(FightRecord f, MenuScreen s, boolean deletable) {
+            super(34);
+            this.f = f;
+            this.s = s;
+            this.deletable = deletable;
+        }
+
+        private int bx(int i) { return x + w - 6 - (3 - i) * (BW + 3); }
+
+        @Override public void render(Ctx c) {
+            Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
+            c.g.fill(x, y + 1, x + 2, y + h - 1, f.resultColor());
+            boolean resHot = Theme.inside(c.mx, c.my, x + 6, y + 5, 40, 12);
+            Theme.box(c.g, x + 6, y + 5, 40, 12, Theme.fade(f.resultColor(), resHot ? 0.45f : 0.25f));
+            Theme.centered(c.g, c.font, f.resultText(), x + 26, y + 7, f.resultColor());
+            int tx = x + 52, maxW = bx(0) - tx - 6;
+            Theme.text(c.g, c.font, Theme.fit(c.font, f.opponent, maxW), tx, y + 6, Theme.TEXT);
+            String stats = f.hitsDealt + " hits · " + (f.accuracy() < 0 ? "-" : f.accuracy() + "%") + " acc · "
+                    + String.format("%.2f", f.reachAvg) + " reach · " + f.bestCombo + " combo · " + Theme.clock(f.durationMs);
+            Theme.text(c.g, c.font, Theme.fit(c.font, stats, maxW), tx, y + 19, Theme.DIM);
+            Theme.right(c.g, c.font, Theme.ago(f.start), bx(0) - 6, y + 6, Theme.fade(Theme.DIM, 0.8f));
+            button(c, 0, "3D", Theme.Icon.PLAY, f.has3d());
+            button(c, 1, "Map", Theme.Icon.MAP, f.hasReplay());
+            button(c, 2, "Page", Theme.Icon.PAGE, true);
+        }
+
+        private void button(Ctx c, int i, String text, Theme.Icon icon, boolean enabled) {
+            int bx = bx(i), by = y + 9;
+            boolean hot = enabled && Theme.inside(c.mx, c.my, bx, by, BW, 16);
+            int bg = !enabled ? Theme.fade(Theme.CONTROL, 0.5f) : i == 0 ? (hot ? Theme.lighten(Theme.accent()) : Theme.accent()) : hot ? Theme.lighten(Theme.CONTROL) : Theme.CONTROL;
+            Theme.box(c.g, bx, by, BW, 16, bg);
+            int col = enabled ? Theme.TEXT : Theme.OFF;
+            Theme.icon(c.g, icon, bx + 5, by + 4, col);
+            Theme.text(c.g, c.font, text, bx + 15, by + 4, col);
+        }
+
+        @Override public boolean click(Ctx c, int b) {
+            if (b == 1 && deletable) {
+                int i = Store.fights().indexOf(f);
+                if (i >= 0) {
+                    Store.removeFight(i);
+                    s.toast("Deleted the fight against " + f.opponent + ".");
+                    s.requestRebuild();
+                }
+                return true;
+            }
+            if (b != 0) return false;
+            if (Theme.inside(c.mx, c.my, x + 6, y + 5, 40, 12)) {
+                f.cycleResult();
+                Store.touch();
+                clickSound();
+                return true;
+            }
+            int by = y + 9;
+            if (Theme.inside(c.mx, c.my, bx(0), by, BW, 16) && f.has3d()) { clickSound(); watch3d(s, f); return true; }
+            if (Theme.inside(c.mx, c.my, bx(1), by, BW, 16) && f.hasReplay()) { clickSound(); map(s, f); return true; }
+            if (Theme.inside(c.mx, c.my, bx(2), by, BW, 16)) { clickSound(); page(s, f); return true; }
+            return false;
+        }
+
+        @Override public String tooltip(Ctx c) {
+            int by = y + 9;
+            if (Theme.inside(c.mx, c.my, x + 6, y + 5, 40, 12)) return "Click to correct the result (ended, win, loss)";
+            if (Theme.inside(c.mx, c.my, bx(0), by, BW, 16))
+                return f.has3d() ? "Watch the fight in 3D, in the world" : "This fight was recorded before 3D replays existed";
+            if (Theme.inside(c.mx, c.my, bx(1), by, BW, 16)) return "Top-down map replay";
+            if (Theme.inside(c.mx, c.my, bx(2), by, BW, 16)) return "Save a page you can open in a browser and send to friends";
+            return null;
+        }
+    }
+}

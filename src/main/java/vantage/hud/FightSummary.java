@@ -1,0 +1,94 @@
+package vantage.hud;
+
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import vantage.config.ChoiceOption;
+import vantage.config.IntOption;
+import vantage.data.FightRecord;
+import vantage.ui.Theme;
+
+/** The result card shown when a fight ends. */
+public final class FightSummary extends HudModule {
+    static final int W = 246;
+    final IntOption duration = own(new IntOption("hud.summary.duration", "Shown for", "How long the card stays", 7000, 2000, 20000, 500, v -> String.format("%.1f s", v / 1000.0)));
+    final ChoiceOption size = own(new ChoiceOption("hud.summary.rows", "Detail", "How many stats the card shows", 1, "Compact", "Full"));
+    private FightRecord demo;
+
+    FightSummary() {
+        super("summary", "Fight summary", "A card with the result and key stats when a fight ends", true, 1, 0, 34, true, 0);
+    }
+
+    @Override public Theme.Icon icon() { return Theme.Icon.PAGE; }
+
+    @Override public int width(Font f) { return W; }
+
+    @Override public int height(Font f) { return size.i() == 0 ? 52 : 78; }
+
+    @Override public boolean active() {
+        long age = System.currentTimeMillis() - HudEvents.summaryAt;
+        return HudEvents.summary != null && age >= 0 && age <= duration.i();
+    }
+
+    private FightRecord demo() {
+        if (demo == null) {
+            FightRecord r = new FightRecord();
+            r.opponent = "Opponent";
+            r.result = FightRecord.WIN;
+            r.durationMs = 11000;
+            r.hitsDealt = 16; r.swings = 20; r.reachAvg = 2.66; r.reachMax = 2.98;
+            r.crits = 4; r.threeBlock = 6; r.sprints = 4; r.bestCombo = 14; r.taken = 1;
+            r.resetsOk = 1; r.resetsTried = 1; r.intervalAvg = 512; r.missReachAvg = 3.08; r.overReach = 1;
+            r.regOk = 15; r.regFail = 1;
+            demo = r;
+        }
+        return demo;
+    }
+
+    @Override public void draw(GuiGraphicsExtractor g, Font f, boolean p) {
+        FightRecord r = p ? demo() : HudEvents.summary;
+        if (r == null) return;
+        float a = 1f;
+        if (!p) {
+            long age = System.currentTimeMillis() - HudEvents.summaryAt, total = duration.i();
+            a = age < 200 ? age / 200f : age > total - 500 ? (total - age) / 500f : 1f;
+            if (a < 0.05f) return;
+        }
+        int w = W, h = height(f);
+        if (background.on()) Theme.box(g, 0, 0, w, h, Theme.fade(Theme.alpha(0x14171E, Math.round(opacity.i() * 2.55f)), a));
+        g.fill(1, 0, w - 1, 2, Theme.fade(r.resultColor(), a));
+        String res = r.resultText();
+        text(g, f, res, 8, 7, Theme.fade(r.resultColor(), a));
+        int nx = 8 + f.width(res) + 5;
+        text(g, f, "vs", nx, 7, Theme.fade(Theme.DIM, a));
+        text(g, f, r.opponent, nx + f.width("vs "), 7, Theme.fade(Theme.TEXT, a));
+        right(g, f, Theme.clock(r.durationMs), w - 8, 7, Theme.fade(Theme.DIM, a));
+        g.fill(1, 19, w - 1, 20, Theme.fade(Theme.LINE, a));
+
+        int acc = r.accuracy();
+        String[][] cells = {
+                {"Acc", acc < 0 ? "-" : acc + "%", "Reach", String.format("%.2f", r.reachAvg), "Combo", String.valueOf(r.bestCombo)},
+                {"Crits", String.valueOf(r.crits), "3-Block", String.valueOf(r.threeBlock), "Taken", String.valueOf(r.taken)},
+                {"Resets", r.resetsOk + "/" + r.resetsTried, "Interval", r.intervalAvg == 0 ? "-" : r.intervalAvg + "ms",
+                        "Miss", r.missReachAvg == 0 ? "-" : String.format("%.2f", r.missReachAvg)},
+                {"Sprint", String.valueOf(r.sprints), "Max", String.format("%.2f", r.reachMax),
+                        "Reg", Theme.pct(r.regOk, r.regOk + r.regFail)}};
+        int[][] colors = {
+                {Theme.GOOD, Theme.TEXT, highlight()},
+                {Theme.TEXT, Theme.WARN, Theme.TEXT},
+                {Theme.GOOD, Theme.TEXT, r.overReach > 0 ? Theme.WARN : Theme.TEXT},
+                {Theme.TEXT, Theme.TEXT, Theme.TEXT}};
+        int rowsShown = size.i() == 0 ? 2 : 4, colW = (w - 12) / 3;
+        for (int rr = 0; rr < rowsShown; rr++) {
+            int yy = 25 + rr * 13;
+            for (int cc = 0; cc < 3; cc++) {
+                int colX = 6 + cc * colW;
+                text(g, f, cells[rr][cc * 2], colX + 2, yy, Theme.fade(Theme.LABEL, a));
+                right(g, f, cells[rr][cc * 2 + 1], colX + colW - 6, yy, Theme.fade(colors[rr][cc], a));
+            }
+        }
+        for (int cc = 1; cc < 3; cc++) {
+            int dx = 6 + cc * colW - 2;
+            g.fill(dx, 24, dx + 1, h - 5, Theme.fade(Theme.LINE, a));
+        }
+    }
+}

@@ -1,0 +1,95 @@
+package vantage.data;
+
+import vantage.replay.Arena;
+import vantage.ui.Theme;
+
+/**
+ * One saved fight: its stats, and the recording the replays are built from. Field names are the
+ * saved file's keys (config/vantage/notebook.json); renaming one would lose that data in old saves.
+ */
+public final class FightRecord {
+    public static final int ENDED = 0, WIN = 1, LOSS = 2;
+
+    public String opponent = "";
+    public String opponentUuid;          // for the opponent's skin in the 3D replay
+    public long start;
+    public long durationMs;
+    public int result;
+
+    // stats
+    public int hitsDealt, swings, misses, crits, sprints, threeBlock, taken;
+    public int bestCombo, bestStreak;
+    public double reachAvg, reachMax, damageTaken;
+    public double missReachAvg, missReachMax;
+    public int overReach;
+    public int resetsOk, resetsTried;
+    public int intervalAvg;
+    public int[] aim = new int[4];       // center, edge, high, low
+
+    // BetterHitReg
+    public int regOk, regFail, regCooldown, regDelay;
+
+    // Where the fight happened. Local only: removed from shared pages.
+    public String dimension;
+    public double originX, originY, originZ;
+
+    // Recording, one sample per tick (null for fights whose replay was dropped)
+    public int[] t;
+    public float[] px, py, pz, ox, oy, oz;
+    public short[] pyaw, oyaw;
+    public float[] ppitch, opitch, phead, ohead;
+    public byte[] fl;                    // Track.F_* flags per sample
+    public byte[] pi, oi;                // held item per sample, index into items (-1 = empty)
+    public String[] items;
+    public String[] pGear, oGear;        // armour and off-hand at the start
+    public Extra[] extras;               // other players near the fight
+    public String arena;                 // file in config/vantage/arenas with the fight's blocks
+    public int[] et;                     // event times
+    public byte[] ek;                    // 0 hit, 1 taken, 2 miss, 3 jump reset ok, 4 jump reset failed
+    public byte[] eq;                    // hit tier (HitQuality) for hits
+    public float[] er;                   // reach for hits
+
+    public transient Arena arenaLive;
+    public transient Object[] liveGearYou, liveGearOpp; // exact item stacks, this session only
+
+    /** Another player near the fight, sampled with the fighters. Absent samples have X_PRESENT clear. */
+    public static final class Extra {
+        public static final int X_PRESENT = 1, X_SWING = 2, X_CROUCH = 4, X_HURT = 8;
+        public String name, uuid;
+        public String[] gear;
+        public float[] x, y, z, pitch, head;
+        public short[] yaw;
+        public byte[] fl, item;
+    }
+
+    public boolean hasReplay() { return t != null && t.length >= 2 && px != null && ox != null; }
+
+    public boolean has3d() {
+        return hasReplay() && py != null && oy != null && py.length == t.length && dimension != null;
+    }
+
+    public void dropReplay() {
+        t = null; px = null; py = null; pz = null; ox = null; oy = null; oz = null;
+        pyaw = null; oyaw = null; ppitch = null; opitch = null; phead = null; ohead = null;
+        fl = null; pi = null; oi = null; items = null; pGear = null; oGear = null; extras = null;
+        et = null; ek = null; eq = null; er = null;
+        liveGearYou = null; liveGearOpp = null;
+        Arena.delete(arena);
+        arena = null;
+        arenaLive = null;
+    }
+
+    public String resultText() { return result == WIN ? "WIN" : result == LOSS ? "LOSS" : "ENDED"; }
+
+    public int resultColor() { return result == WIN ? Theme.GOOD : result == LOSS ? Theme.BAD : Theme.DIM; }
+
+    public int accuracy() { return swings <= 0 ? -1 : (int) Math.round(hitsDealt * 100.0 / swings); }
+
+    public String aimText() {
+        int[] a = aim == null ? new int[4] : aim;
+        return "C" + a[0] + " E" + a[1] + " H" + a[2] + " L" + a[3];
+    }
+
+    /** Cycles ENDED, WIN, LOSS (for correcting a result by hand). */
+    public void cycleResult() { result = result == ENDED ? WIN : result == WIN ? LOSS : ENDED; }
+}

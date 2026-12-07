@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vantage fight</title>
+<style>
+  :root {
+    --bg: #0b0d12; --panel: #12151c; --surface: #1a1e27; --line: rgba(255,255,255,.12);
+    --text: #f8fafc; --label: #b8c2cf; --dim: #6b7280; --accent: #8b5cf6; --accent-soft: #b794f6;
+    --good: #3ddc84; --warn: #ffc53d; --bad: #ff5a5f; --you: #8b5cf6; --them: #ff5a5f;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; margin-bottom: 16px; }
+  .top { border-top: 3px solid var(--dim); }
+  h1 { margin: 0; font-size: 22px; font-weight: 700; }
+  h1 .res { margin-right: 8px; }
+  h1 .vs { color: var(--dim); font-weight: 400; margin-right: 6px; }
+  h2 { margin: 0 0 12px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-soft); }
+  .sub { color: var(--dim); margin-top: 4px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .stat { background: var(--surface); border-radius: 4px; padding: 8px 10px; display: flex; justify-content: space-between; gap: 8px; }
+  .stat span:first-child { color: var(--label); }
+  .stat span:last-child { font-variant-numeric: tabular-nums; font-weight: 600; }
+  canvas { width: 100%; display: block; background: #0f1218; border-radius: 4px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+  button { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  button.on { background: var(--accent); border-color: var(--accent); }
+  input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
+  .time { color: var(--label); font-variant-numeric: tabular-nums; margin-left: auto; }
+  .bars { display: grid; gap: 6px; }
+  .bar { display: grid; grid-template-columns: 120px 1fr 40px; gap: 8px; align-items: center; }
+  .bar .track { height: 8px; background: var(--surface); border-radius: 4px; overflow: hidden; }
+  .bar .fill { height: 100%; border-radius: 4px; }
+  .bar span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 700px) { .two { grid-template-columns: 1fr; } }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--label); font-size: 12px; margin-top: 8px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  .note { color: var(--dim); font-size: 12px; margin-top: 8px; }
+  footer { color: var(--dim); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <section class="card top" id="head">
+    <h1><span class="res" id="res"></span><span class="vs">vs</span><span id="opp"></span></h1>
+    <div class="sub" id="sub"></div>
+  </section>
+
+  <section class="card">
+    <h2>Stats</h2>
+    <div class="grid" id="stats"></div>
+  </section>
+
+  <section class="card" id="replayCard">
+    <h2>Replay</h2>
+    <canvas id="replay" width="940" height="460"></canvas>
+    <div class="controls">
+      <button id="play">Play</button>
+      <button data-speed="0.5">0.5x</button><button data-speed="1" class="on">1x</button>
+      <button data-speed="2">2x</button><button data-speed="4">4x</button>
+      <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Replay position">
+      <span class="time" id="time">0:00 / 0:00</span>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--you)"></i>You</span>
+      <span><i class="dot" style="background:var(--them)"></i>Opponent</span>
+      <span>Rings: hits (tier colour), hits taken (red)</span><span>X: miss</span><span>JR: jump reset</span>
+    </div>
+    <div class="note">Positions are relative to where the fight started. Space plays, arrow keys seek one second.</div>
+  </section>
+
+  <section class="card">
+    <h2>Timeline</h2>
+    <canvas id="timeline" width="940" height="150"></canvas>
+    <div class="legend">
+      <span>Lanes: You hit · Miss · Taken · Jump reset</span><span>Click to jump the replay there</span>
+    </div>
+  </section>
+
+  <section class="two">
+    <div class="card"><h2>Hit quality</h2><div class="bars" id="tiers"></div></div>
+    <div class="card"><h2>Aim placement</h2><div class="bars" id="aim"></div></div>
+  </section>
+
+  <footer>Made with Vantage · this page works offline; nothing is uploaded</footer>
+</main>
+
+<script id="fight-data" type="application/json">"__FIGHT_DATA__"</script>
+<script>
+(function () {
+  "use strict";
+  var raw = document.getElementById("fight-data").textContent;
+  var F;
+  try { F = JSON.parse(raw); } catch (e) { F = null; }
+  if (!F || typeof F !== "object") { document.getElementById("res").textContent = "No fight data"; return; }
+
+  var TIERS = F.tiers || [];
+  var RESULT = { 0: ["ENDED", "#6b7280"], 1: ["WIN", "#3ddc84"], 2: ["LOSS", "#ff5a5f"] }[F.result || 0] || ["ENDED", "#6b7280"];
+  function clock(ms) { var s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+  function pct(a, b) { return b > 0 ? Math.round(a * 100 / b) + "%" : "-"; }
+  function num(v, d) { return (typeof v === "number" && isFinite(v)) ? v.toFixed(d) : "-"; }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  // ---- header
+  document.getElementById("res").textContent = RESULT[0];
+  document.getElementById("res").style.color = RESULT[1];
+  document.getElementById("head").style.borderTopColor = RESULT[1];
+  document.getElementById("opp").textContent = F.opponent || "?";
+  var when = F.start ? new Date(F.start).toLocaleString() : "";
+  document.getElementById("sub").textContent = when + " · " + clock(F.durationMs || 0) + " long";
+  document.title = RESULT[0] + " vs " + (F.opponent || "?") + " · Vantage";
+
+  // ---- stats
+  var aim = F.aim || [0, 0, 0, 0];
+  var stats = [
+    ["Hits", (F.hitsDealt || 0) + "/" + (F.swings || 0)], ["Accuracy", pct(F.hitsDealt || 0, F.swings || 0)],
+    ["Reach avg", num(F.reachAvg, 2)], ["Reach max", num(F.reachMax, 2)],
+    ["Miss reach", F.missReachAvg ? num(F.missReachAvg, 2) : "-"], ["Over-reach", String(F.overReach || 0)],
+    ["Best combo", String(F.bestCombo || 0)], ["Best streak", String(F.bestStreak || 0)],
+    ["Crits", (F.crits || 0) + " · " + pct(F.crits || 0, F.hitsDealt || 0)],
+    ["Sprint hits", (F.sprints || 0) + " · " + pct(F.sprints || 0, F.hitsDealt || 0)],
+    ["3-block", (F.threeBlock || 0) + " · " + pct(F.threeBlock || 0, F.hitsDealt || 0)],
+    ["Jump resets", (F.resetsOk || 0) + "/" + (F.resetsTried || 0) + " · " + pct(F.resetsOk || 0, F.resetsTried || 0)],
+    ["Hit interval", F.intervalAvg ? F.intervalAvg + " ms" : "-"], ["Hits taken", String(F.taken || 0)],
+    ["Hit reg", (F.regOk || 0) + "/" + ((F.regOk || 0) + (F.regFail || 0)) + " · " + pct(F.regOk || 0, (F.regOk || 0) + (F.regFail || 0)) + (F.regDelay ? " · " + F.regDelay + " ms" : "")],
+    ["Not registered", String(F.regFail || 0)],
+    ["Aim", "C" + aim[0] + " E" + aim[1] + " H" + aim[2] + " L" + aim[3]], ["Damage taken", num((F.damageTaken || 0) / 2, 1) + " \u2665"]
+  ];
+  var statsEl = document.getElementById("stats");
+  stats.forEach(function (s) { var d = el("div", "stat"); d.appendChild(el("span", null, s[0])); d.appendChild(el("span", null, s[1])); statsEl.appendChild(d); });
+
+  // ---- events
+  var ev = [];
+  var et = F.et || [], ek = F.ek || [], eq = F.eq || [], er = F.er || [];
+  for (var i = 0; i < et.length; i++) ev.push({ t: et[i], k: ek[i], q: eq[i] || 0, r: er[i] || 0 });
+  function tierOf(q) { return TIERS[q] || { label: "HIT", color: "#e9ecef" }; }
+
+  // ---- bars
+  function bars(id, rows) {
+    var host = document.getElementById(id), max = 1;
+    rows.forEach(function (r) { max = Math.max(max, r[1]); });
+    rows.forEach(function (r) {
+      var b = el("div", "bar"); b.appendChild(el("span", null, r[0]));
+      var tr = el("div", "track"), fi = el("div", "fill"); fi.style.width = (r[1] * 100 / max) + "%"; fi.style.background = r[2];
+      tr.appendChild(fi); b.appendChild(tr); b.appendChild(el("span", null, String(r[1]))); host.appendChild(b);
+    });
+  }
+  var tierCounts = TIERS.map(function () { return 0; });
+  ev.forEach(function (e) { if (e.k === 0 && tierCounts[e.q] != null) tierCounts[e.q]++; });
+  bars("tiers", TIERS.map(function (t, i) { return [t.label, tierCounts[i], t.color]; }));
+  bars("aim", [["Center", aim[0], "#3ddc84"], ["Edge", aim[1], "#ffc53d"], ["High", aim[2], "#b794f6"], ["Low", aim[3], "#4dabf7"]]);
+
+  // ---- replay
+  var T = F.t || [], PX = F.px || [], PZ = F.pz || [], OX = F.ox || [], OZ = F.oz || [];
+  var hasReplay = T.length >= 2;
+  var dur = hasReplay ? Math.max(1, T[T.length - 1]) : Math.max(1, F.durationMs || 1);
+  var playhead = 0, playing = false, speed = 1, last = null;
+  var cam = null;
+
+  function idx(t) { var lo = 0, hi = T.length - 1; while (lo < hi) { var m = (lo + hi + 1) >> 1; if (T[m] <= t) lo = m; else hi = m - 1; } return lo; }
+  function pos(t) {
+    var i = idx(t), j = Math.min(i + 1, T.length - 1), span = T[j] - T[i];
+    var f = span <= 0 ? 0 : Math.max(0, Math.min(1, (t - T[i]) / span));
+    return [PX[i] + (PX[j] - PX[i]) * f, PZ[i] + (PZ[j] - PZ[i]) * f, OX[i] + (OX[j] - OX[i]) * f, OZ[i] + (OZ[j] - OZ[i]) * f];
+  }
+
+  var rc = document.getElementById("replay"), rx = rc.getContext ? rc.getContext("2d") : null;
+  var tc = document.getElementById("timeline"), tx = tc.getContext ? tc.getContext("2d") : null;
+  if (!hasReplay) {
+    document.getElementById("replayCard").querySelector(".note").textContent = "This fight has no position data, so there is no replay (the timeline still works).";
+  }
+
+  function drawReplay() {
+    if (!rx || !hasReplay) return;
+    var W = rc.width, H = rc.height;
+    rx.clearRect(0, 0, W, H);
+    var a = idx(playhead - 2000), b = idx(playhead + 2000), minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    for (var i = a; i <= b; i++) {
+      minX = Math.min(minX, PX[i], OX[i]); maxX = Math.max(maxX, PX[i], OX[i]);
+      minZ = Math.min(minZ, PZ[i], OZ[i]); maxZ = Math.max(maxZ, PZ[i], OZ[i]);
+    }
+    var target = { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, s: Math.min(W, H) * 0.72 / Math.max(10, Math.max(maxX - minX, maxZ - minZ) + 4) };
+    if (!cam) cam = target;
+    cam = { x: cam.x + (target.x - cam.x) * 0.12, z: cam.z + (target.z - cam.z) * 0.12, s: Math.exp(Math.log(cam.s) + (Math.log(target.s) - Math.log(cam.s)) * 0.12) };
+    function sx(x) { return W / 2 + (x - cam.x) * cam.s; }
+    function sy(z) { return H / 2 + (z - cam.z) * cam.s; }
+
+    // grid
+    var step = [1, 2, 5, 10, 20, 50].find(function (v) { return v * cam.s >= 30; }) || 50;
+    rx.strokeStyle = "rgba(255,255,255,.05)"; rx.lineWidth = 1; rx.beginPath();
+    for (var gx = Math.floor((cam.x - W / 2 / cam.s) / step) * step; gx <= cam.x + W / 2 / cam.s; gx += step) { rx.moveTo(sx(gx), 0); rx.lineTo(sx(gx), H); }
+    for (var gz = Math.floor((cam.z - H / 2 / cam.s) / step) * step; gz <= cam.z + H / 2 / cam.s; gz += step) { rx.moveTo(0, sy(gz)); rx.lineTo(W, sy(gz)); }
+    rx.stroke();
+
+    // trails
+    var ta = idx(playhead - 1500), tb = idx(playhead);
+    for (var k = ta; k <= tb; k++) {
+      var age = (playhead - T[k]) / 1500; if (age < 0 || age > 1) continue;
+      rx.globalAlpha = 0.8 * (1 - age);
+      rx.fillStyle = "#8b5cf6"; rx.fillRect(sx(PX[k]) - 1.5, sy(PZ[k]) - 1.5, 3, 3);
+      rx.fillStyle = "#ff5a5f"; rx.fillRect(sx(OX[k]) - 1.5, sy(OZ[k]) - 1.5, 3, 3);
+    }
+    rx.globalAlpha = 1;
+
+    var p = pos(playhead);
+    // distance line
+    rx.setLineDash([4, 5]); rx.strokeStyle = "rgba(255,255,255,.35)"; rx.beginPath();
+    rx.moveTo(sx(p[0]), sy(p[1])); rx.lineTo(sx(p[2]), sy(p[3])); rx.stroke(); rx.setLineDash([]);
+    rx.fillStyle = "#b8c2cf"; rx.font = "12px system-ui, sans-serif"; rx.textAlign = "center";
+    rx.fillText(Math.hypot(p[2] - p[0], p[3] - p[1]).toFixed(1) + " b", (sx(p[0]) + sx(p[2])) / 2, (sy(p[1]) + sy(p[3])) / 2 - 8);
+
+    // events
+    ev.forEach(function (e) {
+      var age = playhead - e.t; if (age < 0 || age > 700) return;
+      var f = age / 700, q = pos(e.t);
+      rx.globalAlpha = 1 - f;
+      if (e.k === 0) {
+        var tier = tierOf(e.q), hx = sx(q[2]), hy = sy(q[3]);
+        rx.strokeStyle = tier.color; rx.lineWidth = 2; rx.beginPath(); rx.arc(hx, hy, 8 + f * 22, 0, Math.PI * 2); rx.stroke();
+        if (age < 500) { rx.fillStyle = tier.color; rx.fillText(e.r.toFixed(2) + " " + tier.label, hx, hy + 26); }
+      } else if (e.k === 1) {
+        rx.strokeStyle = "#ff5a5f"; rx.lineWidth = 2; rx.beginPath(); rx.arc(sx(q[0]), sy(q[1]), 8 + f * 22, 0, Math.PI * 2); rx.stroke();
+      } else if (e.k === 2) {
+        var mx = sx(q[0]) + 12, my = sy(q[1]) - 12;
+        rx.strokeStyle = "#ff5a5f"; rx.lineWidth = 2; rx.beginPath();
+        rx.moveTo(mx - 4, my - 4); rx.lineTo(mx + 4, my + 4); rx.moveTo(mx + 4, my - 4); rx.lineTo(mx - 4, my + 4); rx.stroke();
+      } else if (e.k === 3 || e.k === 4) {
+        rx.fillStyle = e.k === 3 ? "#3ddc84" : "#ff5a5f";
+        rx.fillText(e.k === 3 ? "JR \u2714" : "JR \u2718", sx(q[0]), sy(q[1]) + 24);
+      }
+      rx.globalAlpha = 1; rx.lineWidth = 1;
+    });
+
+    // players
+    [[p[0], p[1], "#8b5cf6", "You"], [p[2], p[3], "#ff5a5f", F.opponent || "Opponent"]].forEach(function (d) {
+      rx.fillStyle = d[2]; rx.beginPath(); rx.arc(sx(d[0]), sy(d[1]), 7, 0, Math.PI * 2); rx.fill();
+      rx.fillStyle = "#f8fafc"; rx.fillText(d[3], sx(d[0]), sy(d[1]) - 12);
+    });
+
+    // live chips
+    var hits = 0, taken = 0, combo = 0, streak = 0;
+    ev.forEach(function (e) { if (e.t > playhead) return; if (e.k === 0) { hits++; combo++; streak++; } else if (e.k === 1) { taken++; combo = 0; } else if (e.k === 2) streak = 0; });
+    rx.textAlign = "left";
+    [["Hits " + hits, "#7c9ef5"], ["Combo " + combo, "#a78bfa"], ["Streak " + streak, "#a78bfa"], ["Taken " + taken, "#ff5a5f"]].forEach(function (c, n) {
+      rx.fillStyle = "rgba(16,19,24,.85)"; rx.fillRect(10, 10 + n * 22, 90, 18);
+      rx.fillStyle = c[1]; rx.fillText(c[0], 16, 23 + n * 22);
+    });
+  }
+
+  function drawTimeline() {
+    if (!tx) return;
+    var W = tc.width, H = tc.height, left = 90, right = W - 12;
+    tx.clearRect(0, 0, W, H);
+    var lanes = ["You hit", "Miss", "Taken", "Jump reset"];
+    tx.font = "12px system-ui, sans-serif"; tx.textAlign = "left";
+    lanes.forEach(function (name, i) {
+      var y = 22 + i * 32;
+      tx.fillStyle = "#b8c2cf"; tx.fillText(name, 8, y + 4);
+      tx.fillStyle = "rgba(255,255,255,.06)"; tx.fillRect(left, y - 1, right - left, 2);
+    });
+    ev.forEach(function (e) {
+      var x = left + (e.t / dur) * (right - left);
+      var lane = e.k === 0 ? 0 : e.k === 2 ? 1 : e.k === 1 ? 2 : 3, y = 22 + lane * 32;
+      tx.fillStyle = e.k === 0 ? tierOf(e.q).color : e.k === 2 ? "#ff5a5f" : e.k === 1 ? "#ff5a5f" : e.k === 3 ? "#3ddc84" : "#6b7280";
+      tx.beginPath(); tx.arc(x, y, e.k === 0 && e.q <= 2 ? 5 : 4, 0, Math.PI * 2); tx.fill();
+    });
+    var px = left + (playhead / dur) * (right - left);
+    tx.fillStyle = "#f8fafc"; tx.fillRect(px - 1, 6, 2, H - 12);
+  }
+
+  var scrub = document.getElementById("scrub"), timeEl = document.getElementById("time"), playBtn = document.getElementById("play");
+  function sync() {
+    scrub.value = String(Math.round(playhead / dur * 1000));
+    timeEl.textContent = clock(playhead) + " / " + clock(dur);
+    playBtn.textContent = playing ? "Pause" : (playhead >= dur ? "Replay" : "Play");
+  }
+  function frame(ts) {
+    if (last == null) last = ts;
+    var dt = Math.min(100, ts - last); last = ts;
+    if (playing) { playhead += dt * speed; if (playhead >= dur) { playhead = dur; playing = false; } }
+    drawReplay(); drawTimeline(); sync();
+    window.requestAnimationFrame(frame);
+  }
+  function toggle() { if (!playing && playhead >= dur) playhead = 0; playing = !playing; sync(); }
+  playBtn.addEventListener("click", toggle);
+  document.querySelectorAll("button[data-speed]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      speed = parseFloat(b.getAttribute("data-speed"));
+      document.querySelectorAll("button[data-speed]").forEach(function (o) { o.classList.toggle("on", o === b); });
+    });
+  });
+  scrub.addEventListener("input", function () { playhead = parseInt(scrub.value, 10) / 1000 * dur; });
+  tc.addEventListener("click", function (e) {
+    var r = tc.getBoundingClientRect(), x = (e.clientX - r.left) * tc.width / Math.max(1, r.width);
+    playhead = Math.max(0, Math.min(dur, (x - 90) / (tc.width - 102) * dur));
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === " ") { e.preventDefault(); toggle(); }
+    else if (e.key === "ArrowLeft") playhead = Math.max(0, playhead - 1000);
+    else if (e.key === "ArrowRight") playhead = Math.min(dur, playhead + 1000);
+  });
+  if (window.requestAnimationFrame) window.requestAnimationFrame(frame);
+  window.__vantage = { F: F, ev: ev, dur: dur, draw: function () { drawReplay(); drawTimeline(); sync(); } };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+package vantage.ui.pages;
+
+import vantage.config.Prefs;
+import vantage.replay.Arena;
+import vantage.replay.FightExport;
+import vantage.replay.ReplayRecorder;
+import vantage.ui.Layout;
+import vantage.ui.MenuScreen;
+import vantage.ui.Page;
+import vantage.ui.Theme;
+import vantage.ui.Widgets;
+
+/** What gets recorded around a fight, how the 3D replay looks, and MP4 export. */
+public final class ReplayPage extends Page {
+    @Override public String title() { return "Replays"; }
+
+    @Override public Theme.Icon icon() { return Theme.Icon.REC; }
+
+    @Override public String subtitle() { return "Recording, 3D camera and MP4 videos"; }
+
+    @Override public void build(MenuScreen s, Layout l) {
+        l.card("Recording", "blocks and players around each fight");
+        l.add(Widgets.option(Prefs.Replay.CAPTURE_CHUNKS));
+        l.add(Widgets.option(Prefs.Replay.CAPTURE_BELOW));
+        l.add(Widgets.option(Prefs.Replay.CAPTURE_ABOVE));
+        l.add(Widgets.option(Prefs.Replay.NEARBY));
+        l.add(Widgets.option(Prefs.Replay.KEPT));
+        l.add(new Widgets.Note(() -> "Only chunks your game has loaded can be recorded: set your render distance to at least "
+                + (Prefs.Replay.CAPTURE_CHUNKS.i() + 1) + " to capture the full distance."));
+        l.end();
+
+        l.card("3D replay");
+        l.add(Widgets.option(Prefs.Replay.PLACE));
+        l.add(Widgets.option(Prefs.Replay.CAMERA));
+        l.add(Widgets.option(Prefs.Replay.ORBIT));
+        l.add(Widgets.option(Prefs.Replay.FLY_SPEED));
+        l.add(Widgets.option(Prefs.Replay.NAMETAGS));
+        l.add(Widgets.option(Prefs.Replay.SOUNDS));
+        l.end();
+
+        l.card("MP4 videos", "record button in the 3D replay");
+        l.add(new Widgets.InfoRow("ffmpeg", "Needed to make videos. Put ffmpeg.exe in config/vantage or on your PATH.",
+                ReplayRecorder::ffmpegStatus, () -> ReplayRecorder.findFfmpeg() != null ? Theme.GOOD : Theme.WARN));
+        l.add(Widgets.option(Prefs.Replay.VIDEO_FPS));
+        l.add(Widgets.option(Prefs.Replay.VIDEO_QUALITY));
+        l.add(new Widgets.ActionRow("Look for ffmpeg again", "After installing it, without restarting", "Search", false, () -> {
+            ReplayRecorder.forgetSearch();
+            s.toast(ReplayRecorder.findFfmpeg() != null ? "Found ffmpeg." : "ffmpeg still not found.");
+        }));
+        l.end();
+
+        l.card("Folders");
+        l.add(new Widgets.ActionRow("Videos", "Where MP4 recordings are saved", "Open", false, () -> FightExport.open(ReplayRecorder.videosDir())));
+        l.add(new Widgets.ActionRow("Fight pages", "Shareable pages you can send to friends", "Open", false, () -> FightExport.open(FightExport.dir())));
+        l.add(new Widgets.ActionRow("Arenas", "The recorded blocks of each fight", "Open", false, () -> FightExport.open(Arena.dir())));
+        l.end();
+    }
+}

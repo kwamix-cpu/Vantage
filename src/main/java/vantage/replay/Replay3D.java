@@ -1,0 +1,547 @@
+package vantage.replay;
+
+import vantage.data.FightRecord;
+import vantage.data.Store;
+import vantage.ui.Theme;
+import vantage.config.Prefs;
+import vantage.combat.HitQuality;
+import vantage.combat.HitSounds;
+
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.UUID;
+
+/**
+ * Vantage's own 3D replay. Rebuilds the fight's blocks (on the real spot when you're there, otherwise in
+ * the sky above you), puts both fighters and any nearby players back as client-only copies with their
+ * skins and gear, plays the recording sample by sample with every block placed or broken in time, and
+ * films it with a free, orbit, broadcast or first-person camera. Your real player never moves and
+ * nothing is sent to the server; every block is put back when the replay closes.
+ */
+public final class Replay3D {
+    public enum Mode {
+        FREE("Free camera"), ORBIT("Orbit"), BROADCAST("Broadcast"), YOU("Your view"), THEM("Their view");
+        final String label;
+        Mode(String label) { this.label = label; }
+    }
+
+    public static final double[] SPEEDS = {0.25, 0.5, 1, 2, 4};
+    private static final int ID_YOU = -7_310_001, ID_THEM = -7_310_002, ID_CAM = -7_310_003, ID_EXTRA = -7_310_010;
+
+    public static Replay3D active;
+
+    public final FightRecord rec;
+    public final int dur;
+    private final ClientLevel level;
+    private final ReplayActor you, them, cam;
+
+    public double playhead;
+    public boolean playing = true;
+    public int speedIdx = 2;
+    public Mode mode;
+
+    private double lastTickPlayhead = -1;
+    private int lastSampleIdx = -1;
+    private boolean seeked = true;
+
+    // camera
+    public double camX, camY, camZ;
+    public float camYaw, camPitch;
+    private double orbitAngle;
+    private int broadcastSide = 1;
+    private boolean camReady;
+
+    // saved game state, restored on exit
+    private final CameraType savedCameraType;
+    private final boolean savedHideGui, savedSmartCull;
+    private final int startHurt;
+    public String stopReason;
+
+    // live counters for the overlay
+    public int hits, taken, combo;
+    public HitQuality lastTier;
+    public double lastReach;
+    public long lastHitShownAt;
+
+    /** Where the fight's starting point is put in the world for this viewing. */
+    public final double ax, ay, az;
+    /** True when playing where it really happened, false when brought to you. */
+    public final boolean original;
+    /** The fight's blocks (rebuilt in the sky, or reset on the real spot), or null for old fights. */
+    public final Arena.Stage stage;
+    public final int arenaBlocks;
+
+    private record BlockStatePalette(net.minecraft.world.level.block.state.BlockState[] states) {}
+
+    // other players near the fight
+    private final ReplayActor[] extraActors;
+    private final boolean[] extraShown;
+
+    private Replay3D(FightRecord rec, Minecraft mc) {
+        this.rec = rec;
+        this.dur = Math.max(1, rec.t[rec.t.length - 1]);
+        this.level = mc.level;
+        Arena arena = rec.arenaLive != null ? rec.arenaLive : Arena.load(rec.arena);
+        if (arena != null) rec.arenaLive = arena;
+        if (arena != null && !arena.regions.isEmpty()) {
+            BlockStatePalette pal = new BlockStatePalette(arena.decodePalette());
+            int ox = (int) Math.floor(rec.originX), oy = (int) Math.floor(rec.originY), oz = (int) Math.floor(rec.originZ);
+            // The real spot only if the blocks there match the fight's (dimension names and coordinates
+            // are reused by servers for different maps, so they prove nothing)
+            boolean real = Prefs.Replay.PLACE.i() == 0 && sameDimension(rec) && arena.matchesWorld(level, ox, oy, oz, pal.states);
+            int bx, by, bz;
+            if (real) {
+                bx = ox; by = oy; bz = oz;
+            } else {
+                // Rebuild it in the open sky above you, so it never mixes with the ground here
+                int[] b = arena.bounds();
+                bx = (int) Math.floor(mc.player.getX()) - (b[0] + b[3]) / 2;
+                bz = (int) Math.floor(mc.player.getZ()) - (b[2] + b[5]) / 2;
+                by = (int) Math.floor(mc.player.getY()) + 12 - b[1];
+                if (by + b[4] > 310) by = 310 - b[4];
+            }
+            this.original = real;
+            ax = bx + (rec.originX - ox);
+            ay = by + (rec.originY - oy);
+            az = bz + (rec.originZ - oz);
+            stage = new Arena.Stage(level, arena, bx, by, bz, pal.states);
+            arenaBlocks = arena.blockCount();
+        } else {
+            // Fights from before blocks were recorded: play on the ground here
+            this.original = Prefs.Replay.PLACE.i() == 0 && atOriginalSpot(rec);
+            if (original) {
+                ax = rec.originX;
+                ay = rec.originY;
+                az = rec.originZ;
+            } else {
+                double yaw = Math.toRadians(mc.player.getYRot());
+                ax = mc.player.getX() - Math.sin(yaw) * 5;
+                ay = mc.player.getY();
+                az = mc.player.getZ() + Math.cos(yaw) * 5;
+            }
+            stage = null;
+            arenaBlocks = 0;
+        }
+        this.mode = Mode.values()[Math.max(0, Math.min(Mode.values().length - 1, Prefs.Replay.CAMERA.i()))];
+
+        UUID oppSkin = null;
+        try {
+            if (rec.opponentUuid != null) oppSkin = UUID.fromString(rec.opponentUuid);
+        } catch (IllegalArgumentException ignored) {
+        }
+        you = new ReplayActor(level, ID_YOU, mc.player.getName().getString(), mc.player.getUUID(), false);
+        them = new ReplayActor(level, ID_THEM, rec.opponent, oppSkin, false);
+        cam = new ReplayActor(level, ID_CAM, "camera", null, true);
+        you.setGear(gear(rec.liveGearYou, rec.pGear));
+        them.setGear(gear(rec.liveGearOpp, rec.oGear));
+        int ne = rec.extras == null ? 0 : rec.extras.length;
+        extraActors = new ReplayActor[ne];
+        extraShown = new boolean[ne];
+        for (int k = 0; k < ne; k++) {
+            FightRecord.Extra e = rec.extras[k];
+            UUID skin = null;
+            try {
+                if (e.uuid != null) skin = UUID.fromString(e.uuid);
+            } catch (IllegalArgumentException ignored) {
+            }
+            extraActors[k] = new ReplayActor(level, ID_EXTRA - k, e.name == null ? "Player" : e.name, skin, false);
+            extraActors[k].setGear(gear(null, e.gear));
+        }
+
+        savedCameraType = mc.options.getCameraType();
+        savedHideGui = mc.gui.hud.isHidden();
+        savedSmartCull = mc.smartCull;
+        startHurt = mc.player.hurtTime;
+    }
+
+    private static ItemStack[] gear(Object[] live, String[] ids) {
+        ItemStack[] out = new ItemStack[ReplayItems.GEAR.length];
+        for (int i = 0; i < out.length; i++) {
+            if (live != null && i < live.length && live[i] instanceof ItemStack s) out[i] = s.copy();
+            else out[i] = ReplayItems.stack(ids != null && i < ids.length ? ids[i] : null);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ starting and stopping
+
+    /** Null when the fight can be watched in 3D right now, otherwise the reason it cannot. */
+    public static String whyNot(FightRecord rec) {
+        Minecraft mc = Minecraft.getInstance();
+        if (rec == null || !rec.has3d()) return "This fight was recorded before 3D replays existed. Use Map instead.";
+        if (mc.player == null || mc.level == null) return "Join a world first.";
+        return null;
+    }
+
+    private static boolean sameDimension(FightRecord rec) {
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            return mc.level != null && rec.dimension != null && mc.level.dimension().identifier().toString().equals(rec.dimension);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** True when you're in the dimension the fight happened in and its spot is loaded. */
+    public static boolean atOriginalSpot(FightRecord rec) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || rec.dimension == null) return false;
+        try {
+            if (!mc.level.dimension().identifier().toString().equals(rec.dimension)) return false;
+        } catch (Throwable t) {
+            return false;
+        }
+        int chunkX = (int) Math.floor(rec.originX) >> 4, chunkZ = (int) Math.floor(rec.originZ) >> 4;
+        return mc.level.getChunkSource().hasChunk(chunkX, chunkZ);
+    }
+
+    /** Starts the replay and opens its screen. Returns the reason if it could not start. */
+    public static String open(FightRecord rec, net.minecraft.client.gui.screens.Screen back) {
+        Minecraft mc0 = Minecraft.getInstance();
+        if (rec != null && rec.has3d() && (mc0.level == null || mc0.player == null)) {
+            // From the title screen: choose any world, and the replay starts once you're in it
+            vantage.Vantage.queueWorldReplay(rec);
+            mc0.gui.setScreen(new net.minecraft.client.gui.screens.worldselection.SelectWorldScreen(back));
+            return null;
+        }
+        String why = whyNot(rec);
+        if (why != null) return why;
+        Minecraft mc = Minecraft.getInstance();
+        stopActive();
+        Replay3D r = new Replay3D(rec, mc);
+        try {
+            r.you.spawn();
+            r.them.spawn();
+            r.cam.spawn();
+            for (ReplayActor x : r.extraActors) x.spawn();
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.warn("Could not start the 3D replay", t);
+            r.you.despawn();
+            r.them.despawn();
+            r.cam.despawn();
+            for (ReplayActor x : r.extraActors) x.despawn();
+            return "Could not start the 3D replay (see latest.log).";
+        }
+        active = r;
+        mc.smartCull = false;
+        setHudHidden(mc, true);
+        mc.options.setCameraType(CameraType.FIRST_PERSON);
+        r.seekTo(0);
+        r.applyCamera(mc, 0, null);
+        mc.gui.setScreen(new Replay3DScreen(r, back));
+        return null;
+    }
+
+    /** 26.2 has no hideGui option any more: the HUD (F1) is a toggle on Gui.hud. */
+    private static void setHudHidden(Minecraft mc, boolean hidden) {
+        if (mc.gui.hud.isHidden() != hidden) mc.gui.hud.toggle();
+    }
+
+    public static void stopActive() {
+        if (active != null) active.stop();
+    }
+
+    private boolean stopped;
+
+    public void stop() {
+        if (stopped) return;
+        stopped = true;
+        if (active == this) active = null;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == level) {
+            you.despawn();
+            them.despawn();
+            cam.despawn();
+            for (ReplayActor x : extraActors) x.despawn();
+        }
+        if (stage != null && mc.level == level) {
+            try {
+                stage.restore();
+            } catch (Throwable t) {
+                vantage.Vantage.LOG.warn("Could not put the blocks back after the replay", t);
+            }
+        }
+        if (mc.player != null) mc.setCameraEntity(mc.player);
+        setHudHidden(mc, savedHideGui);
+        mc.options.setCameraType(savedCameraType);
+        mc.smartCull = savedSmartCull;
+    }
+
+    // ------------------------------------------------------------------ playback
+
+    private int idx(double t) {
+        int lo = 0, hi = rec.t.length - 1;
+        while (lo < hi) {
+            int mid = (lo + hi + 1) >>> 1;
+            if (rec.t[mid] <= t) lo = mid; else hi = mid - 1;
+        }
+        return lo;
+    }
+
+    private static float lerpAngle(float a, float b, double f) {
+        float d = ((b - a) % 360 + 540) % 360 - 180;
+        return (float) (a + d * f);
+    }
+
+    /** World position and look of one fighter at time t. */
+    public double[] pose(boolean opp, double t) {
+        int i = idx(t), j = Math.min(i + 1, rec.t.length - 1);
+        double span = rec.t[j] - rec.t[i];
+        double f = span <= 0 ? 0 : Math.max(0, Math.min(1, (t - rec.t[i]) / span));
+        float[] X = opp ? rec.ox : rec.px, Y = opp ? rec.oy : rec.py, Z = opp ? rec.oz : rec.pz;
+        short[] yaw = opp ? rec.oyaw : rec.pyaw;
+        float[] pitch = opp ? rec.opitch : rec.ppitch, head = opp ? rec.ohead : rec.phead;
+        return new double[]{
+                ax + X[i] + (X[j] - X[i]) * f,
+                ay + Y[i] + (Y[j] - Y[i]) * f,
+                az + Z[i] + (Z[j] - Z[i]) * f,
+                lerpAngle(yaw[i], yaw[j], f),
+                pitch[i] + (pitch[j] - pitch[i]) * f,
+                lerpAngle(head[i], head[j], f)};
+    }
+
+    private ItemStack itemAt(boolean opp, int i) {
+        if (!opp && rec.liveGearYou != null && rec.pi != null && rec.liveGearYou.length > ReplayItems.GEAR.length
+                && i == 0 && rec.liveGearYou[ReplayItems.GEAR.length] instanceof ItemStack s) {
+            return s; // exact starting item
+        }
+        byte[] ix = opp ? rec.oi : rec.pi;
+        if (ix == null || rec.items == null || i >= ix.length || ix[i] < 0 || ix[i] >= rec.items.length) return ItemStack.EMPTY;
+        return ReplayItems.stack(rec.items[ix[i]]);
+    }
+
+    private ReplayActor.State state(boolean opp, double t, int fromIdx, int toIdx) {
+        double[] p = pose(opp, t);
+        int i = idx(t);
+        boolean swing = false, hurt = false;
+        int flags = rec.fl == null ? 0 : rec.fl[i];
+        if (rec.fl != null) {
+            for (int k = Math.max(0, fromIdx + 1); k <= toIdx && k < rec.fl.length; k++) {
+                if ((rec.fl[k] & (opp ? Track.F_OPP_SWING : Track.F_YOU_SWING)) != 0) swing = true;
+                if ((rec.fl[k] & (opp ? Track.F_OPP_HURT : Track.F_YOU_HURT)) != 0) hurt = true;
+            }
+        }
+        boolean crouch = (flags & (opp ? Track.F_OPP_CROUCH : Track.F_YOU_CROUCH)) != 0;
+        return new ReplayActor.State(p[0], p[1], p[2], (float) p[3], (float) p[4], (float) p[5], crouch, swing, hurt, itemAt(opp, i));
+    }
+
+    public void seekTo(double t) {
+        playhead = Math.max(0, Math.min(dur, t));
+        seeked = true;
+    }
+
+    /** Game tick: hand the fighters their next pose, with swings and hurt flashes since the last tick. */
+    public static void tickActive(Minecraft mc) {
+        Replay3D r = active;
+        if (r == null) return;
+        if (mc.level != r.level || mc.player == null) {
+            r.stopReason = "You left the world.";
+            r.stop();
+            return;
+        }
+        if (mc.player.hurtTime > r.startHurt && mc.player.hurtTime > 0) {
+            r.stopReason = "Replay stopped: you took damage.";
+            r.stop();
+            if (mc.gui.screen() instanceof Replay3DScreen) mc.gui.setScreen(null);
+            mc.player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§c[Vantage] " + r.stopReason));
+            return;
+        }
+        r.tick();
+    }
+
+    /** 0..1 while the arena is being built, 1 when ready. */
+    public float buildProgress() { return stage == null ? 1 : stage.progress(); }
+
+    private void tick() {
+        if (stage != null && !stage.done()) {
+            stage.step();
+            seekTo(0);       // hold the fight at the start until the arena is built
+            if (stage.done()) playing = true;
+            else playing = false;
+        }
+        if (stage != null && stage.done()) stage.playTo(playhead);
+        int now = idx(playhead);
+        if (seeked || lastTickPlayhead < 0 || Math.abs(playhead - lastTickPlayhead) > 600) {
+            you.snapNow(state(false, playhead, now, now));
+            them.snapNow(state(true, playhead, now, now));
+            for (int k = 0; k < extraActors.length; k++) moveExtra(k, now, now, true);
+            recount();
+            seeked = false;
+        } else {
+            you.queue(state(false, playhead, lastSampleIdx, now));
+            them.queue(state(true, playhead, lastSampleIdx, now));
+            for (int k = 0; k < extraActors.length; k++) moveExtra(k, lastSampleIdx, now, false);
+            eventsBetween(lastTickPlayhead, playhead);
+        }
+        lastSampleIdx = now;
+        lastTickPlayhead = playhead;
+    }
+
+    /** Moves another player to the playhead; parks them out of sight while they weren't near the fight. */
+    private void moveExtra(int k, int fromIdx, int toIdx, boolean snap) {
+        FightRecord.Extra e = rec.extras[k];
+        ReplayActor a = extraActors[k];
+        int i = Math.min(toIdx, e.fl.length - 1);
+        boolean present = i >= 0 && (e.fl[i] & FightRecord.Extra.X_PRESENT) != 0;
+        if (!present) {
+            if (extraShown[k] || snap) {
+                a.snapNow(new ReplayActor.State(ax, ay - 4000, az, 0, 0, 0, false, false, false, ItemStack.EMPTY));
+                extraShown[k] = false;
+            }
+            return;
+        }
+        int j = Math.min(i + 1, e.fl.length - 1);
+        boolean lerp = j != i && (e.fl[j] & FightRecord.Extra.X_PRESENT) != 0 && rec.t[j] > rec.t[i];
+        double f = lerp ? Math.max(0, Math.min(1, (playhead - rec.t[i]) / (double) (rec.t[j] - rec.t[i]))) : 0;
+        int jj = lerp ? j : i;
+        boolean swing = false, hurt = false;
+        for (int q = Math.max(0, fromIdx + 1); q <= i; q++) {
+            if ((e.fl[q] & FightRecord.Extra.X_SWING) != 0) swing = true;
+            if ((e.fl[q] & FightRecord.Extra.X_HURT) != 0) hurt = true;
+        }
+        ItemStack held = rec.items != null && e.item[i] >= 0 && e.item[i] < rec.items.length ? ReplayItems.stack(rec.items[e.item[i]]) : ItemStack.EMPTY;
+        ReplayActor.State st = new ReplayActor.State(
+                ax + e.x[i] + (e.x[jj] - e.x[i]) * f, ay + e.y[i] + (e.y[jj] - e.y[i]) * f, az + e.z[i] + (e.z[jj] - e.z[i]) * f,
+                lerpAngle(e.yaw[i], e.yaw[jj], f), (float) (e.pitch[i] + (e.pitch[jj] - e.pitch[i]) * f), lerpAngle(e.head[i], e.head[jj], f),
+                (e.fl[i] & FightRecord.Extra.X_CROUCH) != 0, swing, hurt, held);
+        if (snap || !extraShown[k]) a.snapNow(st);
+        else a.queue(st);
+        extraShown[k] = true;
+    }
+
+    /** Counters straight from the events up to the playhead (after a seek). */
+    private void recount() {
+        hits = taken = combo = 0;
+        if (rec.et == null) return;
+        for (int i = 0; i < rec.et.length && rec.et[i] <= playhead; i++) count(i);
+    }
+
+    private void count(int i) {
+        int k = rec.ek[i];
+        if (k == 0) { hits++; combo++; }
+        else if (k == 1) { taken++; combo = 0; }
+    }
+
+    private void eventsBetween(double from, double to) {
+        if (rec.et == null || to <= from) return;
+        for (int i = 0; i < rec.et.length; i++) {
+            if (rec.et[i] <= from || rec.et[i] > to) continue;
+            count(i);
+            if (rec.ek[i] == 0) {
+                lastTier = rec.eq != null ? HitQuality.byCode(rec.eq[i]) : HitQuality.NORMAL;
+                lastReach = rec.er != null ? rec.er[i] : 0;
+                lastHitShownAt = System.currentTimeMillis();
+                if (speedIdx <= 2) HitSounds.play(lastTier);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ camera
+
+    /** Called every frame by the replay screen: advance time and place the camera. */
+    public void frame(Minecraft mc, double dtMs, Replay3DScreen.Input in) {
+        if (stopped) return;
+        if (playing) {
+            playhead += dtMs * SPEEDS[speedIdx];
+            if (playhead >= dur) { playhead = dur; playing = false; }
+        }
+        applyCamera(mc, dtMs, in);
+    }
+
+    private static float yawTo(double dx, double dz) { return (float) Math.toDegrees(Math.atan2(-dx, dz)); }
+    private static float pitchTo(double dx, double dy, double dz) { return (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz))); }
+
+    private void lookAt(double tx, double ty, double tz) {
+        camYaw = yawTo(tx - camX, tz - camZ);
+        camPitch = pitchTo(tx - camX, ty - camY, tz - camZ);
+    }
+
+    private void applyCamera(Minecraft mc, double dtMs, Replay3DScreen.Input in) {
+        double[] a = pose(false, playhead), b = pose(true, playhead);
+        double mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2 + 1.2, mz = (a[2] + b[2]) / 2;
+        double follow = 1 - Math.exp(-dtMs / 180.0);
+
+        if (!camReady) {
+            placeBroadcast(a, b, mx, my, mz, 1);
+            camReady = true;
+        }
+
+        switch (mode) {
+            case YOU -> { setCamera(mc, you); return; }
+            case THEM -> { setCamera(mc, them); return; }
+            case FREE -> {
+                if (in != null) {
+                    double speed = Prefs.Replay.FLY_SPEED.i() * dtMs / 1000.0 * (in.fast ? 3 : 1);
+                    double yaw = Math.toRadians(camYaw);
+                    double fx = -Math.sin(yaw), fz = Math.cos(yaw);
+                    double rx = -fz, rz = fx;
+                    camX += (fx * in.forward + rx * in.strafe) * speed;
+                    camZ += (fz * in.forward + rz * in.strafe) * speed;
+                    camY += in.up * speed;
+                }
+            }
+            case ORBIT -> {
+                orbitAngle += dtMs / 16000.0 * Math.PI * 2;
+                double r = Prefs.Replay.ORBIT.i();
+                double tx = mx + Math.cos(orbitAngle) * r, ty = my + 2.5, tz = mz + Math.sin(orbitAngle) * r;
+                camX += (tx - camX) * follow;
+                camY += (ty - camY) * follow;
+                camZ += (tz - camZ) * follow;
+                lookAt(mx, my - 0.3, mz);
+            }
+            case BROADCAST -> {
+                double tx0 = camX, ty0 = camY, tz0 = camZ;
+                placeBroadcast(a, b, mx, my, mz, broadcastSide);
+                double tx = camX, ty = camY, tz = camZ;
+                camX = tx0 + (tx - tx0) * follow;
+                camY = ty0 + (ty - ty0) * follow;
+                camZ = tz0 + (tz - tz0) * follow;
+                lookAt(mx, my - 0.3, mz);
+            }
+        }
+        setCamera(mc, cam);
+        cam.placeCamera(camX, camY, camZ, camYaw, camPitch);
+    }
+
+    /** Side-on TV angle: off to one side of the line between the fighters, a little above them. */
+    private void placeBroadcast(double[] a, double[] b, double mx, double my, double mz, int side) {
+        double dx = b[0] - a[0], dz = b[2] - a[2];
+        double len = Math.max(0.5, Math.hypot(dx, dz));
+        double nx = -dz / len * side, nz = dx / len * side;
+        double dist = Math.max(5.5, len * 1.4 + 3);
+        camX = mx + nx * dist;
+        camY = my + 2.2;
+        camZ = mz + nz * dist;
+        lookAt(mx, my - 0.3, mz);
+    }
+
+    private void setCamera(Minecraft mc, Entity e) {
+        if (mc.getCameraEntity() != e) mc.setCameraEntity(e);
+    }
+
+    public void setMode(Mode m) {
+        if (m == mode) return;
+        // keep the free camera where the last camera was, so switching feels continuous
+        if (m == Mode.FREE && (mode == Mode.YOU || mode == Mode.THEM)) {
+            double[] p = pose(mode == Mode.THEM, playhead);
+            camX = p[0];
+            camY = p[1] + 1.62;
+            camZ = p[2];
+            camYaw = (float) p[3];
+            camPitch = (float) p[4];
+        }
+        mode = m;
+        Prefs.Replay.CAMERA.set(m.ordinal());
+    }
+
+    public void flipBroadcastSide() { broadcastSide = -broadcastSide; }
+
+    public void look(double dYaw, double dPitch) {
+        camYaw += (float) dYaw;
+        camPitch = (float) Math.max(-89, Math.min(89, camPitch + dPitch));
+    }
+}
