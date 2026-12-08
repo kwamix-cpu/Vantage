@@ -11,6 +11,7 @@ jobs:
   build:
     strategy:
       fail-fast: false
+      max-parallel: 1   # one at a time: parallel jobs got HTTP 429 from Maven Central
       matrix:
         mc: ['26.2', '1.21.11']   # one jar per folder under versions/
     name: build (${{ matrix.mc }})
