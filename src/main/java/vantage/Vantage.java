@@ -15,6 +15,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import vantage.combat.BetterHitReg;
 import vantage.combat.Combat;
 import vantage.combat.FightTracker;
 import vantage.config.Prefs;
@@ -148,6 +149,7 @@ public class Vantage implements ModInitializer {
             }
         }
         FightTracker.tick(mc);
+        BetterHitReg.tick(mc);
         Settings.saveIfDirty();
         if (pending != Pending.NONE && --pendingTicks <= 0 && Mc.screen() == null) openPending(mc);
         while (openKey.consumeClick()) {
