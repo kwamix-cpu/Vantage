@@ -31,6 +31,6 @@ public final class Mc {
     /** A message in your chat (only you see it). */
     public static void chat(Component c) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null) mc.player.sendSystemMessage(c);
+        if (mc.player != null) mc.player.displayClientMessage(c, false);
     }
 }

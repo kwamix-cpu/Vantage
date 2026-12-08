@@ -78,6 +78,6 @@ public final class ShareLinks {
     }
 
     private static void say(Minecraft mc, Component c) {
-        if (mc.player != null) mc.player.sendSystemMessage(c);
+        if (mc.player != null) mc.player.displayClientMessage(c, false);
     }
 }

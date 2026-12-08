@@ -248,10 +248,10 @@ public final class ReplayRecorder {
         com.mojang.blaze3d.systems.GpuDevice device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
         com.mojang.blaze3d.systems.CommandEncoder encoder = device.createCommandEncoder();
         com.mojang.blaze3d.buffers.GpuBuffer buffer = device.createBuffer(() -> "Vantage video frame", USAGE_READBACK, (long) frameBytes);
-        encoder.copyTextureToBuffer(mc.gameRenderer.mainRenderTarget().getColorTexture(), buffer, 0L, () -> {
-            com.mojang.blaze3d.buffers.GpuBufferSlice.MappedView view = null;
+        encoder.copyTextureToBuffer(mc.getMainRenderTarget().getColorTexture(), buffer, 0L, () -> {
+            com.mojang.blaze3d.buffers.GpuBuffer.MappedView view = null;
             try {
-                view = buffer.map(true, false);
+                view = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().mapBuffer(buffer, true, false);
                 deliver(view.data(), at);
             } catch (Throwable t) {
                 vantage.Vantage.LOG.debug("frame readback failed", t);
@@ -260,7 +260,6 @@ public final class ReplayRecorder {
                 buffer.close();
             }
         }, 0);
-        encoder.submit();
     }
 
     /** Hands a finished frame to the writer, repeated as often as needed to keep real time. */

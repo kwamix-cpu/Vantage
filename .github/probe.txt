@@ -1,2 +1,6 @@
-net.minecraft.client.gui.GuiGraphics
-net.minecraft.resources.ResourceKey
+net.minecraft.client.Camera
+net.minecraft.client.renderer.GameRenderer
+com.mojang.blaze3d.systems.CommandEncoder
+com.mojang.blaze3d.buffers.GpuBuffer
+net.minecraft.client.player.LocalPlayer
+net.minecraft.client.Minecraft
