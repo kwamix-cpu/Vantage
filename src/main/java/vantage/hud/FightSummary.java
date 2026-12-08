@@ -20,7 +20,41 @@ public final class FightSummary extends HudModule {
 
     @Override public Theme.Icon icon() { return Theme.Icon.PAGE; }
 
-    @Override public int width(Font f) { return W; }
+    /** Space between a label and its value, and the column insets used in draw(). */
+    private static final int GAP = 6, PAD_L = 2, PAD_R = 6;
+
+    /** Wide enough that no label touches its value, for whatever the values are. */
+    @Override public int width(Font f) {
+        int w = W;
+        if (HudEvents.summary != null) w = Math.max(w, fit(f, cells(HudEvents.summary)));
+        return Math.max(w, fit(f, cells(demo())));
+    }
+
+    private static int fit(Font f, String[][] cells) {
+        int total = 12;
+        for (int c : colWidths(f, cells)) total += c;
+        return total;
+    }
+
+    /** Each column's width: its widest label plus value, plus the gap and insets. */
+    private static int[] colWidths(Font f, String[][] cells) {
+        int[] cw = new int[3];
+        for (String[] row : cells)
+            for (int cc = 0; cc < 3; cc++)
+                cw[cc] = Math.max(cw[cc], PAD_L + f.width(row[cc * 2]) + GAP + f.width(row[cc * 2 + 1]) + PAD_R);
+        return cw;
+    }
+
+    private static String[][] cells(FightRecord r) {
+        int acc = r.accuracy();
+        return new String[][] {
+                {"Acc", acc < 0 ? "-" : acc + "%", "Reach", String.format("%.2f", r.reachAvg), "Combo", String.valueOf(r.bestCombo)},
+                {"Crits", String.valueOf(r.crits), "3-Block", String.valueOf(r.threeBlock), "Taken", String.valueOf(r.taken)},
+                {"Resets", r.resetsOk + "/" + r.resetsTried, "Interval", r.intervalAvg == 0 ? "-" : r.intervalAvg + " ms",
+                        "Miss", r.missReachAvg == 0 ? "-" : String.format("%.2f", r.missReachAvg)},
+                {"Sprint", String.valueOf(r.sprints), "Max", String.format("%.2f", r.reachMax),
+                        "Reg", Theme.pct(r.regOk, r.regOk + r.regFail)}};
+    }
 
     @Override public int height(Font f) { return size.i() == 0 ? 52 : 78; }
 
@@ -53,7 +87,7 @@ public final class FightSummary extends HudModule {
             a = age < 200 ? age / 200f : age > total - 500 ? (total - age) / 500f : 1f;
             if (a < 0.05f) return;
         }
-        int w = W, h = height(f);
+        int w = width(f), h = height(f);
         if (background.on()) Theme.box(g, 0, 0, w, h, Theme.fade(Theme.alpha(0x14171E, Math.round(opacity.i() * 2.55f)), a));
         Theme.topEdge(g, 0, 0, w, h, 2, Theme.fade(r.resultColor(), a));
         String res = r.resultText();
@@ -64,30 +98,28 @@ public final class FightSummary extends HudModule {
         right(g, f, Theme.clock(r.durationMs), w - 8, 7, Theme.fade(Theme.DIM, a));
         g.fill(1, 19, w - 1, 20, Theme.fade(Theme.LINE, a));
 
-        int acc = r.accuracy();
-        String[][] cells = {
-                {"Acc", acc < 0 ? "-" : acc + "%", "Reach", String.format("%.2f", r.reachAvg), "Combo", String.valueOf(r.bestCombo)},
-                {"Crits", String.valueOf(r.crits), "3-Block", String.valueOf(r.threeBlock), "Taken", String.valueOf(r.taken)},
-                {"Resets", r.resetsOk + "/" + r.resetsTried, "Interval", r.intervalAvg == 0 ? "-" : r.intervalAvg + "ms",
-                        "Miss", r.missReachAvg == 0 ? "-" : String.format("%.2f", r.missReachAvg)},
-                {"Sprint", String.valueOf(r.sprints), "Max", String.format("%.2f", r.reachMax),
-                        "Reg", Theme.pct(r.regOk, r.regOk + r.regFail)}};
+        String[][] cells = cells(r);
         int[][] colors = {
                 {Theme.GOOD, Theme.TEXT, highlight()},
                 {Theme.TEXT, Theme.WARN, Theme.TEXT},
                 {Theme.GOOD, Theme.TEXT, r.overReach > 0 ? Theme.WARN : Theme.TEXT},
                 {Theme.TEXT, Theme.TEXT, Theme.TEXT}};
-        int rowsShown = size.i() == 0 ? 2 : 4, colW = (w - 12) / 3;
+        int rowsShown = size.i() == 0 ? 2 : 4;
+        // Columns share out the spare width evenly, but never get narrower than their content
+        int[] cw = colWidths(f, cells);
+        int spare = Math.max(0, w - fit(f, cells));
+        int[] colX = new int[4];
+        colX[0] = 6;
+        for (int cc = 0; cc < 3; cc++) colX[cc + 1] = colX[cc] + cw[cc] + spare / 3 + (cc < spare % 3 ? 1 : 0);
         for (int rr = 0; rr < rowsShown; rr++) {
             int yy = 25 + rr * 13;
             for (int cc = 0; cc < 3; cc++) {
-                int colX = 6 + cc * colW;
-                text(g, f, cells[rr][cc * 2], colX + 2, yy, Theme.fade(Theme.LABEL, a));
-                right(g, f, cells[rr][cc * 2 + 1], colX + colW - 6, yy, Theme.fade(colors[rr][cc], a));
+                text(g, f, cells[rr][cc * 2], colX[cc] + PAD_L, yy, Theme.fade(Theme.LABEL, a));
+                right(g, f, cells[rr][cc * 2 + 1], colX[cc + 1] - PAD_R, yy, Theme.fade(colors[rr][cc], a));
             }
         }
         for (int cc = 1; cc < 3; cc++) {
-            int dx = 6 + cc * colW - 2;
+            int dx = colX[cc] - 2;
             g.fill(dx, 24, dx + 1, h - 5, Theme.fade(Theme.LINE, a));
         }
     }

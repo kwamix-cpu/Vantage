@@ -28,6 +28,7 @@ public final class CombatPage extends Page {
 
         l.card("Jump resets");
         l.add(Widgets.option(Prefs.Combat.RESET_WINDOW_MS));
+        l.add(Widgets.option(Prefs.Combat.RESET_CHAT));
         l.end();
 
         l.card("Stats output", "where your numbers show up");
