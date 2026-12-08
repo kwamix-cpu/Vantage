@@ -1,7 +1,5 @@
 package vantage.replay;
 
-import java.lang.reflect.Method;
-import java.net.URI;
 import java.nio.file.Path;
 
 /**
@@ -13,19 +11,6 @@ public final class FightExport {
 
     /** Opens a file with the system's default app, through Minecraft's platform helper. */
     public static boolean open(Path file) {
-        for (String cls : new String[]{"net.minecraft.util.Util", "net.minecraft.Util"}) {
-            try {
-                Object platform = Class.forName(cls).getMethod("getPlatform").invoke(null);
-                for (Method m : platform.getClass().getMethods()) {
-                    if (m.getParameterCount() != 1) continue;
-                    Class<?> p = m.getParameterTypes()[0];
-                    if (m.getName().equals("openPath") && p == Path.class) { m.invoke(platform, file); return true; }
-                    if (m.getName().equals("openFile") && p == java.io.File.class) { m.invoke(platform, file.toFile()); return true; }
-                    if (m.getName().equals("openUri") && p == URI.class) { m.invoke(platform, file.toUri()); return true; }
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        return false;
+        return vantage.compat.Mc.openPath(file);
     }
 }

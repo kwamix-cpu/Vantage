@@ -169,7 +169,7 @@ public final class FightTracker {
         if (!Prefs.Combat.RESET_CHAT.on() || mc.player == null) return;
         String word = a.result() == JumpResets.Result.OK ? "\u00a7aJump reset"
                 : a.result() == JumpResets.Result.EARLY ? "\u00a7cToo early" : "\u00a7cToo late";
-        mc.player.sendSystemMessage(Component.literal("\u00a75[Vantage] " + word + " \u00a7f"
+        vantage.compat.Mc.chat(Component.literal("\u00a75[Vantage] " + word + " \u00a7f"
                 + (a.deltaMs() > 0 ? "+" : "") + a.deltaMs() + " ms"));
     }
 

@@ -39,7 +39,7 @@ final class ReplayOverlay {
         if (!boxes && !lines && !names) return;
         Minecraft mc = Minecraft.getInstance();
         GameRenderer gr = mc.gameRenderer;
-        if (gr == null || !gr.mainCamera().isInitialized()) return;
+        if (gr == null || !vantage.compat.Mc.cameraReady()) return;
         // The float a screen is drawn with is the time since the last frame, not how far between two
         // ticks this frame is. The player models are drawn with the second one, so the boxes use it too:
         // otherwise they jump around the models instead of moving with them.
@@ -224,8 +224,8 @@ final class ReplayOverlay {
 
         View(GameRenderer gr, int w, int h) {
             this.gr = gr;
-            this.cam = gr.mainCamera().position();
-            this.fwd = gr.mainCamera().forwardVector();
+            this.cam = vantage.compat.Mc.cameraPos();
+            this.fwd = vantage.compat.Mc.cameraForward();
             this.w = w;
             this.h = h;
         }

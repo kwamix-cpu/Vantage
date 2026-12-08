@@ -35,8 +35,6 @@ public final class ReplayRecorder {
     public static final String[] QUALITY = {"Small", "Normal", "High"};
     private static final int[] CRF = {26, 20, 16};
     private static final int POOL = 6;
-    /** Buffer usage: map for reading + copy destination (the same flags Minecraft's screenshots use). */
-    private static final int USAGE_READBACK = 9;
 
     public static ReplayRecorder active;
 
@@ -245,22 +243,7 @@ public final class ReplayRecorder {
             return;
         }
         long at = System.nanoTime();
-        com.mojang.blaze3d.systems.GpuDevice device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
-        com.mojang.blaze3d.systems.CommandEncoder encoder = device.createCommandEncoder();
-        com.mojang.blaze3d.buffers.GpuBuffer buffer = device.createBuffer(() -> "Vantage video frame", USAGE_READBACK, (long) frameBytes);
-        encoder.copyTextureToBuffer(mc.gameRenderer.mainRenderTarget().getColorTexture(), buffer, 0L, () -> {
-            com.mojang.blaze3d.buffers.GpuBufferSlice.MappedView view = null;
-            try {
-                view = buffer.map(true, false);
-                deliver(view.data(), at);
-            } catch (Throwable t) {
-                vantage.Vantage.LOG.debug("frame readback failed", t);
-            } finally {
-                if (view != null) view.close();
-                buffer.close();
-            }
-        }, 0);
-        encoder.submit();
+        Mc.captureFrame(frameBytes, data -> deliver(data, at));
     }
 
     /** Hands a finished frame to the writer, repeated as often as needed to keep real time. */

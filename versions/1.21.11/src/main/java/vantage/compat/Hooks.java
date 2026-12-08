@@ -15,7 +15,7 @@ public final class Hooks {
     public static KeyMapping key(String name, int keyCode) {
         KeyMapping.Category category = KeyMapping.Category.register(Mc.id("vantage"));
         KeyMapping key = new KeyMapping(name, InputConstants.Type.KEYSYM, keyCode, category);
-        return net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(key);
+        return net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(key);
     }
 
     /** Draws on the HUD every frame, after everything else. */
@@ -25,11 +25,20 @@ public final class Hooks {
 
     /** Runs after the world is drawn and before menus and the HUD. */
     public static void afterWorld(Runnable r) {
-        net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.END_MAIN.register(context -> r.run());
+        net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents.END_MAIN.register(context -> r.run());
     }
 
     /** Adds a button to a screen that was just opened. */
     public static void addButton(Screen screen, Button button) {
-        net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(button);
+        net.fabricmc.fabric.api.client.screen.v1.Screens.getButtons(screen).add(button);
+    }
+
+    /** Client command builders (/vantage). */
+    public static com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> literal(String name) {
+        return net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal(name);
+    }
+
+    public static <T> com.mojang.brigadier.builder.RequiredArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource, T> argument(String name, com.mojang.brigadier.arguments.ArgumentType<T> type) {
+        return net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument(name, type);
     }
 }
