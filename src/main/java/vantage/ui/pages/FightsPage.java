@@ -27,7 +27,7 @@ public final class FightsPage extends Page {
 
     @Override public Theme.Icon icon() { return Theme.Icon.FILM; }
 
-    @Override public String subtitle() { return "Click a result to correct it · right-click a fight to delete it"; }
+    @Override public String subtitle() { return "Your saved fights · click a result to correct it, right-click to delete"; }
 
     static void watch3d(MenuScreen s, FightRecord f) {
         String why = Replay3D.open(f, s);
@@ -107,7 +107,7 @@ public final class FightsPage extends Page {
 
         @Override public void render(Ctx c) {
             Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
-            c.g.fill(x, y + 1, x + 2, y + h - 1, f.resultColor());
+            Theme.leftEdge(c.g, x, y, w, h, 2, f.resultColor());
             boolean resHot = Theme.inside(c.mx, c.my, x + 6, y + 5, 40, 12);
             Theme.box(c.g, x + 6, y + 5, 40, 12, Theme.fade(f.resultColor(), resHot ? 0.45f : 0.25f));
             Theme.centered(c.g, c.font, f.resultText(), x + 26, y + 7, f.resultColor());

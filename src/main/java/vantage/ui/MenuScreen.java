@@ -21,7 +21,7 @@ import vantage.compat.VScreen;
  * clipped to their area; sub-pages (a module's settings) open with a back button.
  */
 public class MenuScreen extends VScreen {
-    private static final int SIDE_W = 112, HEAD_H = 40, FOOT_H = 18;
+    private static final int SIDE_W = 112, HEAD_H = 40, FOOT_H = 18, GROUP_GAP = 8;
     private static Page lastPage;
 
     private final List<Page> pages = Pages.main();
@@ -171,8 +171,8 @@ public class MenuScreen extends VScreen {
 
         // window
         Theme.glass(g, wx, wy, ww, wh, Theme.BG);
-        g.fill(wx, wy, wx + SIDE_W, wy + wh, Theme.SIDEBAR);
-        g.fill(wx + 1, wy, wx + ww - 1, wy + 2, Theme.accent());
+        Theme.boxPart(g, wx, wy, ww, wh, Theme.SIDEBAR, wx, wy, wx + SIDE_W, wy + wh);
+        Theme.topEdge(g, wx, wy, ww, wh, 2, Theme.accent());
         drawSidebar(g, mx, my);
         drawHeader(g, mx, my);
 
@@ -222,6 +222,10 @@ public class MenuScreen extends VScreen {
         Theme.text(g, font, "by KwamiX", wx + 12, wy + 23, Theme.DIM);
         int y = wy + 42;
         for (Page p : pages) {
+            if (Pages.startsGroup(p)) {
+                Theme.hline(g, wx + 12, wx + SIDE_W - 12, y + GROUP_GAP / 2 - 1, Theme.LINE);
+                y += GROUP_GAP;
+            }
             boolean sel = p == root;
             boolean hot = Theme.inside(mx, my, wx + 6, y, SIDE_W - 12, 18);
             if (sel || hot) Theme.box(g, wx + 6, y, SIDE_W - 12, 18, sel ? Theme.ROW_HOVER : Theme.ROW);
@@ -256,7 +260,7 @@ public class MenuScreen extends VScreen {
         List<String> lines = wrap(tip, w - 10);
         int h = lines.size() * 10 + 6;
         int x = Math.min(mx + 10, width - w - 4), y = Math.min(my + 12, height - h - 4);
-        Theme.frame(g, x, y, w, h, Theme.CARD, Theme.LINE);
+        Theme.frame(g, x, y, w, h, Theme.POPUP, Theme.LINE);
         for (int i = 0; i < lines.size(); i++) Theme.text(g, font, lines.get(i), x + 5, y + 4 + i * 10, Theme.LABEL);
     }
 
@@ -296,6 +300,7 @@ public class MenuScreen extends VScreen {
             if (!stack.isEmpty() && Theme.inside(mx, my, cx, wy + 11, 16, 16)) { Widget.clickSound(); back(); return true; }
             int y = wy + 42;
             for (Page p : pages) {
+                if (Pages.startsGroup(p)) y += GROUP_GAP;
                 if (Theme.inside(mx, my, wx + 6, y, SIDE_W - 12, 18)) {
                     if (p != root || !stack.isEmpty()) { Widget.clickSound(); open(p); }
                     return true;

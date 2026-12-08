@@ -115,7 +115,7 @@ public class MapScreen extends VScreen {
 
         // window + header
         Theme.glass(g, wx, wy, ww, wh, Theme.BG);
-        g.fill(wx + 1, wy, wx + ww - 1, wy + 2, rec.resultColor());
+        Theme.topEdge(g, wx, wy, ww, wh, 2, rec.resultColor());
         String res = rec.resultText();
         g.text(font, res, wx + 12, wy + 11, rec.resultColor(), true);
         int nx = wx + 16 + font.width(res);
@@ -128,7 +128,7 @@ public class MapScreen extends VScreen {
         int subRight = (rec.has3d() ? d3X : pageX) - 8;
         g.text(font, sub, subRight - font.width(sub), wy + 11, Theme.DIM, true);
         boolean xHov = inside(mx, my, wx + ww - 22, wy + 8, 14, 14);
-        rounded(g, wx + ww - 22, wy + 8, 14, 14, xHov ? Theme.BAD : Theme.CONTROL);
+        Theme.box(g, wx + ww - 22, wy + 8, 14, 14, xHov ? Theme.BAD : Theme.CONTROL);
         g.text(font, "x", wx + ww - 18, wy + 11, Theme.TEXT, true);
 
         // canvas
@@ -303,9 +303,9 @@ public class MapScreen extends VScreen {
     }
 
     private void drawTimeline(Gfx g, int mx, int my) {
-        rounded(g, cx, tlY, cw, 8, Theme.OFF);
+        Theme.box(g, cx, tlY, cw, 8, Theme.OFF);
         int prog = (int) Math.round(playhead / dur * cw);
-        if (prog > 0) rounded(g, cx, tlY, Math.max(2, prog), 8, Theme.accent());
+        if (prog > 0) Theme.box(g, cx, tlY, Math.max(2, prog), 8, Theme.accent());
         if (rec.et != null) {
             for (int i = 0; i < rec.et.length; i++) {
                 int x = cx + (int) Math.round(rec.et[i] / (double) dur * (cw - 1));
@@ -330,7 +330,7 @@ public class MapScreen extends VScreen {
 
     private void button(Gfx g, int x, int y, int w, int h, String text, int color, int mx, int my, boolean on) {
         boolean hov = inside(mx, my, x, y, w, h);
-        rounded(g, x, y, w, h, on ? (hov ? lighten(color) : color) : (hov ? Theme.ROW_HOVER : Theme.CONTROL));
+        Theme.box(g, x, y, w, h, on ? (hov ? lighten(color) : color) : (hov ? Theme.ROW_HOVER : Theme.CONTROL));
         g.text(font, text, x + w / 2 - font.width(text) / 2, y + 6, Theme.TEXT, true);
     }
 
@@ -377,11 +377,6 @@ public class MapScreen extends VScreen {
     private void label(Gfx g, String s, int x, int y, int color) {
         if (x < cx + 2 || y < cy + 2 || x + font.width(s) > cx + cw - 2 || y + 9 > cy + ch - 2) return;
         g.text(font, s, x, y, color, true);
-    }
-
-    private static void rounded(Gfx g, int x, int y, int w, int h, int color) {
-        g.fill(x + 1, y, x + w - 1, y + h, color);
-        g.fill(x, y + 1, x + w, y + h - 1, color);
     }
 
     private static boolean inside(double mx, double my, int x, int y, int w, int h) {

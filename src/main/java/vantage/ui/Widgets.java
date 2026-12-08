@@ -283,7 +283,7 @@ public final class Widgets {
         }
 
         @Override public void render(Ctx c) {
-            Theme.frame(c.g, x, y, w, h, Theme.CARD, Theme.LINE);
+            Theme.frame(c.g, x, y, w, h, Theme.POPUP, Theme.LINE);
             int yy = y + 5;
             if (o.allowAccent) {
                 boolean sel = o.get() == ColorOption.ACCENT;
@@ -471,7 +471,7 @@ public final class Widgets {
 
         @Override public void render(Ctx c) {
             Theme.box(c.g, x, y, w, h, Theme.ROW);
-            c.g.fill(x + 1, y, x + w - 1, y + 2, Theme.accent());
+            Theme.topEdge(c.g, x, y, w, h, 2, Theme.accent());
             Theme.text(c.g, c.font, title, x + PAD, y + 7, Theme.accentSoft());
             Theme.hline(c.g, x + 1, x + w - 1, y + 19, Theme.LINE);
             String[] cl = cells.get();

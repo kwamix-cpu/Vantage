@@ -32,10 +32,10 @@ public abstract class VScreen extends Screen {
     protected final void drawVanillaBackground(Gfx g, int mx, int my, float delta) { super.extractBackground(g.raw, mx, my, delta); }
 
     @Override
-    public final void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) { draw(new Gfx(g), mx, my, delta); }
+    public final void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) { vantage.ui.Theme.refresh(); draw(new Gfx(g), mx, my, delta); }
 
     @Override
-    public final void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) { drawBackground(new Gfx(g), mx, my, delta); }
+    public final void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) { vantage.ui.Theme.refresh(); drawBackground(new Gfx(g), mx, my, delta); }
 
     @Override
     public final boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent e, boolean doubled) {

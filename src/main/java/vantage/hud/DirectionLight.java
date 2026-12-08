@@ -13,6 +13,7 @@ public final class DirectionLight extends HudModule {
 
     DirectionLight() {
         super("direction", "Direction light", "Whether your opponent is coming at you or backing off", true, 4, 0, 14, false, 0);
+        own(vantage.config.Prefs.Combat.STOPLIGHT);
     }
 
     static String word(FightTracker.Direction d) {

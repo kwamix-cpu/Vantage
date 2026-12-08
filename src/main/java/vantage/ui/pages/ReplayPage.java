@@ -52,7 +52,6 @@ public final class ReplayPage extends Page {
 
         l.card("Folders");
         l.add(new Widgets.ActionRow("Videos", "Where MP4 recordings are saved", "Open", false, () -> FightExport.open(ReplayRecorder.videosDir())));
-        l.add(new Widgets.ActionRow("Fight pages", "Shareable pages you can send to friends", "Open", false, () -> FightExport.open(FightExport.dir())));
         l.add(new Widgets.ActionRow("Arenas", "The recorded blocks of each fight", "Open", false, () -> FightExport.open(Arena.dir())));
         l.end();
     }

@@ -6,14 +6,31 @@ import vantage.compat.Gfx;
 
 /** Colours and drawing helpers shared by every Vantage screen and HUD module. */
 public final class Theme {
-    // surfaces, darkest to lightest
-    public static final int BG = 0xF00B0D12;
-    public static final int SIDEBAR = 0xFF08090D;
-    public static final int CARD = 0xFF12151C;
-    public static final int ROW = 0xFF181C25;
-    public static final int ROW_HOVER = 0xFF20252F;
-    public static final int CONTROL = 0xFF262B36;
+    // surfaces, darkest to lightest. Not final: refresh() swaps in see-through versions when the
+    // menu opacity setting is below 100%.
+    public static int BG = 0xF00B0D12;
+    public static int SIDEBAR = 0xFF08090D;
+    public static int CARD = 0xFF12151C;
+    public static int ROW = 0xFF181C25;
+    public static int ROW_HOVER = 0xFF20252F;
+    public static int CONTROL = 0xFF262B36;
     public static final int LINE = 0x1AFFFFFF;
+
+    /** Buttons drawn straight over the game (HUD editor, replays) rather than on a menu panel. */
+    public static int BUTTON = 0xFF262B36;
+    public static int BUTTON_HOVER = 0xFF20252F;
+
+    /** Tooltips and popovers: always solid, so their text stays readable over whatever is under them. */
+    public static final int POPUP = 0xFF12151C;
+
+    /**
+     * When the menu is see-through, the inner surfaces become a light tint laid over the window background
+     * instead of solid colours, so stacking a row on a card on the window doesn't turn opaque again. The
+     * tint strengths are chosen so that over a solid window they give the solid colours above.
+     */
+    private static final int TINT = 0xBCD1FD;
+
+    private static float opacity = 1f;
 
     // text
     public static final int TEXT = 0xFFF5F7FA;
@@ -36,6 +53,32 @@ public final class Theme {
             0xFFD946EF, 0xFFF5F7FA, 0xFF9CA3AF, 0xFF4B5563};
 
     private Theme() {}
+
+    /** Re-reads the menu opacity setting. Every Vantage screen calls this before it draws. */
+    public static void refresh() {
+        int op = Prefs.Appearance.OPACITY.i();
+        opacity = op / 100f;
+        if (op >= 100) {
+            BG = 0xF00B0D12;
+            SIDEBAR = 0xFF08090D;
+            CARD = 0xFF12151C;
+            ROW = 0xFF181C25;
+            ROW_HOVER = 0xFF20252F;
+            CONTROL = 0xFF262B36;
+        } else {
+            BG = alpha(0x0B0D12, Math.round(240 * opacity));
+            SIDEBAR = alpha(0x000000, 72);
+            CARD = alpha(TINT, 10);
+            ROW = alpha(TINT, 19);
+            ROW_HOVER = alpha(TINT, 31);
+            CONTROL = alpha(TINT, 39);
+        }
+        BUTTON = alpha(0x262B36, Math.round(255 * opacity));
+        BUTTON_HOVER = alpha(0x20252F, Math.round(255 * opacity));
+    }
+
+    /** A label or chip background drawn over the game, faded by the menu opacity setting. */
+    public static int floating(int argb) { return fade(argb, opacity); }
 
     public static int accent() { return Prefs.Appearance.ACCENT.argb(); }
 
@@ -64,26 +107,110 @@ public final class Theme {
 
     // ------------------------------------------------------------------ shapes
 
-    /** Filled box with its corner pixels left out (reads as slightly rounded). */
-    public static void box(Gfx g, int x, int y, int w, int h, int color) {
-        if (w <= 0 || h <= 0) return;
-        if (w < 3 || h < 3) { g.fill(x, y, x + w, y + h, color); return; }
-        g.fill(x + 1, y, x + w - 1, y + h, color);
-        g.fill(x, y + 1, x + w, y + h - 1, color);
+    /**
+     * The corner radius boxes are drawn with: the Rounded corners setting, or 1 (just the corner pixel
+     * left out) when it is off. Never more than half the box's short side, so small boxes become pills.
+     */
+    public static int radius(int w, int h) {
+        if (w < 3 || h < 3) return 0;
+        int r = Prefs.Appearance.ROUNDED.on() ? Prefs.Appearance.RADIUS.i() : 1;
+        return Math.max(0, Math.min(r, Math.min(w, h) / 2));
     }
 
-    /** Box with a 1 px border. */
+    /** How far row i (counted from the nearest top or bottom edge) of a corner of radius r is pulled in. */
+    private static int cornerInset(int r, int i) {
+        if (r <= 0 || i >= r) return 0;
+        if (r == 1) return 1;
+        double dy = r - i - 0.5;
+        return Math.max(0, (int) Math.ceil(r - Math.sqrt(r * r - dy * dy) - 0.25));
+    }
+
+    /** The inset of row j of a box h tall with corner radius r. */
+    private static int rowInset(int r, int j, int h) {
+        if (j < r) return cornerInset(r, j);
+        if (j >= h - r) return cornerInset(r, h - 1 - j);
+        return 0;
+    }
+
+    /** Filled box with rounded corners (see radius()). Rows never overlap, so see-through colours stay even. */
+    public static void box(Gfx g, int x, int y, int w, int h, int color) {
+        boxPart(g, x, y, w, h, color, x, y, x + w, y + h);
+    }
+
+    /**
+     * Fills only the part of the rounded box (x, y, w, h) that lies inside the rectangle x1..x2, y1..y2.
+     * For a stripe along the edge of a box (a coloured top bar, a side marker) that follows its corners.
+     */
+    public static void boxPart(Gfx g, int x, int y, int w, int h, int color, int x1, int y1, int x2, int y2) {
+        if (w <= 0 || h <= 0) return;
+        x1 = Math.max(x, x1); x2 = Math.min(x + w, x2);
+        y1 = Math.max(y, y1); y2 = Math.min(y + h, y2);
+        if (x1 >= x2 || y1 >= y2) return;
+        int r = radius(w, h);
+        int midTop = Math.max(y1, y + r), midBottom = Math.min(y2, y + h - r);
+        for (int row = y1; row < Math.min(y2, y + r); row++) span(g, x, w, cornerInset(r, row - y), row, x1, x2, color);
+        if (midTop < midBottom) g.fill(x1, midTop, x2, midBottom, color);
+        for (int row = Math.max(y1, Math.max(y + r, y + h - r)); row < y2; row++) span(g, x, w, cornerInset(r, y + h - 1 - row), row, x1, x2, color);
+    }
+
+    private static void span(Gfx g, int x, int w, int inset, int row, int x1, int x2, int color) {
+        int l = Math.max(x1, x + inset), r = Math.min(x2, x + w - inset);
+        if (l < r) g.fill(l, row, r, row + 1, color);
+    }
+
+    /** A stripe of the given thickness along the top of a box, following its corners. */
+    public static void topEdge(Gfx g, int x, int y, int w, int h, int thickness, int color) {
+        boxPart(g, x, y, w, h, color, x, y, x + w, y + thickness);
+    }
+
+    /** A stripe of the given thickness down the left side of a box, following its corners. */
+    public static void leftEdge(Gfx g, int x, int y, int w, int h, int thickness, int color) {
+        boxPart(g, x, y, w, h, color, x, y, x + thickness, y + h);
+    }
+
+    /** Box with a 1 px border. The border and fill don't overlap, so either can be see-through. */
     public static void frame(Gfx g, int x, int y, int w, int h, int fill, int border) {
-        box(g, x, y, w, h, border);
-        box(g, x + 1, y + 1, w - 2, h - 2, fill);
+        if (w <= 0 || h <= 0) return;
+        int r = radius(w, h);
+        if (w < 3 || h < 3) { box(g, x, y, w, h, border); return; }
+        // inner corners: one smaller, so the border is an even width all the way round
+        int ri = r <= 1 ? Math.min(1, radius(w - 2, h - 2)) : r - 1;
+        int iw = w - 2, ih = h - 2;
+        // the fill, with the inner radius
+        for (int j = 0; j < ih; j++) {
+            int in = rowInset(ri, j, ih);
+            if (j >= ri && j < ih - ri) {
+                int end = ih - ri;
+                g.fill(x + 1, y + 1 + j, x + 1 + iw, y + 1 + end, fill);
+                j = end - 1;
+                continue;
+            }
+            if (iw - 2 * in > 0) g.fill(x + 1 + in, y + 1 + j, x + 1 + iw - in, y + 2 + j, fill);
+        }
+        // the border ring
+        g.fill(x + cornerInset(r, 0), y, x + w - cornerInset(r, 0), y + 1, border);
+        g.fill(x + cornerInset(r, 0), y + h - 1, x + w - cornerInset(r, 0), y + h, border);
+        int m1 = Math.max(r, 1 + ri), m2 = h - m1;
+        for (int j = 1; j < h - 1; j++) {
+            if (j >= m1 && j < m2) {
+                g.fill(x, y + j, x + 1, y + m2, border);
+                g.fill(x + w - 1, y + j, x + w, y + m2, border);
+                j = m2 - 1;
+                continue;
+            }
+            int o = rowInset(r, j, h), i = rowInset(ri, j - 1, ih);
+            g.fill(x + o, y + j, x + 1 + i, y + j + 1, border);
+            g.fill(x + w - 1 - i, y + j, x + w - o, y + j + 1, border);
+        }
     }
 
     /** Panel with a soft drop shadow and a faint highlight under the top edge. */
     public static void glass(Gfx g, int x, int y, int w, int h, int bg) {
-        g.fill(x + 1, y + h, x + w - 1, y + h + 1, 0x40000000);
-        g.fill(x + 2, y + h + 1, x + w - 2, y + h + 2, 0x20000000);
+        int r = Math.max(1, radius(w, h));
+        g.fill(x + r, y + h, x + w - r, y + h + 1, fade(0x40000000, opacity));
+        g.fill(x + r + 1, y + h + 1, x + w - r - 1, y + h + 2, fade(0x20000000, opacity));
         box(g, x, y, w, h, bg);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x10FFFFFF);
+        boxPart(g, x, y, w, h, 0x10FFFFFF, x + 1, y + 1, x + w - 1, y + 2);
     }
 
     public static void hline(Gfx g, int x1, int x2, int y, int color) { g.fill(x1, y, x2, y + 1, color); }
