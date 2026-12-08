@@ -30,7 +30,6 @@ public final class CombatPage extends Page {
         l.add(Widgets.option(Prefs.Combat.THREE_BLOCK));
         l.add(Widgets.option(Prefs.Combat.COMBO_TIMEOUT));
         l.add(Widgets.option(Prefs.Combat.FIGHT_END));
-        l.add(Widgets.option(Prefs.Combat.RESET_START_MS));
         l.add(Widgets.option(Prefs.Combat.RESET_WINDOW_MS));
         l.add(Widgets.option(Prefs.Combat.RESET_CHAT));
         l.add(Widgets.option(Prefs.Combat.STOPLIGHT));
