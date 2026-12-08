@@ -9,7 +9,9 @@ import java.util.List;
  * behind everything added in between.
  */
 public final class Layout {
-    public static final int GAP = 4, CARD_PAD = 6, CARD_GAP = 10;
+    public static final int GAP = 4, CARD_PAD = 2, CARD_GAP = 12;
+    /** Sections are drawn without a box, so their rows use the full width. */
+    private static final int SIDE_PAD = 0;
 
     private final List<Widget> out;
     private final Font font;
@@ -26,9 +28,9 @@ public final class Layout {
         this.w0 = w;
     }
 
-    public int width() { return card != null ? w0 - CARD_PAD * 2 : w0; }
+    public int width() { return card != null ? w0 - SIDE_PAD * 2 : w0; }
 
-    private int left() { return card != null ? x0 + CARD_PAD : x0; }
+    private int left() { return card != null ? x0 + SIDE_PAD : x0; }
 
     public int y() { return y; }
 

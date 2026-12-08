@@ -418,15 +418,14 @@ public final class Widgets {
         final String right;
 
         public Heading(String text, String right) {
-            super(16);
+            super(18);
             this.text = text;
             this.right = right;
         }
 
         @Override public void render(Ctx c) {
-            Theme.pill(c.g, x, y + 4, 2, 8, Theme.accent());
-            Theme.text(c.g, c.font, text, x + 6, y + 4, Theme.accentSoft());
-            if (right != null) Theme.right(c.g, c.font, right, x + w, y + 4, Theme.DIM);
+            Theme.text(c.g, c.font, text, x + 1, y + 5, Theme.TEXT);
+            if (right != null) Theme.right(c.g, c.font, right, x + w - 1, y + 5, Theme.DIM);
         }
     }
 
@@ -454,8 +453,8 @@ public final class Widgets {
         public CardBg() { super(0); }
 
         @Override public void render(Ctx c) {
-            Theme.box(c.g, x, y, w, h, Theme.CARD);
-            Theme.topEdge(c.g, x, y, w, h, 1, 0x0FFFFFFF);
+            // sections are open, like a settings page: just the heading and its rows on the page
+
         }
     }
 

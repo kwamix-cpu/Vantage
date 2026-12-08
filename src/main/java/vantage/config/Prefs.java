@@ -22,7 +22,7 @@ public final class Prefs {
 
     public static final class Appearance {
         public static final ColorOption ACCENT = new ColorOption("app.accent", "Accent colour",
-                "The highlight colour used across the menu and HUD", 0xFF8B5CF6, false);
+                "The highlight colour used across the menu and HUD", 0xFF405DFF, false);
         public static final BoolOption BLUR = new BoolOption("app.blur", "Blur behind menus",
                 "Blur the game behind Vantage's menu (off: just darken it)", true);
         public static final IntOption DIM = new IntOption("app.dim", "Background dim",
@@ -35,9 +35,9 @@ public final class Prefs {
         public static final IntOption OPACITY = new IntOption("app.menuOpacity", "Menu opacity",
                 "How solid Vantage's menus and panels are. Lower lets the game show through.", 50, 20, 100, 5, Prefs::pct);
         public static final BoolOption ROUNDED = new BoolOption("app.rounded", "Rounded corners",
-                "Round the corners of menus, buttons and HUD panels", false);
+                "Round the corners of menus, buttons and HUD panels", true);
         public static final IntOption RADIUS = new IntOption("app.radius", "Corner radius",
-                "How round the corners are when Rounded corners is on", 4, 2, 8, 1, v -> v + " px");
+                "How round the corners are when Rounded corners is on", 6, 2, 8, 1, v -> v + " px");
     }
 
     public static final class Combat {

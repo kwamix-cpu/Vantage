@@ -21,7 +21,9 @@ import vantage.compat.VScreen;
  * clipped to their area; sub-pages (a module's settings) open with a back button.
  */
 public class MenuScreen extends VScreen {
-    private static final int SIDE_W = 112, HEAD_H = 40, FOOT_H = 18, GROUP_GAP = 8;
+    private static final int SIDE_W = 128, HEAD_H = 40, FOOT_H = 18;
+    /** Sidebar layout: where the first entry starts, a section label's height, and an entry's height and step. */
+    private static final int NAV_TOP = 40, LABEL_H = 14, ITEM_H = 18, ITEM_STEP = 20;
     private static Page lastPage;
 
     private final List<Page> pages = Pages.main();
@@ -172,7 +174,7 @@ public class MenuScreen extends VScreen {
         // window
         Theme.glass(g, wx, wy, ww, wh, Theme.BG);
         Theme.boxPart(g, wx, wy, ww, wh, Theme.SIDEBAR, wx, wy, wx + SIDE_W, wy + wh);
-        Theme.topEdge(g, wx, wy, ww, wh, 2, Theme.accent());
+        g.fill(wx + SIDE_W, wy, wx + SIDE_W + 1, wy + wh, Theme.LINE);
         drawSidebar(g, mx, my);
         drawHeader(g, mx, my);
 
@@ -202,7 +204,7 @@ public class MenuScreen extends VScreen {
 
         // footer
         String hint = "Insert or /vantage";
-        Theme.right(g, font, hint, wx + ww - 10, wy + wh - 13, Theme.DIM);
+        Theme.right(g, font, hint, wx + ww - 12, wy + wh - 13, Theme.DIM);
         if (toast != null && System.currentTimeMillis() - toastAt < 5000) {
             String t = Theme.fit(font, toast, ww - SIDE_W - 120);
             Theme.box(g, cx - 2, wy + wh - 16, font.width(t) + 10, 13, Theme.ROW);
@@ -217,42 +219,82 @@ public class MenuScreen extends VScreen {
         if (tip != null && popover == null) drawTooltip(g, tip, mx, my);
     }
 
-    private void drawSidebar(Gfx g, int mx, int my) {
-        Theme.text(g, font, "VANTAGE", wx + 12, wy + 12, Theme.TEXT);
-        Theme.text(g, font, "by KwamiX", wx + 12, wy + 23, Theme.DIM);
-        int y = wy + 42;
-        for (Page p : pages) {
-            if (Pages.startsGroup(p)) {
-                Theme.hline(g, wx + 12, wx + SIDE_W - 12, y + GROUP_GAP / 2 - 1, Theme.LINE);
-                y += GROUP_GAP;
-            }
-            boolean sel = p == root;
-            boolean hot = Theme.inside(mx, my, wx + 6, y, SIDE_W - 12, 18);
-            if (sel || hot) Theme.box(g, wx + 6, y, SIDE_W - 12, 18, sel ? Theme.fade(Theme.accent(), 0.18f) : Theme.ROW);
-            if (sel) Theme.pill(g, wx + 6, y + 4, 3, 10, Theme.accent());
-            Theme.icon(g, p.icon(), wx + 14, y + 5, sel ? Theme.accentSoft() : Theme.DIM);
-            Theme.text(g, font, p.title(), wx + 27, y + 5, sel ? Theme.TEXT : Theme.LABEL);
-            y += 20;
+    /** The y of each sidebar entry, in page order, with room for the section labels. */
+    private int[] navYs() {
+        int[] ys = new int[pages.size()];
+        int y = wy + NAV_TOP;
+        for (int i = 0; i < pages.size(); i++) {
+            if (Pages.groupLabel(pages.get(i)) != null) y += LABEL_H;
+            ys[i] = y;
+            y += ITEM_STEP;
         }
-        Theme.text(g, font, vantage.Vantage.VERSION + " · 26.2", wx + 12, wy + wh - 13, Theme.DIM);
+        return ys;
+    }
+
+    private int navX() { return wx + 10; }
+
+    private int navW() { return SIDE_W - 20; }
+
+    private void drawSidebar(Gfx g, int mx, int my) {
+        // brand: a rounded accent badge and the name
+        Theme.box(g, navX(), wy + 12, 16, 16, Theme.accent());
+        Theme.gloss(g, navX(), wy + 12, 16, 16);
+        Theme.centered(g, font, "V", navX() + 8, wy + 16, 0xFFFFFFFF);
+        Theme.text(g, font, "Vantage", navX() + 22, wy + 13, Theme.TEXT);
+        Theme.small(g, font, "by KwamiX", navX() + 22, wy + 23, Theme.DIM);
+
+        int[] ys = navYs();
+        for (int i = 0; i < pages.size(); i++) {
+            Page p = pages.get(i);
+            int y = ys[i];
+            String label = Pages.groupLabel(p);
+            if (label != null) Theme.small(g, font, label, navX() + 4, y - LABEL_H + 5, Theme.DIM);
+            boolean sel = p == root;
+            boolean hot = Theme.inside(mx, my, navX(), y, navW(), ITEM_H);
+            if (sel) {
+                Theme.pill(g, navX(), y, navW(), ITEM_H, Theme.accent());
+                Theme.gloss(g, navX(), y, navW(), ITEM_H);
+            } else if (hot) {
+                Theme.pill(g, navX(), y, navW(), ITEM_H, Theme.ROW_HOVER);
+            }
+            Theme.icon(g, p.icon(), navX() + 8, y + 5, sel ? 0xFFFFFFFF : hot ? Theme.LABEL : Theme.DIM);
+            Theme.text(g, font, p.title(), navX() + 21, y + 5, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
+        }
+
+        // you, at the bottom: a round badge with your initial, your name and the version
+        String name = playerName();
+        int by = wy + wh - 26;
+        Theme.pill(g, navX(), by, 16, 16, Theme.fade(Theme.accent(), 0.85f));
+        Theme.centered(g, font, name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(), navX() + 8, by + 4, 0xFFFFFFFF);
+        Theme.text(g, font, Theme.fit(font, name.isEmpty() ? "Player" : name, navW() - 22), navX() + 22, by - 1, Theme.TEXT);
+        Theme.small(g, font, "Vantage " + vantage.Vantage.VERSION, navX() + 22, by + 9, Theme.DIM);
+    }
+
+    private static String playerName() {
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            if (mc.player != null) return mc.player.getName().getString();
+            return mc.getUser().getName();
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     private void drawHeader(Gfx g, int mx, int my) {
         Page p = current();
         int x = cx;
         if (!stack.isEmpty()) {
-            boolean hot = Theme.inside(mx, my, cx, wy + 11, 16, 16);
-            Theme.box(g, cx, wy + 11, 16, 16, hot ? Theme.ROW_HOVER : Theme.ROW);
-            Theme.icon(g, Theme.Icon.BACK, cx + 4, wy + 15, Theme.TEXT);
-            x += 22;
+            boolean hot = Theme.inside(mx, my, cx, wy + 11, 18, 18);
+            Theme.pill(g, cx, wy + 11, 18, 18, hot ? Theme.ROW_HOVER : Theme.ROW);
+            Theme.icon(g, Theme.Icon.BACK, cx + 5, wy + 16, Theme.TEXT);
+            x += 24;
         }
         String sub = p.subtitle();
-        Theme.text(g, font, p.title(), x, wy + (sub == null ? 15 : 10), Theme.TEXT);
-        if (sub != null) Theme.text(g, font, Theme.fit(font, sub, cw - 40), x, wy + 22, Theme.DIM);
-        boolean xHot = Theme.inside(mx, my, wx + ww - 22, wy + 10, 14, 14);
-        Theme.box(g, wx + ww - 22, wy + 10, 14, 14, xHot ? Theme.BAD : Theme.ROW);
-        Theme.centered(g, font, "×", wx + ww - 15, wy + 13, Theme.TEXT);
-        Theme.hline(g, cx, cx + cw, cy - 4, Theme.LINE);
+        Theme.text(g, font, p.title(), x, wy + (sub == null ? 16 : 11), Theme.TEXT);
+        if (sub != null) Theme.text(g, font, Theme.fit(font, sub, cw - 50), x, wy + 23, Theme.DIM);
+        boolean xHot = Theme.inside(mx, my, wx + ww - 28, wy + 11, 18, 18);
+        Theme.pill(g, wx + ww - 28, wy + 11, 18, 18, xHot ? Theme.BAD : Theme.ROW);
+        Theme.centered(g, font, "×", wx + ww - 19, wy + 16, Theme.TEXT);
     }
 
     private void drawTooltip(Gfx g, String tip, int mx, int my) {
@@ -296,16 +338,15 @@ public class MenuScreen extends VScreen {
             return true;
         }
         if (button == 0) {
-            if (Theme.inside(mx, my, wx + ww - 22, wy + 10, 14, 14)) { onClose(); return true; }
-            if (!stack.isEmpty() && Theme.inside(mx, my, cx, wy + 11, 16, 16)) { Widget.clickSound(); back(); return true; }
-            int y = wy + 42;
-            for (Page p : pages) {
-                if (Pages.startsGroup(p)) y += GROUP_GAP;
-                if (Theme.inside(mx, my, wx + 6, y, SIDE_W - 12, 18)) {
+            if (Theme.inside(mx, my, wx + ww - 28, wy + 11, 18, 18)) { onClose(); return true; }
+            if (!stack.isEmpty() && Theme.inside(mx, my, cx, wy + 11, 18, 18)) { Widget.clickSound(); back(); return true; }
+            int[] ys = navYs();
+            for (int i = 0; i < pages.size(); i++) {
+                Page p = pages.get(i);
+                if (Theme.inside(mx, my, navX(), ys[i], navW(), ITEM_H)) {
                     if (p != root || !stack.isEmpty()) { Widget.clickSound(); open(p); }
                     return true;
                 }
-                y += 20;
             }
         }
         if (Theme.inside(mx, my, cx - 2, cy, cw + 4, ch)) {
