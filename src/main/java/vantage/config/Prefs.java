@@ -49,8 +49,10 @@ public final class Prefs {
         public static final IntOption STOPLIGHT = new IntOption("combat.stoplight", "Direction sensitivity",
                 "How fast the opponent must move for the direction light to change", 15, 3, 40, 1, v -> String.format("%.1f b/s", v / 10.0));
         // New id: the old "combat.resetWindow" was in ticks, and reading it as ms would give 2 ms
-        public static final IntOption RESET_WINDOW_MS = new IntOption("combat.resetWindowMs", "Jump reset window",
-                "A jump this soon after being hit counts as a jump reset. Later is late, before the hit is early.",
+        public static final IntOption RESET_START_MS = new IntOption("combat.resetWindowStartMs", "Jump reset window start",
+                "A jump sooner than this after being hit counts as too early", 5, 0, 50, 1, v -> v + " ms");
+        public static final IntOption RESET_WINDOW_MS = new IntOption("combat.resetWindowMs", "Jump reset window end",
+                "A jump between the start and this long after being hit counts as a jump reset. Later is too late.",
                 80, 40, 300, 5, v -> v + " ms");
         public static final BoolOption RESET_CHAT = new BoolOption("combat.resetChat", "Jump reset timings in chat",
                 "A chat line with the ms timing of every jump reset attempt (only you see it)", true);

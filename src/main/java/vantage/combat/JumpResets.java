@@ -9,9 +9,9 @@ import vantage.config.Prefs;
  *
  * A jump reset is jumping right as a hit lands, so the jump cancels part of the knockback. Each
  * attempt is scored by the gap between the hit and the jump (jump time minus hit time):
- * - OK: 0 ms up to the window (Combat settings, 80 ms by default)
+ * - OK: from the window start (5 ms by default) to the window end (80 ms by default), Combat settings
  * - LATE: after the window
- * - EARLY: you jumped up to two ticks before the hit
+ * - EARLY: before the window start, including jumps up to two ticks before the hit
  * Attempts are captured from 0 to 300 ms after the hit (and up to 200 ms before it); a jump further
  * away is not an attempt at all and is ignored.
  *
@@ -67,11 +67,13 @@ public final class JumpResets {
         damageHookWorks = true;
     }
 
-    /** Success window in ms, from the Combat settings. */
+    /** Success window start and end in ms, from the Combat settings (start never after end). */
+    public static int windowStartMs() { return Math.min(Prefs.Combat.RESET_START_MS.i(), windowMs()); }
+
     public static int windowMs() { return Prefs.Combat.RESET_WINDOW_MS.i(); }
 
     public static Result classify(int deltaMs) {
-        if (deltaMs < 0) return Result.EARLY;
+        if (deltaMs < windowStartMs()) return Result.EARLY;
         return deltaMs > windowMs() ? Result.LATE : Result.OK;
     }
 

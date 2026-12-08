@@ -111,7 +111,8 @@ class Reader {
 function decode(bytes) {
   const r = new Reader(bytes);
   const version = r.u();
-  if (version !== 1) throw new Error("This link was made by a newer Vantage (format " + version + "). Update the page from the Vantage source.");
+  if (version !== 1 && version !== 2) throw new Error("This link was made by a newer Vantage (format " + version + "). Update the page from the Vantage source.");
+  r.version = version;
   const kind = r.u();
   if (kind === 1) return decodeFight(r);
   if (kind === 2) return decodeStats(r);
@@ -123,7 +124,7 @@ function decodeFight(r) {
   ["hits", "swings", "misses", "crits", "sprints", "three", "taken", "combo", "streak"].forEach(k => F[k] = r.u());
   F.reachAvg = r.u() / 100; F.reachMax = r.u() / 100; F.damage = r.u() / 10;
   F.missAvg = r.u() / 100; F.missMax = r.u() / 100; F.overReach = r.u();
-  F.rOk = r.u(); F.rTried = r.u(); F.window = r.u();
+  F.rOk = r.u(); F.rTried = r.u(); F.window = r.u(); F.windowStart = r.version >= 2 ? r.u() : 0;
   F.interval = r.u();
   F.aim = r.list(4, () => r.u());
   F.regOk = r.u(); F.regFail = r.u(); F.regCooldown = r.u(); F.regDelay = r.u();
@@ -152,7 +153,9 @@ function decodeFight(r) {
 function decodeStats(r) {
   const S = { kind: "stats" };
   S.you = r.str(); S.scope = r.str(); S.made = r.u() * 1000;
-  ["fights", "w", "l", "e", "hits", "swings", "crits", "sprints", "three", "taken", "rOk", "rTried", "window", "regOk", "regFail", "combo"].forEach(k => S[k] = r.u());
+  ["fights", "w", "l", "e", "hits", "swings", "crits", "sprints", "three", "taken", "rOk", "rTried", "window"].forEach(k => S[k] = r.u());
+  S.windowStart = r.version >= 2 ? r.u() : 0;
+  ["regOk", "regFail", "combo"].forEach(k => S[k] = r.u());
   S.reachAvg = r.u() / 100; S.reachMax = r.u() / 100; S.interval = r.u(); S.time = r.u();
   S.aim = r.list(4, () => r.u());
   S.resets = r.list(r.u(), () => r.s());
@@ -200,11 +203,11 @@ function median(a) { if (!a.length) return 0; const s = [...a].sort((x, y) => x 
 /* ---------- charts ---------- */
 
 /* Jump reset timing: each attempt as a dot on a -200..+200 ms axis, with the success window shaded. */
-function resetChart(host, resets, windowMs) {
+function resetChart(host, resets, startMs, windowMs) {
   const card = document.createElement("section");
   card.className = "card";
-  const ok = resets.filter(v => v >= 0 && v <= windowMs), early = resets.filter(v => v < 0), late = resets.filter(v => v > windowMs);
-  card.innerHTML = `<h2>Jump reset timing</h2><p class="hint">Each dot is one attempt: when you jumped, measured from the moment the hit landed. Inside the green band (0–${windowMs} ms) is a reset; left of 0 you jumped too early, right of the band too late.</p>`;
+  const ok = resets.filter(v => v >= startMs && v <= windowMs), early = resets.filter(v => v < startMs), late = resets.filter(v => v > windowMs);
+  card.innerHTML = `<h2>Jump reset timing</h2><p class="hint">Each dot is one attempt: when you jumped, measured from the moment the hit landed. Inside the green band (${startMs}–${windowMs} ms) is a reset; left of it you jumped too early, right of it too late.</p>`;
   if (!resets.length) { card.innerHTML += `<p class="empty">No jump reset attempts recorded.</p>`; host.appendChild(card); return; }
   card.innerHTML += `<div class="summary"><span>Resets <b>${ok.length}/${resets.length}</b> (${pct(ok.length, resets.length)})</span>
     <span>Too early <b>${early.length}</b></span><span>Too late <b>${late.length}</b></span>
@@ -212,14 +215,14 @@ function resetChart(host, resets, windowMs) {
   const W = 960, H = 150, L = 34, R = 14, top = 10, base = 112, lo = -200, hi = 300;
   const x = v => L + (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (W - L - R);
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Jump reset timing, one dot per attempt" });
-  el("rect", { x: x(0), y: top, width: x(windowMs) - x(0), height: base - top, fill: "var(--band)", rx: 4 }, svg);
+  el("rect", { x: x(startMs), y: top, width: Math.max(2, x(windowMs) - x(startMs)), height: base - top, fill: "var(--band)", rx: 4 }, svg);
   for (let v = lo; v <= hi; v += 50) {
     el("line", { x1: x(v), x2: x(v), y1: top, y2: base, class: "grid-line" }, svg);
     txt(svg, x(v), base + 18, (v > 0 ? "+" : "") + v + " ms", "middle");
   }
   el("line", { x1: L, x2: W - R, y1: base, y2: base, class: "axis" }, svg);
   el("line", { x1: x(0), x2: x(0), y1: top, y2: base, stroke: "var(--line-hi)", "stroke-width": 1.5 }, svg);
-  txt(svg, x(windowMs / 2), top + 14, "reset", "middle").setAttribute("style", "fill: var(--good)");
+  txt(svg, x((startMs + windowMs) / 2), top + 14, "reset", "middle").setAttribute("style", "fill: var(--good)");
   txt(svg, x(-100), top + 14, "too early", "middle");
   txt(svg, x(Math.min(hi - 30, Math.max(windowMs + 60, 160))), top + 14, "too late", "middle");
   // stack dots in 10 ms columns so repeats are visible, not hidden on top of each other
@@ -229,10 +232,10 @@ function resetChart(host, resets, windowMs) {
   const gap = Math.min(11, (base - top - 30) / Math.max(1, tallest - 1)), rad = Math.max(2, Math.min(4.5, gap / 2 - 0.5));
   resets.forEach((v, i) => {
     const key = Math.round(Math.max(lo, Math.min(hi, v)) / 10), n = cols[key] = (cols[key] || 0) + 1;
-    const good = v >= 0 && v <= windowMs;
+    const good = v >= startMs && v <= windowMs;
     const c = el("circle", { cx: x(key * 10), cy: base - 8 - (n - 1) * gap, r: rad, fill: good ? "var(--good)" : "var(--bad)", stroke: "var(--panel)", "stroke-width": rad > 3 ? 2 : 1 }, svg);
     const hit = el("circle", { cx: c.getAttribute("cx"), cy: c.getAttribute("cy"), r: 9, fill: "transparent" }, svg);
-    hover(hit, `Attempt ${i + 1}: <b>${signed(v)} ms</b><br>${good ? "Reset" : v < 0 ? "Too early" : "Too late"}`);
+    hover(hit, `Attempt ${i + 1}: <b>${signed(v)} ms</b><br>${good ? "Reset" : v < startMs ? "Too early" : "Too late"}`);
   });
   card.appendChild(svg);
   card.insertAdjacentHTML("beforeend", `<div class="legend"><span><i class="sw" style="background:var(--good)"></i>Reset</span><span><i class="sw" style="background:var(--bad)"></i>Missed (early or late)</span></div>
@@ -398,7 +401,7 @@ function renderFight(F) {
     </div></section>
     <div id="charts"></div>`;
   const charts = $("charts");
-  resetChart(charts, F.resets, F.window);
+  resetChart(charts, F.resets, F.windowStart, F.window);
   reachChart(charts, F);
   const two = document.createElement("div"); two.className = "two";
   two.insertAdjacentHTML("beforeend", aimCard(F.aim));
@@ -427,7 +430,7 @@ function renderStats(S) {
     </div></section>
     <div id="charts"></div>`;
   const charts = $("charts");
-  resetChart(charts, S.resets, S.window);
+  resetChart(charts, S.resets, S.windowStart, S.window);
   charts.insertAdjacentHTML("beforeend", aimCard(S.aim));
   const rows = S.recent.map(f => `<tr><td><span class="pill ${RES_CLASS[f.result]}">${RESULT[f.result]}</span></td><td>${esc(f.opp)}</td>
       <td class="num">${pct(f.hits, f.swings)}</td><td class="num">${f.reach.toFixed(2)}</td><td class="num">${f.combo}</td>
