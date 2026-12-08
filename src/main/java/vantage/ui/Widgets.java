@@ -24,9 +24,9 @@ public final class Widgets {
     static void switchKnob(Gfx g, int x, int y, float anim, boolean enabled) {
         int track = Theme.mix(Theme.OFF, Theme.accent(), anim);
         if (!enabled) track = Theme.CONTROL;
-        Theme.box(g, x, y, 24, 12, track);
+        Theme.pill(g, x, y, 24, 12, track);
         int kx = x + 2 + Math.round(anim * 12);
-        Theme.box(g, kx, y + 2, 8, 8, enabled ? Theme.TEXT : Theme.DIM);
+        Theme.pill(g, kx, y + 2, 8, 8, enabled ? Theme.TEXT : Theme.DIM);
     }
 
     static void button(Gfx g, Font f, int x, int y, int w, int h, String text, Theme.Icon icon,
@@ -34,6 +34,7 @@ public final class Widgets {
         int bg = !enabled ? Theme.CONTROL : primary ? (hot ? Theme.lighten(Theme.accent()) : Theme.accent())
                 : (hot ? Theme.ROW_HOVER : Theme.CONTROL);
         Theme.box(g, x, y, w, h, bg);
+        if (enabled) Theme.gloss(g, x, y, w, h);
         int tw = f.width(text) + (icon != null ? 11 : 0);
         int tx = x + (w - tw) / 2;
         int col = enabled ? Theme.TEXT : Theme.DIM;
@@ -172,12 +173,12 @@ public final class Widgets {
             Theme.right(c.g, c.font, v, x + w - PAD, y + 6, Theme.accentSoft());
             if (!o.isDefault()) Theme.icon(c.g, Theme.Icon.RESET, resetX() + 2, y + 6, overReset(c) ? Theme.TEXT : Theme.DIM);
             int ty = y + trackY0();
-            Theme.box(c.g, trackX(), ty, trackW(), 4, Theme.OFF);
+            Theme.pill(c.g, trackX(), ty, trackW(), 4, Theme.OFF);
             float f = (o.i() - o.min) / (float) Math.max(1, o.max - o.min);
             int fill = Math.round(f * trackW());
-            if (fill > 0) Theme.box(c.g, trackX(), ty, Math.max(2, fill), 4, Theme.accent());
+            if (fill > 0) Theme.pill(c.g, trackX(), ty, Math.max(4, fill), 4, Theme.accent());
             int kx = trackX() + fill;
-            Theme.box(c.g, kx - 3, ty - 3, 7, 10, dragging || over(c) ? Theme.TEXT : Theme.LABEL);
+            Theme.pill(c.g, kx - 4, ty - 2, 8, 8, dragging || over(c) ? Theme.TEXT : Theme.LABEL);
         }
 
         @Override public boolean click(Ctx c, int button) {
@@ -423,7 +424,8 @@ public final class Widgets {
         }
 
         @Override public void render(Ctx c) {
-            Theme.text(c.g, c.font, text, x, y + 4, Theme.accentSoft());
+            Theme.pill(c.g, x, y + 4, 2, 8, Theme.accent());
+            Theme.text(c.g, c.font, text, x + 6, y + 4, Theme.accentSoft());
             if (right != null) Theme.right(c.g, c.font, right, x + w, y + 4, Theme.DIM);
         }
     }
@@ -453,6 +455,7 @@ public final class Widgets {
 
         @Override public void render(Ctx c) {
             Theme.box(c.g, x, y, w, h, Theme.CARD);
+            Theme.topEdge(c.g, x, y, w, h, 1, 0x0FFFFFFF);
         }
     }
 
@@ -509,7 +512,8 @@ public final class Widgets {
             for (int i = 0; i < names.length; i++) {
                 int cx = chipX(c.font, i), cw = c.font.width(names[i]) + 12;
                 boolean sel = selected.getAsInt() == i, hot = Theme.inside(c.mx, c.my, cx, y, cw, h);
-                Theme.box(c.g, cx, y, cw, h, sel ? Theme.accent() : hot ? Theme.ROW_HOVER : Theme.ROW);
+                Theme.pill(c.g, cx, y, cw, h, sel ? Theme.accent() : hot ? Theme.ROW_HOVER : Theme.ROW);
+                if (sel) Theme.gloss(c.g, cx, y, cw, h);
                 Theme.text(c.g, c.font, names[i], cx + 6, y + 4, sel ? Theme.TEXT : Theme.LABEL);
             }
         }

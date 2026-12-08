@@ -91,7 +91,17 @@ public abstract class HudModule {
         if (!background.on()) return;
         int a = Math.round(opacity.i() * 2.55f);
         Theme.box(g, 0, 0, w, h, Theme.alpha(0x101318, a));
-        if (accentEdge) Theme.topEdge(g, 0, 0, w, h, 1, Theme.fade(color.argb(), a / 255f + 0.2f));
+        shine(g, 0, 0, w, h, a / 255f);
+        if (accentEdge) {
+            Theme.topEdge(g, 0, 0, w, h, 3, Theme.fade(color.argb(), (a / 255f + 0.2f) * 0.18f));
+            Theme.topEdge(g, 0, 0, w, h, 1, Theme.fade(color.argb(), a / 255f + 0.2f));
+        }
+    }
+
+    /** A faint light over the top of a HUD panel, so it reads as a surface rather than a flat block. */
+    protected static void shine(Gfx g, int x, int y, int w, int h, float strength) {
+        Theme.boxPart(g, x, y, w, h, Theme.fade(0x0EFFFFFF, strength), x, y, x + w, y + h / 2);
+        Theme.boxPart(g, x, y, w, h, Theme.fade(0x12FFFFFF, strength), x, y + 1, x + w, y + 2);
     }
 
     public int highlight() { return color.argb(); }
