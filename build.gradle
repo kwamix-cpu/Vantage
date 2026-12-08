@@ -1,20 +1,31 @@
+// The Minecraft version to build (a folder under versions/): -Pmc=1.21.11, default in gradle.properties.
+// Its gradle.properties also picks the Loom version, so each Minecraft version keeps the Loom it was built with.
+buildscript {
+    def vp = new Properties()
+    file("versions/${project.property('mc')}/gradle.properties").withInputStream { vp.load(it) }
+    repositories {
+        maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath "net.fabricmc:fabric-loom:${vp.getProperty('loom_version').trim()}"
+    }
+}
+
 plugins {
-    // Same Loom for both versions: fabric-loom for unobfuscated Minecraft (26.1+), fabric-loom-remap for 1.21.11
-    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' apply false
-    id 'net.fabricmc.fabric-loom-remap' version '1.19-SNAPSHOT' apply false
     id 'maven-publish'
 }
 
-// The Minecraft version to build (a folder under versions/): -Pmc=1.21.11, default in gradle.properties
 def mc = project.property('mc').toString()
-def versionDir = file("versions/${mc}")
-if (!versionDir.isDirectory()) throw new GradleException("No folder versions/${mc}; pick one of: " + file('versions').list().sort().join(', '))
+if (!file("versions/${mc}").isDirectory()) throw new GradleException("No folder versions/${mc}; pick one of: " + file('versions').list().sort().join(', '))
 def vp = new Properties()
 file("versions/${mc}/gradle.properties").withInputStream { vp.load(it) }
 vp.each { k, v -> ext.set(k.toString(), v.toString().trim()) }
 def obfuscated = project.ext.obfuscated == 'true'
 def javaVersion = project.ext.java_version as int
 
+// fabric-loom for unobfuscated Minecraft (26.1+), fabric-loom-remap (Mojang mappings) for 1.21.11
 apply plugin: obfuscated ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
 
 version = "${project.mod_version}+${project.minecraft_version}"
