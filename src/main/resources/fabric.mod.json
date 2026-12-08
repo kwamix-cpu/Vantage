@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "vantage",
+  "version": "${version}",
+  "name": "Vantage",
+  "description": "A PvP companion for Fabric. Tracks every fight live (reach, accuracy, combos, crits, jump resets, hit quality, hit registration), shows it on a fully customisable HUD, and saves each fight so you can replay it in 3D or top-down, export it as an MP4, or share it as a page. Open with Insert or /vantage.",
+  "authors": ["KwamiX"],
+  "license": "MIT",
+  "icon": "assets/vantage/icon.png",
+  "environment": "client",
+  "entrypoints": { "main": ["vantage.Vantage"] },
+  "mixins": ["vantage.mixins.json"],
+  "depends": {
+    "fabricloader": ">=${loader_min}",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=${java_version}",
+    "fabric-api": "*"
+  }
+}
