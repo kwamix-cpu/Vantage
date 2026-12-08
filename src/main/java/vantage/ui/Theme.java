@@ -6,37 +6,37 @@ import vantage.compat.Gfx;
 
 /** Colours and drawing helpers shared by every Vantage screen and HUD module. */
 public final class Theme {
-    // surfaces, darkest to lightest. Not final: refresh() swaps in see-through versions when the
-    // menu opacity setting is below 100%.
-    public static int BG = 0xF00B0D12;
-    public static int SIDEBAR = 0xFF08090D;
-    public static int CARD = 0xFF12151C;
-    public static int ROW = 0xFF181C25;
-    public static int ROW_HOVER = 0xFF20252F;
-    public static int CONTROL = 0xFF262B36;
+    // surfaces, darkest to lightest: a deep blue-grey page, a slightly lighter sidebar, and raised
+    // components. Not final: refresh() swaps in see-through versions when the menu opacity is below 100%.
+    public static int BG = 0xF211171C;
+    public static int SIDEBAR = 0xFF151C22;
+    public static int CARD = 0xFF151C22;
+    public static int ROW = 0xFF1A2228;
+    public static int ROW_HOVER = 0xFF232D32;
+    public static int CONTROL = 0xFF2A353B;
     public static final int LINE = 0x1AFFFFFF;
 
     /** Buttons drawn straight over the game (HUD editor, replays) rather than on a menu panel. */
-    public static int BUTTON = 0xFF262B36;
-    public static int BUTTON_HOVER = 0xFF20252F;
+    public static int BUTTON = 0xFF2A353B;
+    public static int BUTTON_HOVER = 0xFF232D32;
 
     /** Tooltips and popovers: always solid, so their text stays readable over whatever is under them. */
-    public static final int POPUP = 0xFF12151C;
+    public static final int POPUP = 0xFF1A2228;
 
     /**
      * When the menu is see-through, the inner surfaces become a light tint laid over the window background
      * instead of solid colours, so stacking a row on a card on the window doesn't turn opaque again. The
      * tint strengths are chosen so that over a solid window they give the solid colours above.
      */
-    private static final int TINT = 0xBCD1FD;
+    private static final int TINT = 0xC2ECF8;
 
     private static float opacity = 1f;
 
     // text
-    public static final int TEXT = 0xFFF5F7FA;
-    public static final int LABEL = 0xFFB3BCC9;
-    public static final int DIM = 0xFF6B7280;
-    public static final int OFF = 0xFF3A404D;
+    public static final int TEXT = 0xFFE8EBFF;
+    public static final int LABEL = 0xFFB4BAD3;
+    public static final int DIM = 0xFF78818D;
+    public static final int OFF = 0xFF3A454C;
 
     // states
     public static final int GOOD = 0xFF3DDC84;
@@ -48,9 +48,9 @@ public final class Theme {
 
     /** Accent colours offered in the colour picker. */
     public static final int[] PALETTE = {
-            0xFF8B5CF6, 0xFF6366F1, 0xFF3B82F6, 0xFF0EA5E9, 0xFF22D3EE, 0xFF14B8A6,
+            0xFF405DFF, 0xFF8B5CF6, 0xFF6366F1, 0xFF3B82F6, 0xFF0EA5E9, 0xFF22D3EE, 0xFF14B8A6,
             0xFF3DDC84, 0xFF84CC16, 0xFFFACC15, 0xFFF97316, 0xFFEF4444, 0xFFEC4899,
-            0xFFD946EF, 0xFFF5F7FA, 0xFF9CA3AF, 0xFF4B5563};
+            0xFFD946EF, 0xFFF5F7FA, 0xFF9CA3AF};
 
     private Theme() {}
 
@@ -59,22 +59,22 @@ public final class Theme {
         int op = Prefs.Appearance.OPACITY.i();
         opacity = op / 100f;
         if (op >= 100) {
-            BG = 0xF00B0D12;
-            SIDEBAR = 0xFF08090D;
-            CARD = 0xFF12151C;
-            ROW = 0xFF181C25;
-            ROW_HOVER = 0xFF20252F;
-            CONTROL = 0xFF262B36;
+            BG = 0xF211171C;
+            SIDEBAR = 0xFF151C22;
+            CARD = 0xFF151C22;
+            ROW = 0xFF1A2228;
+            ROW_HOVER = 0xFF232D32;
+            CONTROL = 0xFF2A353B;
         } else {
-            BG = alpha(0x0B0D12, Math.round(240 * opacity));
-            SIDEBAR = alpha(0x000000, 72);
-            CARD = alpha(TINT, 10);
-            ROW = alpha(TINT, 19);
-            ROW_HOVER = alpha(TINT, 31);
-            CONTROL = alpha(TINT, 39);
+            BG = alpha(0x11171C, Math.round(242 * opacity));
+            SIDEBAR = alpha(TINT, 6);
+            CARD = alpha(TINT, 6);
+            ROW = alpha(TINT, 13);
+            ROW_HOVER = alpha(TINT, 26);
+            CONTROL = alpha(TINT, 36);
         }
-        BUTTON = alpha(0x262B36, Math.round(255 * opacity));
-        BUTTON_HOVER = alpha(0x20252F, Math.round(255 * opacity));
+        BUTTON = alpha(0x2A353B, Math.round(255 * opacity));
+        BUTTON_HOVER = alpha(0x232D32, Math.round(255 * opacity));
     }
 
     /** A label or chip background drawn over the game, faded by the menu opacity setting. */
@@ -294,6 +294,15 @@ public final class Theme {
     // ------------------------------------------------------------------ text
 
     public static void text(Gfx g, Font f, String s, int x, int y, int color) { g.text(f, s, x, y, color, true); }
+
+    /** Text at three quarters size, without a shadow: section labels and small print. */
+    public static void small(Gfx g, Font f, String s, int x, int y, int color) {
+        g.push();
+        g.translate(x, y);
+        g.scale(0.75f, 0.75f);
+        g.text(f, s, 0, 0, color, false);
+        g.pop();
+    }
 
     public static void textFlat(Gfx g, Font f, String s, int x, int y, int color) { g.text(f, s, x, y, color, false); }
 
