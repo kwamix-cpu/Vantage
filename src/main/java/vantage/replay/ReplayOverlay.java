@@ -224,8 +224,8 @@ final class ReplayOverlay {
 
         View(GameRenderer gr, int w, int h) {
             this.gr = gr;
-            this.cam = gr.getMainCamera().getPosition();
-            this.fwd = gr.getMainCamera().getLookVector();
+            this.cam = gr.getMainCamera().position();
+            this.fwd = gr.getMainCamera().forwardVector();
             this.w = w;
             this.h = h;
         }
