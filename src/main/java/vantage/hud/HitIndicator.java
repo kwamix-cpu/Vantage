@@ -49,7 +49,7 @@ public final class HitIndicator extends HudModule {
         String s = label(q, reach);
         int w = width(f), tw = f.width(s) + 12, x = (w - tw) / 2;
         if (background.on()) Theme.box(g, x, 0, tw, 13, Theme.fade(Theme.alpha(0x101318, Math.round(opacity.i() * 2.55f)), a));
-        if (bar.on()) g.fill(x, 1, x + 2, 12, Theme.fade(q.color(), a));
+        if (bar.on()) Theme.leftEdge(g, x, 0, tw, 13, 2, Theme.fade(q.color(), a));
         text(g, f, s, x + 7, 3, Theme.fade(q.color(), a));
     }
 }

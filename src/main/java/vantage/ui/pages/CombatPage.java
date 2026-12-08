@@ -17,22 +17,24 @@ public final class CombatPage extends Page {
 
     @Override public Theme.Icon icon() { return Theme.Icon.SWORD; }
 
-    @Override public String subtitle() { return "Tracking, chat output and hit tiers"; }
+    @Override public String subtitle() { return "Fight tracking, jump resets, stats output and hit tiers"; }
 
     @Override public void build(MenuScreen s, Layout l) {
-        l.card("Output");
+        l.card("Fights", "when they end and how hits count");
+        l.add(Widgets.option(Prefs.Combat.FIGHT_END));
+        l.add(Widgets.option(Prefs.Combat.COMBO_TIMEOUT));
+        l.add(Widgets.option(Prefs.Combat.THREE_BLOCK));
+        l.end();
+
+        l.card("Jump resets");
+        l.add(Widgets.option(Prefs.Combat.RESET_WINDOW_MS));
+        l.add(Widgets.option(Prefs.Combat.RESET_CHAT));
+        l.end();
+
+        l.card("Stats output", "where your numbers show up");
         l.add(Widgets.option(Prefs.Combat.DISPLAY));
         l.add(Widgets.option(Prefs.Combat.CHAT_SUMMARY));
         l.add(Widgets.option(Prefs.Combat.CHAT_PER_HIT));
-        l.end();
-
-        l.card("Tracking");
-        l.add(Widgets.option(Prefs.Combat.THREE_BLOCK));
-        l.add(Widgets.option(Prefs.Combat.COMBO_TIMEOUT));
-        l.add(Widgets.option(Prefs.Combat.FIGHT_END));
-        l.add(Widgets.option(Prefs.Combat.RESET_WINDOW_MS));
-        l.add(Widgets.option(Prefs.Combat.RESET_CHAT));
-        l.add(Widgets.option(Prefs.Combat.STOPLIGHT));
         l.end();
 
         l.card("Hit tiers", "click a colour or sound to change it");
@@ -56,7 +58,7 @@ public final class CombatPage extends Page {
 
         @Override public void render(Ctx c) {
             Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
-            c.g.fill(x, y + 1, x + 2, y + h - 1, q.color());
+            Theme.leftEdge(c.g, x, y, w, h, 2, q.color());
             Theme.text(c.g, c.font, q.label, x + 8, y + 5, q.color());
             Theme.text(c.g, c.font, q.threeBlock() ? "Perfect hit" : q == HitQuality.WEAK ? "Uncharged swing" : "Charged hit",
                     x + 8, y + 15, Theme.DIM);
