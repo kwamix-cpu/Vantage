@@ -20,21 +20,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4   # caches Gradle downloads between runs
       - run: chmod +x ./gradlew
       - run: ./gradlew build --no-daemon
-      - name: Probe jump reset hooks (temporary)
-        run: |
-          for j in $(find ~/.gradle/caches .gradle -name '*.jar' 2>/dev/null | grep -i minecraft); do
-            if unzip -l "$j" 2>/dev/null | grep -q 'net/minecraft/client/player/LocalPlayer.class'; then
-              echo "== $j"
-              javap -p -cp "$j" net.minecraft.world.entity.LivingEntity | grep -iE 'jump|damageevent|animatehurt|hurtTime|invulnerable'
-              javap -p -cp "$j" net.minecraft.world.entity.Entity | grep -iE 'damageevent|invulnerable'
-              javap -p -cp "$j" net.minecraft.world.entity.player.Player | grep -iE 'jump|damageevent'
-              javap -p -cp "$j" net.minecraft.client.player.LocalPlayer | grep -iE 'jump|damageevent|aiStep'
-              javap -p -c -cp "$j" net.minecraft.world.entity.LivingEntity | grep -nE 'Method|jumpFromGround|handleDamageEvent|invulnerableTime|hurtTime' | grep -B1 -A0 -E 'jumpFromGround|handleDamageEvent|invulnerableTime|hurtTime' | head -80
-              javap -p -c -cp "$j" net.minecraft.client.multiplayer.ClientPacketListener | grep -A25 'void handleDamageEvent' | head -40
-              javap -p -c -cp "$j" net.minecraft.world.entity.LivingEntity | sed -n '/void handleDamageEvent(/,/return$/p' | head -60
-              break
-            fi
-          done
       - uses: actions/upload-artifact@v4
         with:
           name: vantage-jar
