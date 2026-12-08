@@ -22,12 +22,12 @@ import java.util.zip.Deflater;
  * when the link would be too long, the replay path and then the event list are thinned until it fits,
  * and the page says so.
  *
- * Layout (version 1): version, kind (1 fight, 2 stats), then the fields in the order written below.
+ * Layout (version 2; 1 had no window start): version, kind (1 fight, 2 stats), then the fields in the order written below.
  * The page decodes by version, so a new layout must bump VERSION and the page must keep reading 1.
  * Plain Java only (no game classes), so it can be tested on its own.
  */
 public final class ShareCodec {
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;   // 2: adds the success window start after its end
     public static final int KIND_FIGHT = 1, KIND_STATS = 2;
     /** Leaves room for a few words around the link in one Discord message. */
     public static final int MAX_LINK = 1900;
@@ -37,28 +37,28 @@ public final class ShareCodec {
     // ------------------------------------------------------------------ links
 
     /** The link for one fight, or null when no page address is set. */
-    public static String fightLink(String base, String you, FightRecord r, int windowMs) {
+    public static String fightLink(String base, String you, FightRecord r, int windowStartMs, int windowMs) {
         String b = normalise(base);
         if (b == null) return null;
         int budget = MAX_LINK - b.length() - 1;
         int pathMax = r.hasReplay() ? Math.min(r.t.length, 400) : 0;
         int evMax = r.et == null ? 0 : r.et.length;
-        String best = encodeFight(you, r, windowMs, pathMax, evMax);
+        String best = encodeFight(you, r, windowStartMs, windowMs, pathMax, evMax);
         if (best.length() > budget) {
             // fewest cuts first: thin the path (binary search on point count), then the events
             int lo = 0, hi = pathMax;
-            best = encodeFight(you, r, windowMs, 0, evMax);
+            best = encodeFight(you, r, windowStartMs, windowMs, 0, evMax);
             while (lo < hi) {
                 int mid = (lo + hi + 1) / 2;
-                String s = encodeFight(you, r, windowMs, mid, evMax);
+                String s = encodeFight(you, r, windowStartMs, windowMs, mid, evMax);
                 if (s.length() <= budget) { lo = mid; best = s; } else hi = mid - 1;
             }
             if (best.length() > budget) {
                 int elo = 0, ehi = evMax;
-                best = encodeFight(you, r, windowMs, 0, 0);
+                best = encodeFight(you, r, windowStartMs, windowMs, 0, 0);
                 while (elo < ehi) {
                     int mid = (elo + ehi + 1) / 2;
-                    String s = encodeFight(you, r, windowMs, 0, mid);
+                    String s = encodeFight(you, r, windowStartMs, windowMs, 0, mid);
                     if (s.length() <= budget) { elo = mid; best = s; } else ehi = mid - 1;
                 }
             }
@@ -67,16 +67,16 @@ public final class ShareCodec {
     }
 
     /** The link for your overall stats over the given fights (newest first). */
-    public static String statsLink(String base, String you, List<FightRecord> fights, String scope, int windowMs) {
+    public static String statsLink(String base, String you, List<FightRecord> fights, String scope, int windowStartMs, int windowMs) {
         String b = normalise(base);
         if (b == null) return null;
         int budget = MAX_LINK - b.length() - 1;
         int max = Math.min(fights.size(), 60);
         int lo = 0, hi = max;
-        String best = encodeStats(you, fights, scope, windowMs, 0);
+        String best = encodeStats(you, fights, scope, windowStartMs, windowMs, 0);
         while (lo < hi) {
             int mid = (lo + hi + 1) / 2;
-            String s = encodeStats(you, fights, scope, windowMs, mid);
+            String s = encodeStats(you, fights, scope, windowStartMs, windowMs, mid);
             if (s.length() <= budget) { lo = mid; best = s; } else hi = mid - 1;
         }
         return b + "#" + best;
@@ -97,7 +97,7 @@ public final class ShareCodec {
 
     // ------------------------------------------------------------------ fight
 
-    static String encodeFight(String you, FightRecord r, int windowMs, int pathPoints, int maxEvents) {
+    static String encodeFight(String you, FightRecord r, int windowStartMs, int windowMs, int pathPoints, int maxEvents) {
         Out o = new Out();
         o.u(VERSION);
         o.u(KIND_FIGHT);
@@ -111,7 +111,7 @@ public final class ShareCodec {
         o.u(Math.round(r.reachAvg * 100)); o.u(Math.round(r.reachMax * 100));
         o.u(Math.round(r.damageTaken * 10));
         o.u(Math.round(r.missReachAvg * 100)); o.u(Math.round(r.missReachMax * 100)); o.u(r.overReach);
-        o.u(r.resetsOk); o.u(r.resetsTried); o.u(windowMs);
+        o.u(r.resetsOk); o.u(r.resetsTried); o.u(windowMs); o.u(windowStartMs);
         o.u(r.intervalAvg);
         int[] aim = r.aim == null ? new int[4] : r.aim;
         for (int i = 0; i < 4; i++) o.u(i < aim.length ? aim[i] : 0);
@@ -171,7 +171,7 @@ public final class ShareCodec {
 
     // ------------------------------------------------------------------ overall stats
 
-    static String encodeStats(String you, List<FightRecord> fights, String scope, int windowMs, int listed) {
+    static String encodeStats(String you, List<FightRecord> fights, String scope, int windowStartMs, int windowMs, int listed) {
         Out o = new Out();
         o.u(VERSION);
         o.u(KIND_STATS);
@@ -198,7 +198,7 @@ public final class ShareCodec {
         }
         o.u(fights.size()); o.u(w); o.u(l); o.u(e);
         o.u(hits); o.u(swings); o.u(crits); o.u(sprints); o.u(three); o.u(taken);
-        o.u(rOk); o.u(rTried); o.u(windowMs); o.u(regOk); o.u(regFail);
+        o.u(rOk); o.u(rTried); o.u(windowMs); o.u(windowStartMs); o.u(regOk); o.u(regFail);
         o.u(bestCombo);
         o.u(hits == 0 ? 0 : Math.round(reachSum / hits * 100));
         o.u(Math.round(reachMax * 100));

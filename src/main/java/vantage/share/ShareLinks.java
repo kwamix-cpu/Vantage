@@ -49,14 +49,14 @@ public final class ShareLinks {
         }
     }
 
-    public static String fight(FightRecord r) { return ShareCodec.fightLink(pageUrl(), you(), r, vantage.combat.JumpResets.windowMs()); }
+    public static String fight(FightRecord r) { return ShareCodec.fightLink(pageUrl(), you(), r, vantage.combat.JumpResets.windowStartMs(), vantage.combat.JumpResets.windowMs()); }
 
     /** Overall stats: this session only, or every saved fight. */
     public static String stats(boolean sessionOnly) {
         List<FightRecord> list = new ArrayList<>();
         for (FightRecord f : Store.fights()) if (!sessionOnly || f.start >= Store.SESSION_START) list.add(f);
         return ShareCodec.statsLink(pageUrl(), you(), list, sessionOnly ? "This session" : "All fights",
-                vantage.combat.JumpResets.windowMs());
+                vantage.combat.JumpResets.windowStartMs(), vantage.combat.JumpResets.windowMs());
     }
 
     /** Copies the link and posts it in chat as a clickable line. Returns false if there was no link. */

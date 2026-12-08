@@ -157,6 +157,15 @@ public final class FightTracker {
         if (track != null) track.event((int) (now - start), 2, 0, Math.max(0, reach));
     }
 
+    /** Every attempt's timing in chat, in or out of a fight (counted in stats only during one). */
+    private static void resetChat(Minecraft mc, JumpResets.Attempt a) {
+        if (!Prefs.Combat.RESET_CHAT.on() || mc.player == null) return;
+        String word = a.result() == JumpResets.Result.OK ? "\u00a7aJump reset"
+                : a.result() == JumpResets.Result.EARLY ? "\u00a7cToo early" : "\u00a7cToo late";
+        mc.player.sendSystemMessage(Component.literal("\u00a75[Vantage] " + word + " \u00a7f"
+                + (a.deltaMs() > 0 ? "+" : "") + a.deltaMs() + " ms"));
+    }
+
     /** A finished jump reset attempt during a fight. */
     private static void onReset(JumpResets.Attempt a, long now) {
         resetsTried++;
@@ -169,13 +178,6 @@ public final class FightTracker {
         HudEvents.reset(a);
         // kind 3 = reset ok, 4 = missed; the "reach" slot carries the timing in ms for the viewers
         if (track != null) track.event((int) (now - start), ok ? 3 : 4, a.result().ordinal(), a.deltaMs());
-        if (Prefs.Combat.CHAT_PER_HIT.on() && Prefs.Combat.chat()) {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.player != null) {
-                String word = ok ? "\u00a7aJump reset" : a.result() == JumpResets.Result.EARLY ? "\u00a7cToo early" : "\u00a7cToo late";
-                mc.player.sendSystemMessage(Component.literal(word + " \u00a77" + (a.deltaMs() > 0 ? "+" : "") + a.deltaMs() + " ms"));
-            }
-        }
     }
 
     /** DISCONNECT fires on a network thread: only set a flag there; the next tick closes the fight. */
@@ -200,7 +202,10 @@ public final class FightTracker {
         lastHealth = health;
 
         JumpResets.Attempt a = JumpResets.tick(mc.player);
-        if (a != null && opponent != null) onReset(a, now);
+        if (a != null) {
+            resetChat(mc, a);
+            if (opponent != null) onReset(a, now);
+        }
 
         if (opponent == null) return;
 
