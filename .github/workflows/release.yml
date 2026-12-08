@@ -2,11 +2,17 @@
 # (Actions > release > Run workflow); pushes to main never release.
 # - A new mod_version in gradle.properties makes a new release, tagged v<version>, with notes
 #   listing the merged changes.
-# - Every Minecraft version under versions/ is built and its jar attached to the same release.
+# - Every Minecraft version under versions/ is built and its jar attached to the same release
+#   (or only the ones named in the "mc" input, e.g. to add one version's jar to an existing release).
 # - Running it again with the same version replaces the jars on that version's release.
 name: release
 on:
   workflow_dispatch:
+    inputs:
+      mc:
+        description: 'Minecraft versions to build and attach (folders under versions/, space-separated), or "all"'
+        default: 'all'
+        required: false
 
 permissions:
   contents: write
@@ -30,12 +36,15 @@ jobs:
       # One jar per Minecraft version folder (versions/*), all attached to the same release
       - name: Build every Minecraft version
         id: v
+        env:
+          MC_INPUT: ${{ inputs.mc }}
         run: |
           version=$(grep '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
           mkdir -p dist
           mcs=""
-          for dir in $(ls -d versions/*/ | sort -rV); do
-            mc=$(basename "$dir")
+          if [ "${MC_INPUT:-all}" = "all" ]; then targets=$(ls -d versions/*/ | xargs -n1 basename | sort -rV); else targets="$MC_INPUT"; fi
+          for mc in $targets; do
+            test -d "versions/$mc" || { echo "No folder versions/$mc"; exit 1; }
             ./gradlew clean build --no-daemon -Pmc="$mc"
             jar="build/libs/vantage-${version}+${mc}.jar"
             test -f "$jar" || { echo "Jar not found: $jar"; ls build/libs; exit 1; }
