@@ -47,10 +47,12 @@ public final class HitRegPage extends Page {
         l.card("Connection");
         l.add(Widgets.option(Prefs.HitReg.TCP_NODELAY));
         l.add(new Widgets.InfoRow("Status", "Whether it is active on your current connection", BetterHitReg::status,
-                () -> Prefs.HitReg.TCP_NODELAY.on() ? Theme.GOOD : Theme.DIM));
-        l.add(new Widgets.Note(() -> "How it works: normally your connection uses Nagle's algorithm, which holds small "
-                + "packets back for a moment so it can bundle them together. Attack packets are tiny, so a hit can wait in "
-                + "that queue. BetterHitReg turns Nagle's algorithm off, so each hit is sent the moment you click."));
+                BetterHitReg::color));
+        l.add(new Widgets.Note(() -> "How it works: Nagle's algorithm holds small packets back for a moment so it can bundle "
+                + "them together, and attack packets are tiny. Minecraft already asks for it to be off, but only best effort, "
+                + "and proxy or network mods can turn it back on. BetterHitReg turns it off when you join and checks your "
+                + "connection every second, so each hit leaves the moment the game sends it. The game still sends attacks "
+                + "on its 20-per-second tick, so a click can wait up to 50 ms before it is sent; that part is vanilla."));
         l.end();
 
         int[] good = {Theme.GOOD, Theme.BAD, Theme.INFO, Theme.INFO, Theme.WARN, Theme.LABEL};

@@ -1,34 +1,95 @@
 package vantage.combat;
 
 import vantage.config.Prefs;
+import vantage.ui.Theme;
 
 import io.netty.channel.Channel;
 import io.netty.channel.socket.SocketChannelConfig;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.Connection;
 
-/** "BetterHitReg": turns off Nagle's algorithm so your attack packets leave immediately. */
+/**
+ * "BetterHitReg": keeps Nagle's algorithm off (TCP_NODELAY on) on the socket to the server you play on,
+ * so small packets such as attacks leave the moment the game sends them.
+ *
+ * Vanilla already asks for TCP_NODELAY when it opens a connection, but only best effort (a failure is
+ * ignored), and a proxy mod or another network mod can change the socket afterwards. Vantage sets it when
+ * the connection opens and then checks the live game connection once a second, turning it back on if
+ * anything turned it off. The status shown in the menu is read from that live socket, not remembered.
+ */
 public final class BetterHitReg {
-    private static volatile String status = "No connection yet";
+    private static volatile String status = "Not connected";
+    private static volatile int color = Theme.DIM;
+    private static int ticks;
+    private static int lastPref = -1;
 
     private BetterHitReg() {}
 
     public static String status() { return status; }
 
-    public static void apply(Channel channel) {
+    public static int color() { return color; }
+
+    /** A connection just opened (game connection, server-list ping, or a LAN guest on your world). */
+    public static void onChannelActive(Channel channel) {
+        if (!Prefs.HitReg.TCP_NODELAY.on()) return;
         try {
-            if (!Prefs.HitReg.TCP_NODELAY.on()) {
-                status = "Disabled by you";
-                return;
-            }
-            if (channel.config() instanceof SocketChannelConfig socket) {
-                boolean already = socket.isTcpNoDelay();
+            if (channel.config() instanceof SocketChannelConfig socket && !socket.isTcpNoDelay()) {
                 socket.setTcpNoDelay(true);
-                status = already ? "On" : "On (enabled by Vantage)";
-            } else {
-                status = "Not used in singleplayer";
             }
         } catch (Exception e) {
-            status = "Failed: " + e.getClass().getSimpleName();
             vantage.Vantage.LOG.warn("Could not set TCP_NODELAY", e);
         }
+    }
+
+    /** Client tick: once a second (and right after the setting changes), check the live game connection. */
+    public static void tick(Minecraft mc) {
+        int pref = Prefs.HitReg.TCP_NODELAY.on() ? 1 : 0;
+        if (++ticks < 20 && pref == lastPref) return;
+        ticks = 0;
+        lastPref = pref;
+        try {
+            check(mc, pref == 1);
+        } catch (Throwable t) {
+            set("Check failed: " + t.getClass().getSimpleName(), Theme.BAD);
+            vantage.Vantage.LOG.debug("BetterHitReg check failed", t);
+        }
+    }
+
+    private static void check(Minecraft mc, boolean wanted) {
+        ClientPacketListener listener = mc.getConnection();
+        Connection connection = listener == null ? null : listener.getConnection();
+        Channel channel = connection == null ? null : connection.channel();
+        if (channel == null || !channel.isOpen()) {
+            set(wanted ? "Not connected" : "Off", Theme.DIM);
+            return;
+        }
+        if (!(channel.config() instanceof SocketChannelConfig socket)) {
+            set("Not needed in singleplayer", Theme.DIM);
+            return;
+        }
+
+        boolean noDelay = socket.isTcpNoDelay();
+        boolean fixed = false;
+        if (wanted && !noDelay) {
+            socket.setTcpNoDelay(true);
+            noDelay = socket.isTcpNoDelay();
+            fixed = noDelay;
+            if (fixed) vantage.Vantage.LOG.info("BetterHitReg: TCP_NODELAY was off on the game connection; turned it back on");
+        }
+
+        if (!noDelay) {
+            set(wanted ? "Could not turn Nagle off on this connection" : "Off: Nagle is on for this connection",
+                    wanted ? Theme.BAD : Theme.WARN);
+        } else if (!wanted) {
+            set("Off (the game still keeps Nagle off)", Theme.DIM);
+        } else {
+            set(fixed ? "On (Vantage turned it back on)" : "On: hits are sent instantly", Theme.GOOD);
+        }
+    }
+
+    private static void set(String s, int c) {
+        status = s;
+        color = c;
     }
 }

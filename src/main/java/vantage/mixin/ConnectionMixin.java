@@ -12,6 +12,6 @@ import vantage.combat.BetterHitReg;
 public abstract class ConnectionMixin {
     @Inject(method = "channelActive", at = @At("HEAD"))
     private void vantage$onActive(ChannelHandlerContext ctx, CallbackInfo ci) {
-        BetterHitReg.apply(ctx.channel());
+        BetterHitReg.onChannelActive(ctx.channel());
     }
 }

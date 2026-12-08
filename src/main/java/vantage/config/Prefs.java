@@ -94,7 +94,7 @@ public final class Prefs {
 
     public static final class HitReg {
         public static final BoolOption TCP_NODELAY = new BoolOption("hitreg.tcpNoDelay", "BetterHitReg",
-                "Sends every hit to the server the instant you click. Takes effect the next time you join a server.", true);
+                "Keeps Nagle's algorithm off on your connection so hit packets are never held back. Checked every second.", true);
     }
 
     public static final class Opponents {
