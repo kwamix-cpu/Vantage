@@ -11,7 +11,7 @@ This is Vantage for **Minecraft 26.2** (Java 25). Each Minecraft version has its
 
     ./gradlew build
 
-The mod jar is `build/libs/vantage-1.1.0+26.2.jar`. Needs Fabric API and Java 25 or newer to run; building
+The mod jar is `build/libs/vantage-1.2.0+26.2.jar`. Needs Fabric API and Java 25 or newer to run; building
 needs Java 25.
 
 Releases are made only on request: Actions > **release** > **Run workflow** builds the jar and publishes it on the
