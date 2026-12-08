@@ -24,6 +24,9 @@ public final class AppearancePage extends Page {
         l.add(Widgets.option(Prefs.Appearance.ACCENT));
         l.add(Widgets.option(Prefs.Appearance.BLUR));
         l.add(Widgets.option(Prefs.Appearance.DIM));
+        l.add(Widgets.option(Prefs.Appearance.OPACITY));
+        l.add(Widgets.option(Prefs.Appearance.ROUNDED));
+        l.add(Widgets.option(Prefs.Appearance.RADIUS));
         l.end();
 
         l.card("Feel");

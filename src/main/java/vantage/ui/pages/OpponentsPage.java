@@ -52,7 +52,7 @@ public final class OpponentsPage extends Page {
 
         @Override public void render(Ctx c) {
             Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
-            c.g.fill(x, y + 1, x + 2, y + h - 1, o.tagColor());
+            Theme.leftEdge(c.g, x, y, w, h, 2, o.tagColor());
             int[] r = Store.recordAgainst(o);
             Theme.text(c.g, c.font, Theme.fit(c.font, o.name, tagX() - x - 140), x + 8, y + 5, Theme.TEXT);
             String rec = r[0] + "W " + r[1] + "L";

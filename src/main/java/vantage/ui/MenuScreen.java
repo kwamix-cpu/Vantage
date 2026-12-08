@@ -171,8 +171,8 @@ public class MenuScreen extends VScreen {
 
         // window
         Theme.glass(g, wx, wy, ww, wh, Theme.BG);
-        g.fill(wx, wy, wx + SIDE_W, wy + wh, Theme.SIDEBAR);
-        g.fill(wx + 1, wy, wx + ww - 1, wy + 2, Theme.accent());
+        Theme.boxPart(g, wx, wy, ww, wh, Theme.SIDEBAR, wx, wy, wx + SIDE_W, wy + wh);
+        Theme.topEdge(g, wx, wy, ww, wh, 2, Theme.accent());
         drawSidebar(g, mx, my);
         drawHeader(g, mx, my);
 
@@ -256,7 +256,7 @@ public class MenuScreen extends VScreen {
         List<String> lines = wrap(tip, w - 10);
         int h = lines.size() * 10 + 6;
         int x = Math.min(mx + 10, width - w - 4), y = Math.min(my + 12, height - h - 4);
-        Theme.frame(g, x, y, w, h, Theme.CARD, Theme.LINE);
+        Theme.frame(g, x, y, w, h, Theme.POPUP, Theme.LINE);
         for (int i = 0; i < lines.size(); i++) Theme.text(g, font, lines.get(i), x + 5, y + 4 + i * 10, Theme.LABEL);
     }
 

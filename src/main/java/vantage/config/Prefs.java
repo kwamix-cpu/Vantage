@@ -31,6 +31,12 @@ public final class Prefs {
                 "Play a soft click when you press buttons in the menu", true);
         public static final BoolOption ANIMATIONS = new BoolOption("app.animations", "Animations",
                 "Smooth hover and switch animations", true);
+        public static final IntOption OPACITY = new IntOption("app.opacity", "Menu opacity",
+                "How solid Vantage's menus and panels are. Lower lets the game show through.", 100, 20, 100, 5, Prefs::pct);
+        public static final BoolOption ROUNDED = new BoolOption("app.rounded", "Rounded corners",
+                "Round the corners of menus, buttons and HUD panels", false);
+        public static final IntOption RADIUS = new IntOption("app.radius", "Corner radius",
+                "How round the corners are when Rounded corners is on", 4, 2, 8, 1, v -> v + " px");
     }
 
     public static final class Combat {

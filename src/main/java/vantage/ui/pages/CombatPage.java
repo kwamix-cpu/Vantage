@@ -55,7 +55,7 @@ public final class CombatPage extends Page {
 
         @Override public void render(Ctx c) {
             Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
-            c.g.fill(x, y + 1, x + 2, y + h - 1, q.color());
+            Theme.leftEdge(c.g, x, y, w, h, 2, q.color());
             Theme.text(c.g, c.font, q.label, x + 8, y + 5, q.color());
             Theme.text(c.g, c.font, q.threeBlock() ? "Perfect hit" : q == HitQuality.WEAK ? "Uncharged swing" : "Charged hit",
                     x + 8, y + 15, Theme.DIM);

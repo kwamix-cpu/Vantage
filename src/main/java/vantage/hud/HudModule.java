@@ -91,7 +91,7 @@ public abstract class HudModule {
         if (!background.on()) return;
         int a = Math.round(opacity.i() * 2.55f);
         Theme.box(g, 0, 0, w, h, Theme.alpha(0x101318, a));
-        if (accentEdge) g.fill(1, 0, w - 1, 1, Theme.fade(color.argb(), a / 255f + 0.2f));
+        if (accentEdge) Theme.topEdge(g, 0, 0, w, h, 1, Theme.fade(color.argb(), a / 255f + 0.2f));
     }
 
     public int highlight() { return color.argb(); }
