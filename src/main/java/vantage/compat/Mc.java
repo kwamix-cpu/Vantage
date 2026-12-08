@@ -18,15 +18,14 @@ public final class Mc {
     /** "minecraft:overworld" and so on. */
     public static String dimension(net.minecraft.client.multiplayer.ClientLevel level) { return level.dimension().identifier().toString(); }
 
-    public static Screen screen() { return Minecraft.getInstance().gui.screen(); }
+    public static Screen screen() { return Minecraft.getInstance().screen; }
 
-    public static void setScreen(Screen s) { Minecraft.getInstance().gui.setScreen(s); }
+    public static void setScreen(Screen s) { Minecraft.getInstance().setScreen(s); }
 
-    public static boolean hudHidden() { return Minecraft.getInstance().gui.hud.isHidden(); }
+    public static boolean hudHidden() { return Minecraft.getInstance().options.hideGui; }
 
     public static void setHudHidden(boolean hidden) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.gui.hud.isHidden() != hidden) mc.gui.hud.toggle();
+        Minecraft.getInstance().options.hideGui = hidden;
     }
 
     /** A message in your chat (only you see it). */

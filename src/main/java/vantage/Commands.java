@@ -3,7 +3,7 @@ package vantage;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
@@ -22,9 +22,9 @@ import vantage.share.ShareLinks;
 final class Commands {
     private Commands() {}
 
-    private static LiteralArgumentBuilder<FabricClientCommandSource> lit(String name) { return ClientCommands.literal(name); }
+    private static LiteralArgumentBuilder<FabricClientCommandSource> lit(String name) { return ClientCommandManager.literal(name); }
 
-    private static <T> RequiredArgumentBuilder<FabricClientCommandSource, T> arg(String name, ArgumentType<T> type) { return ClientCommands.argument(name, type); }
+    private static <T> RequiredArgumentBuilder<FabricClientCommandSource, T> arg(String name, ArgumentType<T> type) { return ClientCommandManager.argument(name, type); }
 
     static void register() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registry) -> {
