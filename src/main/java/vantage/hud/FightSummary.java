@@ -88,7 +88,10 @@ public final class FightSummary extends HudModule {
             if (a < 0.05f) return;
         }
         int w = width(f), h = height(f);
-        if (background.on()) Theme.box(g, 0, 0, w, h, Theme.fade(Theme.alpha(0x14171E, Math.round(opacity.i() * 2.55f)), a));
+        if (background.on()) {
+            Theme.box(g, 0, 0, w, h, Theme.fade(Theme.alpha(0x14171E, Math.round(opacity.i() * 2.55f)), a));
+            shine(g, 0, 0, w, h, a * opacity.i() / 100f);
+        }
         Theme.topEdge(g, 0, 0, w, h, 2, Theme.fade(r.resultColor(), a));
         String res = r.resultText();
         text(g, f, res, 8, 7, Theme.fade(r.resultColor(), a));

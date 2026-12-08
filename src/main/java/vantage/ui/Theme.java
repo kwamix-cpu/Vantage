@@ -137,20 +137,75 @@ public final class Theme {
         boxPart(g, x, y, w, h, color, x, y, x + w, y + h);
     }
 
+    /** A box whose ends are fully round (switches, slider knobs, chips), whatever the corner setting. */
+    public static void pill(Gfx g, int x, int y, int w, int h, int color) {
+        if (w < 3 || h < 3) { g.fill(x, y, x + w, y + h, color); return; }
+        shape(g, x, y, w, h, Math.min(w, h) / 2, color, x, y, x + w, y + h);
+    }
+
     /**
      * Fills only the part of the rounded box (x, y, w, h) that lies inside the rectangle x1..x2, y1..y2.
      * For a stripe along the edge of a box (a coloured top bar, a side marker) that follows its corners.
      */
     public static void boxPart(Gfx g, int x, int y, int w, int h, int color, int x1, int y1, int x2, int y2) {
+        shape(g, x, y, w, h, radius(w, h), color, x1, y1, x2, y2);
+    }
+
+    /** Rounded box of radius r, clipped to x1..x2, y1..y2. Radius 2 and up gets smoothed (anti-aliased) corners. */
+    private static void shape(Gfx g, int x, int y, int w, int h, int r, int color, int x1, int y1, int x2, int y2) {
         if (w <= 0 || h <= 0) return;
         x1 = Math.max(x, x1); x2 = Math.min(x + w, x2);
         y1 = Math.max(y, y1); y2 = Math.min(y + h, y2);
         if (x1 >= x2 || y1 >= y2) return;
-        int r = radius(w, h);
+        r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
         int midTop = Math.max(y1, y + r), midBottom = Math.min(y2, y + h - r);
-        for (int row = y1; row < Math.min(y2, y + r); row++) span(g, x, w, cornerInset(r, row - y), row, x1, x2, color);
+        for (int row = y1; row < Math.min(y2, y + r); row++) cornerRow(g, x, w, r, row - y, row, x1, x2, color);
         if (midTop < midBottom) g.fill(x1, midTop, x2, midBottom, color);
-        for (int row = Math.max(y1, Math.max(y + r, y + h - r)); row < y2; row++) span(g, x, w, cornerInset(r, y + h - 1 - row), row, x1, x2, color);
+        for (int row = Math.max(y1, Math.max(y + r, y + h - r)); row < y2; row++) cornerRow(g, x, w, r, y + h - 1 - row, row, x1, x2, color);
+    }
+
+    /** One row of a corner: the solid part, then the edge pixels at their coverage. */
+    private static void cornerRow(Gfx g, int x, int w, int r, int i, int row, int x1, int x2, int color) {
+        if (r < 2) { span(g, x, w, cornerInset(r, i), row, x1, x2, color); return; }
+        float[] cov = coverage(r)[i];
+        int solid = cov.length;   // pixels before this are partly covered
+        span(g, x, w, solid, row, x1, x2, color);
+        int a = color >>> 24;
+        for (int px = 0; px < cov.length; px++) {
+            if (cov[px] <= 0) continue;
+            int c = alpha(color, Math.round(a * cov[px]));
+            int lx = x + px, rx = x + w - 1 - px;
+            if (lx >= x1 && lx < x2) g.fill(lx, row, lx + 1, row + 1, c);
+            if (rx != lx && rx >= x1 && rx < x2) g.fill(rx, row, rx + 1, row + 1, c);
+        }
+    }
+
+    private static final float[][][] COVERAGE = new float[17][][];
+
+    /**
+     * For a corner of radius r: per row from the edge, the coverage of each pixel before the first fully
+     * covered one, measured with 4 x 4 samples per pixel.
+     */
+    private static float[][] coverage(int r) {
+        r = Math.min(r, 16);
+        if (COVERAGE[r] != null) return COVERAGE[r];
+        float[][] rows = new float[r][];
+        for (int py = 0; py < r; py++) {
+            float[] c = new float[r];
+            int solid = r;
+            for (int px = r - 1; px >= 0; px--) {
+                int in = 0;
+                for (int sy = 0; sy < 4; sy++)
+                    for (int sx = 0; sx < 4; sx++) {
+                        double dx = px + (sx + 0.5) / 4 - r, dy = py + (sy + 0.5) / 4 - r;
+                        if (dx * dx + dy * dy <= r * r) in++;
+                    }
+                c[px] = in / 16f;
+                if (in == 16 && solid == px + 1) solid = px;
+            }
+            rows[py] = java.util.Arrays.copyOf(c, solid);
+        }
+        return COVERAGE[r] = rows;
     }
 
     private static void span(Gfx g, int x, int w, int inset, int row, int x1, int x2, int color) {
@@ -168,52 +223,63 @@ public final class Theme {
         boxPart(g, x, y, w, h, color, x, y, x + thickness, y + h);
     }
 
-    /** Box with a 1 px border. The border and fill don't overlap, so either can be see-through. */
+    /** A faint light over the top half of a box, so flat surfaces read as slightly raised. */
+    public static void gloss(Gfx g, int x, int y, int w, int h) {
+        boxPart(g, x, y, w, h, 0x0BFFFFFF, x, y, x + w, y + h / 2);
+        boxPart(g, x, y, w, h, 0x0AFFFFFF, x, y, x + w, y + 1);
+    }
+
+    /** Box with a 1 px border. */
     public static void frame(Gfx g, int x, int y, int w, int h, int fill, int border) {
         if (w <= 0 || h <= 0) return;
-        int r = radius(w, h);
         if (w < 3 || h < 3) { box(g, x, y, w, h, border); return; }
-        // inner corners: one smaller, so the border is an even width all the way round
+        int r = radius(w, h);
         int ri = r <= 1 ? Math.min(1, radius(w - 2, h - 2)) : r - 1;
-        int iw = w - 2, ih = h - 2;
-        // the fill, with the inner radius
-        for (int j = 0; j < ih; j++) {
-            int in = rowInset(ri, j, ih);
-            if (j >= ri && j < ih - ri) {
-                int end = ih - ri;
-                g.fill(x + 1, y + 1 + j, x + 1 + iw, y + 1 + end, fill);
-                j = end - 1;
-                continue;
-            }
-            if (iw - 2 * in > 0) g.fill(x + 1 + in, y + 1 + j, x + 1 + iw - in, y + 2 + j, fill);
+        if ((fill >>> 24) == 0xFF) {
+            // solid fill: the border colour laid over the fill, then the fill inside it (smooth corners)
+            shape(g, x, y, w, h, r, over(border, fill), x, y, x + w, y + h);
+            shape(g, x + 1, y + 1, w - 2, h - 2, ri, fill, x, y, x + w, y + h);
+            return;
         }
-        // the border ring
-        g.fill(x + cornerInset(r, 0), y, x + w - cornerInset(r, 0), y + 1, border);
-        g.fill(x + cornerInset(r, 0), y + h - 1, x + w - cornerInset(r, 0), y + h, border);
+        // see-through fill: fill and border must not overlap
+        shape(g, x + 1, y + 1, w - 2, h - 2, ri, fill, x, y, x + w, y + h);
+        ring(g, x, y, w, h, r, ri, border);
+    }
+
+    /** A 1 px ring: the box (x, y, w, h) with corner r, minus the box 1 px inside it with corner ri. */
+    private static void ring(Gfx g, int x, int y, int w, int h, int r, int ri, int color) {
+        if (w < 3 || h < 3) return;
+        int ih = h - 2;
+        g.fill(x + rowInset(r, 0, h), y, x + w - rowInset(r, 0, h), y + 1, color);
+        g.fill(x + rowInset(r, h - 1, h), y + h - 1, x + w - rowInset(r, h - 1, h), y + h, color);
         int m1 = Math.max(r, 1 + ri), m2 = h - m1;
         for (int j = 1; j < h - 1; j++) {
             if (j >= m1 && j < m2) {
-                g.fill(x, y + j, x + 1, y + m2, border);
-                g.fill(x + w - 1, y + j, x + w, y + m2, border);
+                g.fill(x, y + j, x + 1, y + m2, color);
+                g.fill(x + w - 1, y + j, x + w, y + m2, color);
                 j = m2 - 1;
                 continue;
             }
             int o = rowInset(r, j, h), i = rowInset(ri, j - 1, ih);
-            g.fill(x + o, y + j, x + 1 + i, y + j + 1, border);
-            g.fill(x + w - 1 - i, y + j, x + w - o, y + j + 1, border);
+            g.fill(x + o, y + j, x + 1 + i, y + j + 1, color);
+            g.fill(x + w - 1 - i, y + j, x + w - o, y + j + 1, color);
         }
     }
 
-    /** Panel with a soft drop shadow and a faint highlight under the top edge. */
-    public static void glass(Gfx g, int x, int y, int w, int h, int bg) {
-        int r = Math.max(1, radius(w, h));
-        g.fill(x + r, y + h, x + w - r, y + h + 1, fade(0x40000000, opacity));
-        g.fill(x + r + 1, y + h + 1, x + w - r - 1, y + h + 2, fade(0x20000000, opacity));
-        box(g, x, y, w, h, bg);
-        boxPart(g, x, y, w, h, 0x10FFFFFF, x + 1, y + 1, x + w - 1, y + 2);
+    /** src laid over an opaque dst. */
+    private static int over(int src, int dst) {
+        return mix(dst, src | 0xFF000000, (src >>> 24) / 255f) | 0xFF000000;
     }
 
-    public static void hline(Gfx g, int x1, int x2, int y, int color) { g.fill(x1, y, x2, y + 1, color); }
+    /** Panel with a soft shadow all round and a faint highlight under the top edge. */
+    public static void glass(Gfx g, int x, int y, int w, int h, int bg) {
+        int r = Math.max(1, radius(w, h));
+        int[] shadow = {0x46, 0x26, 0x12, 0x07};
+        for (int k = 1; k <= shadow.length; k++)
+            ring(g, x - k, y - k, w + 2 * k, h + 2 * k, r + k, r + k - 1, alpha(0, Math.round(shadow[k - 1] * opacity)));
+        box(g, x, y, w, h, bg);
+        boxPart(g, x, y, w, h, 0x14FFFFFF, x + 1, y + 1, x + w - 1, y + 2);
+    }
 
     /** A round-ish dot of radius r. */
     public static void dot(Gfx g, int cx, int cy, int r, int color) {

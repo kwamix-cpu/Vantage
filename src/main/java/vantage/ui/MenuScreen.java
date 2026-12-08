@@ -196,8 +196,8 @@ public class MenuScreen extends VScreen {
         if (maxScroll() > 0) {
             int barH = Math.max(18, (int) (ch * (ch / (double) contentH)));
             int barY = cy + (int) ((ch - barH) * (scroll / maxScroll()));
-            g.fill(cx + cw - 2, cy, cx + cw, cy + ch, Theme.LINE);
-            Theme.box(g, cx + cw - 2, barY, 2, barH, Theme.accent());
+            Theme.pill(g, cx + cw - 3, cy, 3, ch, Theme.LINE);
+            Theme.pill(g, cx + cw - 3, barY, 3, barH, Theme.accent());
         }
 
         // footer
@@ -228,8 +228,8 @@ public class MenuScreen extends VScreen {
             }
             boolean sel = p == root;
             boolean hot = Theme.inside(mx, my, wx + 6, y, SIDE_W - 12, 18);
-            if (sel || hot) Theme.box(g, wx + 6, y, SIDE_W - 12, 18, sel ? Theme.ROW_HOVER : Theme.ROW);
-            if (sel) g.fill(wx + 6, y + 4, wx + 8, y + 14, Theme.accent());
+            if (sel || hot) Theme.box(g, wx + 6, y, SIDE_W - 12, 18, sel ? Theme.fade(Theme.accent(), 0.18f) : Theme.ROW);
+            if (sel) Theme.pill(g, wx + 6, y + 4, 3, 10, Theme.accent());
             Theme.icon(g, p.icon(), wx + 14, y + 5, sel ? Theme.accentSoft() : Theme.DIM);
             Theme.text(g, font, p.title(), wx + 27, y + 5, sel ? Theme.TEXT : Theme.LABEL);
             y += 20;
