@@ -26,6 +26,11 @@ public final class BetterHitReg {
 
     private BetterHitReg() {}
 
+    /** Implemented on Connection by ConnectionMixin. */
+    public interface ChannelHolder {
+        Channel vantage$channel();
+    }
+
     public static String status() { return status; }
 
     public static int color() { return color; }
@@ -59,7 +64,7 @@ public final class BetterHitReg {
     private static void check(Minecraft mc, boolean wanted) {
         ClientPacketListener listener = mc.getConnection();
         Connection connection = listener == null ? null : listener.getConnection();
-        Channel channel = connection == null ? null : connection.channel();
+        Channel channel = connection instanceof ChannelHolder h ? h.vantage$channel() : null;
         if (channel == null || !channel.isOpen()) {
             set(wanted ? "Not connected" : "Off", Theme.DIM);
             return;
