@@ -169,8 +169,8 @@ public final class FightTracker {
         if (!Prefs.Combat.RESET_CHAT.on() || mc.player == null) return;
         String word = a.result() == JumpResets.Result.OK ? "\u00a7aJump reset"
                 : a.result() == JumpResets.Result.EARLY ? "\u00a7cToo early" : "\u00a7cToo late";
-        mc.player.displayClientMessage(Component.literal("\u00a75[Vantage] " + word + " \u00a7f"
-                + (a.deltaMs() > 0 ? "+" : "") + a.deltaMs() + " ms"), false);
+        vantage.compat.Mc.chat(Component.literal("\u00a75[Vantage] " + word + " \u00a7f"
+                + (a.deltaMs() > 0 ? "+" : "") + a.deltaMs() + " ms"));
     }
 
     /** A finished jump reset attempt during a fight. */

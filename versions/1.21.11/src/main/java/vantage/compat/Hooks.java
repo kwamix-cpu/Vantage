@@ -32,4 +32,13 @@ public final class Hooks {
     public static void addButton(Screen screen, Button button) {
         net.fabricmc.fabric.api.client.screen.v1.Screens.getButtons(screen).add(button);
     }
+
+    /** Client command builders (/vantage). */
+    public static com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> literal(String name) {
+        return net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal(name);
+    }
+
+    public static <T> com.mojang.brigadier.builder.RequiredArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource, T> argument(String name, com.mojang.brigadier.arguments.ArgumentType<T> type) {
+        return net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument(name, type);
+    }
 }

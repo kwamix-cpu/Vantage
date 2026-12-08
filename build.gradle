@@ -1,33 +1,58 @@
 plugins {
-    id 'net.fabricmc.fabric-loom-remap' version '1.19-SNAPSHOT'
+    // Same Loom for both versions: fabric-loom for unobfuscated Minecraft (26.1+), fabric-loom-remap for 1.21.11
+    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' apply false
+    id 'net.fabricmc.fabric-loom-remap' version '1.19-SNAPSHOT' apply false
     id 'maven-publish'
 }
+
+// The Minecraft version to build (a folder under versions/): -Pmc=1.21.11, default in gradle.properties
+def mc = project.property('mc').toString()
+def versionDir = file("versions/${mc}")
+if (!versionDir.isDirectory()) throw new GradleException("No folder versions/${mc}; pick one of: " + file('versions').list().sort().join(', '))
+def vp = new Properties()
+file("versions/${mc}/gradle.properties").withInputStream { vp.load(it) }
+vp.each { k, v -> ext.set(k.toString(), v.toString().trim()) }
+def obfuscated = project.ext.obfuscated == 'true'
+def javaVersion = project.ext.java_version as int
+
+apply plugin: obfuscated ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
 
 version = "${project.mod_version}+${project.minecraft_version}"
 group = project.maven_group
 base { archivesName = project.archives_base_name }
 
+// Shared code in src/main, plus the version's own compat classes (vantage.compat) in versions/<mc>/src/main
+sourceSets.main.java.srcDir("versions/${mc}/src/main/java")
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    // 1.21.11 is the last obfuscated version: Mojang's official mappings, so the code keeps the same names as on 26.x
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    if (obfuscated) {
+        mappings loom.officialMojangMappings()
+        modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+        modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    } else {
+        // 26.1+ is unobfuscated: plain implementation, no mappings, no remapping
+        implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+        implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    }
 }
 
 processResources {
-    inputs.property "version", project.version
+    def props = [version: project.version, minecraft_version: project.minecraft_version,
+                 loader_min: project.loader_min, java_version: project.java_version]
+    inputs.properties props
     filteringCharset "UTF-8"
-    filesMatching("fabric.mod.json") { expand "version": project.version }
+    filesMatching(["fabric.mod.json", "vantage.mixins.json"]) { expand props }
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = "UTF-8"
-    options.release.set(21)
+    options.release.set(javaVersion)
 }
 
 java {
-    if (JavaVersion.current() < JavaVersion.VERSION_21) {
+    // Loom runs on Java 25; each jar is compiled for its Minecraft version's Java (release above)
+    if (JavaVersion.current() < JavaVersion.VERSION_25) {
         toolchain.languageVersion = JavaLanguageVersion.of(25)
     }
 }

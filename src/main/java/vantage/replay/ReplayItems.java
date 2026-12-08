@@ -53,8 +53,7 @@ public final class ReplayItems {
         if (cached != null) return cached.copy();
         ItemStack made = ItemStack.EMPTY;
         try {
-            // direct call: on 1.21.11 the game's names are obfuscated at runtime, so lookups by method name would fail
-            Item item = BuiltInRegistries.ITEM.getOptional((net.minecraft.resources.Identifier) Mc.parseId(id)).orElse(null);
+            Item item = Mc.item(id);
             if (item != null) made = new ItemStack(item);
         } catch (Throwable t) {
             vantage.Vantage.LOG.debug("replay item lookup failed for {}", id, t);

@@ -11,12 +11,6 @@ public final class FightExport {
 
     /** Opens a file with the system's default app, through Minecraft's platform helper. */
     public static boolean open(Path file) {
-        try {
-            net.minecraft.util.Util.getPlatform().openPath(file);
-            return true;
-        } catch (Throwable t) {
-            vantage.Vantage.LOG.debug("could not open {}", file, t);
-        }
-        return false;
+        return vantage.compat.Mc.openPath(file);
     }
 }

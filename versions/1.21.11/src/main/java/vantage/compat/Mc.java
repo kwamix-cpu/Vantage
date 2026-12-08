@@ -1,0 +1,85 @@
+package vantage.compat;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+/** Game calls whose names differ between Minecraft versions. */
+public final class Mc {
+    private Mc() {}
+
+    /** The class of resource ids (Identifier from 1.21.11, ResourceLocation before). */
+    public static final Class<?> ID_CLASS = net.minecraft.resources.Identifier.class;
+
+    public static net.minecraft.resources.Identifier id(String path) { return net.minecraft.resources.Identifier.fromNamespaceAndPath("vantage", path); }
+
+    public static Object parseId(String id) { return net.minecraft.resources.Identifier.parse(id); }
+
+    /** "minecraft:overworld" and so on. */
+    public static String dimension(net.minecraft.client.multiplayer.ClientLevel level) { return level.dimension().identifier().toString(); }
+
+    public static Screen screen() { return Minecraft.getInstance().screen; }
+
+    public static void setScreen(Screen s) { Minecraft.getInstance().setScreen(s); }
+
+    public static boolean hudHidden() { return Minecraft.getInstance().options.hideGui; }
+
+    public static void setHudHidden(boolean hidden) {
+        Minecraft.getInstance().options.hideGui = hidden;
+    }
+
+    /** A message in your chat (only you see it). */
+    public static void chat(Component c) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) mc.player.displayClientMessage(c, false);
+    }
+
+    /** The item with this id ("minecraft:diamond_sword"), or null. Direct calls: names are obfuscated at runtime on 1.21.11. */
+    public static net.minecraft.world.item.Item item(String id) {
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(net.minecraft.resources.Identifier.parse(id)).orElse(null);
+    }
+
+    /** The block with this id ("minecraft:stone"), or null. */
+    public static net.minecraft.world.level.block.Block block(String id) {
+        return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(net.minecraft.resources.Identifier.parse(id)).orElse(null);
+    }
+
+    /** Opens a file or folder with the system's default app. */
+    public static boolean openPath(java.nio.file.Path file) {
+        try {
+            net.minecraft.util.Util.getPlatform().openPath(file);
+            return true;
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("could not open {}", file, t);
+            return false;
+        }
+    }
+
+    public static boolean cameraReady() { return Minecraft.getInstance().gameRenderer.getMainCamera().isInitialized(); }
+
+    public static net.minecraft.world.phys.Vec3 cameraPos() { return Minecraft.getInstance().gameRenderer.getMainCamera().position(); }
+
+    public static org.joml.Vector3fc cameraForward() { return Minecraft.getInstance().gameRenderer.getMainCamera().forwardVector(); }
+
+    private static final int USAGE_READBACK = com.mojang.blaze3d.buffers.GpuBuffer.USAGE_MAP_READ | com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST;
+
+    /** Copies the current frame off the GPU and hands its pixels to sink once they are ready. */
+    public static void captureFrame(int frameBytes, java.util.function.Consumer<java.nio.ByteBuffer> sink) {
+        Minecraft mc = Minecraft.getInstance();
+        com.mojang.blaze3d.systems.GpuDevice device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
+        com.mojang.blaze3d.systems.CommandEncoder encoder = device.createCommandEncoder();
+        com.mojang.blaze3d.buffers.GpuBuffer buffer = device.createBuffer(() -> "Vantage video frame", USAGE_READBACK, (long) frameBytes);
+        encoder.copyTextureToBuffer(mc.getMainRenderTarget().getColorTexture(), buffer, 0L, () -> {
+            com.mojang.blaze3d.buffers.GpuBuffer.MappedView view = null;
+            try {
+                view = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().mapBuffer(buffer, true, false);
+                sink.accept(view.data());
+            } catch (Throwable t) {
+                vantage.Vantage.LOG.debug("frame readback failed", t);
+            } finally {
+                if (view != null) view.close();
+                buffer.close();
+            }
+        }, 0);
+    }
+}

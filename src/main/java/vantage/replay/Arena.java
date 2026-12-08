@@ -176,8 +176,7 @@ public final class Arena {
 
     private static Block block(String key) {
         try {
-            // direct call: on 1.21.11 the game's names are obfuscated at runtime, so lookups by method name would fail
-            return BuiltInRegistries.BLOCK.getOptional((net.minecraft.resources.Identifier) Mc.parseId(key)).orElse(null);
+            return Mc.block(key);
         } catch (Throwable t) {
             vantage.Vantage.LOG.debug("Arena: block lookup failed for {}", key, t);
             return null;

@@ -1,4 +1,4 @@
-# Builds the mod on pull requests and on pushes to main, and keeps the jar as a download on the run.
+# Builds the mod for every Minecraft version (versions/*) on pull requests and on pushes to main, and keeps the jar as a download on the run.
 # Not on every push: a branch with an open PR would build twice at once, and the two runs together
 # got rate-limited (HTTP 429) by Maven Central.
 name: build
@@ -9,6 +9,11 @@ on:
 
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ['26.2', '1.21.11']   # one jar per folder under versions/
+    name: build (${{ matrix.mc }})
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -19,8 +24,8 @@ jobs:
           distribution: 'temurin'
       - uses: gradle/actions/setup-gradle@v4   # caches Gradle downloads between runs
       - run: chmod +x ./gradlew
-      - run: ./gradlew build --no-daemon
+      - run: ./gradlew build --no-daemon -Pmc=${{ matrix.mc }}
       - uses: actions/upload-artifact@v4
         with:
-          name: vantage-jar
+          name: vantage-jar-${{ matrix.mc }}
           path: build/libs/

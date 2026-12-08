@@ -2,7 +2,8 @@
 # (Actions > release > Run workflow); pushes to main never release.
 # - A new mod_version in gradle.properties makes a new release, tagged v<version>, with notes
 #   listing the merged changes.
-# - Running it again with the same version replaces the jar on that version's release.
+# - Every Minecraft version under versions/ is built and its jar attached to the same release.
+# - Running it again with the same version replaces the jars on that version's release.
 name: release
 on:
   workflow_dispatch:
@@ -25,34 +26,40 @@ jobs:
           java-version: '25'
           distribution: 'temurin'
       - run: chmod +x ./gradlew
-      - run: ./gradlew build --no-daemon
 
-      - name: Read version
+      # One jar per Minecraft version folder (versions/*), all attached to the same release
+      - name: Build every Minecraft version
         id: v
         run: |
           version=$(grep '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
-          mc=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
-          jar="build/libs/vantage-${version}+${mc}.jar"
-          test -f "$jar" || { echo "Jar not found: $jar"; ls build/libs; exit 1; }
+          mkdir -p dist
+          mcs=""
+          for dir in $(ls -d versions/*/ | sort -rV); do
+            mc=$(basename "$dir")
+            ./gradlew clean build --no-daemon -Pmc="$mc"
+            jar="build/libs/vantage-${version}+${mc}.jar"
+            test -f "$jar" || { echo "Jar not found: $jar"; ls build/libs; exit 1; }
+            cp "$jar" dist/
+            mcs="${mcs:+$mcs and }$mc"
+          done
+          ls -l dist
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "mc=$mc" >> "$GITHUB_OUTPUT"
-          echo "jar=$jar" >> "$GITHUB_OUTPUT"
+          echo "mcs=$mcs" >> "$GITHUB_OUTPUT"
 
       - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ steps.v.outputs.version }}
           VERSION: ${{ steps.v.outputs.version }}
-          MC: ${{ steps.v.outputs.mc }}
-          JAR: ${{ steps.v.outputs.jar }}
+          MCS: ${{ steps.v.outputs.mcs }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$JAR" --clobber
-            echo "Updated the jar on $TAG"
+            gh release upload "$TAG" dist/*.jar --clobber
+            echo "Updated the jars on $TAG"
           else
-            gh release create "$TAG" "$JAR" \
+            gh release create "$TAG" dist/*.jar \
               --target "$GITHUB_SHA" \
-              --title "Vantage $VERSION for Minecraft $MC" \
+              --title "Vantage $VERSION for Minecraft $MCS" \
               --generate-notes
             echo "Released $TAG"
           fi
