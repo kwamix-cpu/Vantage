@@ -1,22 +1,33 @@
 # Vantage
 
-A client-side Fabric mod for Minecraft 26.2 by **KwamiX**.
+A client-side Fabric mod for Minecraft 26.2 and 1.21.11 by **KwamiX**.
 Fight tracking, a configurable PvP HUD, a connection check, and 3D replays of every fight.
 
 ## This project
 
-This is Vantage for **Minecraft 26.2** (Java 25). Each Minecraft version has its own project and its own jar.
+One project builds Vantage for every supported Minecraft version, each as its own jar:
+
+| Minecraft | Java | Fabric Loader | Jar |
+|---|---|---|---|
+| 26.2 | 25 | 0.19.3 or newer | `vantage-1.3.0+26.2.jar` |
+| 1.21.11 | 21 | 0.17.3 or newer | `vantage-1.3.0+1.21.11.jar` |
+
+Both need Fabric API for their Minecraft version. All features are the same on both.
 
 ## Build
 
-    ./gradlew build
+    ./gradlew build                  # Minecraft 26.2 (the default)
+    ./gradlew build -Pmc=1.21.11     # Minecraft 1.21.11
 
-The mod jar is `build/libs/vantage-1.3.0+26.2.jar`. Needs Fabric API and Java 25 or newer to run; building
-needs Java 25.
+The mod jar is `build/libs/vantage-1.3.0+<minecraft version>.jar`. Building needs Java 25 for either version.
+Each Minecraft version has a folder under `versions/` with its versions (`gradle.properties`) and its own
+`vantage.compat` classes; everything else in `src/main` is shared, so a change ships for every version.
+CI builds every version on each pull request and keeps the jars as downloads on the run.
 
-Releases are made only on request: Actions > **release** > **Run workflow** builds the jar and publishes it on the
-[Releases](https://github.com/kwamix-cpu/Vantage/releases) page (`.github/workflows/release.yml`). Bump `mod_version`
-in `gradle.properties` first for a new release; running it again with the same version replaces that release's jar.
+Releases are made only on request: Actions > **release** > **Run workflow** builds a jar for every Minecraft version and
+publishes them together on the [Releases](https://github.com/kwamix-cpu/Vantage/releases) page (`.github/workflows/release.yml`).
+Its **mc** field (default `all`) can name just some versions, e.g. `1.21.11`, to add only that jar to an existing release.
+Bump `mod_version` in `gradle.properties` first for a new release; running it again with the same version replaces that release's jars.
 
 ## In game
 
@@ -50,6 +61,7 @@ in `gradle.properties` first for a new release; running it again with the same v
   bottom of the side menu on every page.
 * Fixed short freezes during fights: block recording for the replay reads chunks directly, stays under 1.5 ms a tick
   and now captures 4 chunks around the fight by default (up to 8 in Replay settings).
+* Now also for **Minecraft 1.21.11** (Java 21): the same 1.3.0 features, added to the v1.3.0 release as `vantage-1.3.0+1.21.11.jar`.
 
 ## Files
 
@@ -61,7 +73,7 @@ Everything is stored in `config/vantage/`:
 | Package | What's in it |
 |---|---|
 | `vantage` | Entry point and commands |
-| `vantage.compat` | Drawing, screens and game calls that differ between Minecraft versions (kept in one place to make porting easy) |
+| `vantage.compat` | Drawing, screens and game calls that differ between Minecraft versions: one copy per version in `versions/<minecraft>/` |
 | `vantage.config` | Typed options (`Prefs`) saved to `settings.json` |
 | `vantage.data` | Saved fights and opponents (`Store`) |
 | `vantage.combat` | Hit grading, fight tracking, connection check |
