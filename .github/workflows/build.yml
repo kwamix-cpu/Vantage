@@ -20,13 +20,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4   # caches Gradle downloads between runs
       - run: chmod +x ./gradlew
       - run: ./gradlew build --no-daemon
-      # TEMP (1.21.11 port): print signatures of Minecraft classes, removed before merge
-      - name: probe
-        if: always()
-        run: |
-          J=$(find ~/.gradle/caches .gradle -name '*.jar' -path '*1.21.11*' 2>/dev/null | grep -iE 'minecraft-(merged|client|common)' | grep -v sources | tr '\n' ':')
-          echo "jars: $J"
-          for c in $(cat .github/probe.txt 2>/dev/null); do javap -cp "$J" "$c" 2>&1 | head -150; done
       - uses: actions/upload-artifact@v4
         with:
           name: vantage-jar

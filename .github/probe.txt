@@ -1,2 +1,0 @@
-net.minecraft.world.entity.LivingEntity
-net.minecraft.network.Connection

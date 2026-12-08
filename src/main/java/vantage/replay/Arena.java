@@ -11,7 +11,6 @@ import vantage.compat.Mc;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
-import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -175,26 +174,10 @@ public final class Arena {
         return open >= 0 && text.endsWith("]") ? key + text.substring(open) : key;
     }
 
-    private static Method blockLookup;
-    private static boolean lookupSearched;
-
     private static Block block(String key) {
         try {
-            if (!lookupSearched) {
-                lookupSearched = true;
-                for (String name : new String[]{"getValue", "get"}) {
-                    for (Method m : BuiltInRegistries.BLOCK.getClass().getMethods()) {
-                        if (blockLookup == null && m.getName().equals(name) && m.getParameterCount() == 1
-                                && m.getParameterTypes()[0].isAssignableFrom(Mc.ID_CLASS)) blockLookup = m;
-                    }
-                }
-                if (blockLookup == null) vantage.Vantage.LOG.warn("Arena: no block lookup method found on the block registry");
-            }
-            if (blockLookup == null) return null;
-            Object o = blockLookup.invoke(BuiltInRegistries.BLOCK, Mc.parseId(key));
-            if (o instanceof Optional<?> opt) o = opt.orElse(null);
-            if (o != null && !(o instanceof Block)) o = o.getClass().getMethod("value").invoke(o);
-            return o instanceof Block b ? b : null;
+            // direct call: on 1.21.11 the game's names are obfuscated at runtime, so lookups by method name would fail
+            return BuiltInRegistries.BLOCK.getOptional((net.minecraft.resources.Identifier) Mc.parseId(key)).orElse(null);
         } catch (Throwable t) {
             vantage.Vantage.LOG.debug("Arena: block lookup failed for {}", key, t);
             return null;

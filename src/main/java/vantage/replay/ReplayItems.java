@@ -7,7 +7,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import vantage.compat.Mc;
 
-import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -17,8 +16,6 @@ public final class ReplayItems {
     public static final EquipmentSlot[] GEAR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.OFFHAND};
 
     private static final Map<String, ItemStack> CACHE = new HashMap<>();
-    private static Method lookup;
-    private static boolean lookupSearched;
 
     private ReplayItems() {}
 
@@ -49,38 +46,20 @@ public final class ReplayItems {
         return out;
     }
 
-    /** An item stack for a saved id, or EMPTY. Looked up by reflection so a renamed registry method cannot break the build. */
+    /** An item stack for a saved id, or EMPTY. */
     public static ItemStack stack(String id) {
         if (id == null || id.isEmpty()) return ItemStack.EMPTY;
         ItemStack cached = CACHE.get(id);
         if (cached != null) return cached.copy();
         ItemStack made = ItemStack.EMPTY;
         try {
-            Method m = lookup();
-            if (m != null) {
-                Object o = m.invoke(BuiltInRegistries.ITEM, Mc.parseId(id));
-                if (o instanceof java.util.Optional<?> opt) o = opt.orElse(null);
-                if (o != null && !(o instanceof Item)) o = o.getClass().getMethod("value").invoke(o); // a Holder
-                if (o instanceof Item item) made = new ItemStack(item);
-            }
+            // direct call: on 1.21.11 the game's names are obfuscated at runtime, so lookups by method name would fail
+            Item item = BuiltInRegistries.ITEM.getOptional((net.minecraft.resources.Identifier) Mc.parseId(id)).orElse(null);
+            if (item != null) made = new ItemStack(item);
         } catch (Throwable t) {
             vantage.Vantage.LOG.debug("replay item lookup failed for {}", id, t);
         }
         CACHE.put(id, made);
         return made.copy();
-    }
-
-    private static Method lookup() {
-        if (lookupSearched) return lookup;
-        lookupSearched = true;
-        for (String name : new String[]{"getValue", "get"}) {
-            for (Method m : BuiltInRegistries.ITEM.getClass().getMethods()) {
-                if (m.getName().equals(name) && m.getParameterCount() == 1 && m.getParameterTypes()[0].isAssignableFrom(Mc.ID_CLASS)) {
-                    lookup = m;
-                    return m;
-                }
-            }
-        }
-        return null;
     }
 }
