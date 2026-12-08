@@ -27,7 +27,7 @@ public final class FightsPage extends Page {
 
     @Override public Theme.Icon icon() { return Theme.Icon.FILM; }
 
-    @Override public String subtitle() { return "Click a result to correct it · right-click a fight to delete it"; }
+    @Override public String subtitle() { return "Your saved fights · click a result to correct it, right-click to delete"; }
 
     static void watch3d(MenuScreen s, FightRecord f) {
         String why = Replay3D.open(f, s);

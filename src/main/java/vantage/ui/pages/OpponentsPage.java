@@ -18,15 +18,15 @@ public final class OpponentsPage extends Page {
 
     @Override public Theme.Icon icon() { return Theme.Icon.PEOPLE; }
 
-    @Override public String subtitle() { return "Notes with /vantage note <name> <text> · click a tag to change it"; }
+    @Override public String subtitle() { return "Everyone you've fought · notes with /vantage note <name> <text>"; }
 
     @Override public void build(MenuScreen s, Layout l) {
-        l.card(null);
+        l.card("Reminders");
         l.add(Widgets.option(Prefs.Opponents.REMINDERS));
         l.end();
 
         List<Opponent> list = Store.opponentsByRecent();
-        l.card(list.size() + " in your notebook");
+        l.card(list.size() + " in your notebook", "click a tag to change it");
         if (list.isEmpty()) l.add(new Widgets.Note(() -> "Nobody yet. Everyone you fight is added here."));
         int n = 0;
         for (Opponent o : list) {
