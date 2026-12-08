@@ -4,7 +4,10 @@ import vantage.config.Prefs;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
 
 /** The sounds a hit tier can play. Defaults follow KWAMSTER's tier table. */
 public final class HitSounds {
@@ -34,5 +37,35 @@ public final class HitSounds {
 
     public static void play(HitQuality q) {
         if (Prefs.Combat.HIT_SOUNDS.on()) play(q.sound(), q.pitch);
+    }
+
+    /**
+     * The game's own combat sounds for one hit, played where the player who got hit stands: the swing
+     * (crit, knockback for sprint hits, weak for uncharged ones, strong otherwise) and the hurt sound.
+     * Used by the 3D replay.
+     */
+    public static void playGame(double x, double y, double z, boolean crit, boolean sprint, boolean weak) {
+        playGame(x, y, z, crit, sprint, weak, false);
+    }
+
+    /** As above; a ghost hit (the server never took it) plays the game's "no damage" swing and no hurt sound. */
+    public static void playGame(double x, double y, double z, boolean crit, boolean sprint, boolean weak, boolean ghost) {
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            RandomSource rnd = RandomSource.create();
+            if (ghost) {
+                mc.getSoundManager().play(new SimpleSoundInstance(SoundEvents.PLAYER_ATTACK_NODAMAGE, SoundSource.PLAYERS, 1.0f, 1.0f, rnd, x, y, z));
+                return;
+            }
+            SoundEvent swing = crit ? SoundEvents.PLAYER_ATTACK_CRIT
+                    : sprint ? SoundEvents.PLAYER_ATTACK_KNOCKBACK
+                    : weak ? SoundEvents.PLAYER_ATTACK_WEAK
+                    : SoundEvents.PLAYER_ATTACK_STRONG;
+            mc.getSoundManager().play(new SimpleSoundInstance(swing, SoundSource.PLAYERS, 1.0f, 1.0f, rnd, x, y, z));
+            mc.getSoundManager().play(new SimpleSoundInstance(SoundEvents.PLAYER_HURT, SoundSource.PLAYERS, 1.0f,
+                    0.9f + rnd.nextFloat() * 0.2f, rnd, x, y, z));
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("replay hit sound failed", t);
+        }
     }
 }

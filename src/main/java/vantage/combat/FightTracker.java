@@ -44,6 +44,10 @@ public final class FightTracker {
     private static long prevHitForInterval;
     public static int combo, bestCombo, streak, bestStreak;
     public static double reachSum, reachMax, damageTaken;
+    // the opponent's reach on hits they landed on you (OppReach)
+    public static int oppReachN, oppLongHits, oppReachSkipped;
+    public static double oppReachSum, oppReachMax;
+    private static double prevOppY = Double.NaN;
     public static Direction direction = Direction.IDLE;
 
     private static float lastHealth = -1;
@@ -118,7 +122,6 @@ public final class FightTracker {
         if (q.crit()) crits++;
         if (q.sprint()) sprints++;
         if (q.threeBlock()) threeBlock++;
-        HitReg.onHit(target);
         if (zone >= 0 && zone < 4) aim[zone]++;
         if (prevHitForInterval > 0) {
             long gap = now - prevHitForInterval;
@@ -135,7 +138,11 @@ public final class FightTracker {
 
         o.hitsDealt++;
         o.lastSeen = now;
-        if (track != null) track.event((int) (now - start), 0, q.ordinal(), reach);
+        Track tr = track;
+        int ev = tr != null ? tr.event((int) (now - start), 0, q.ordinal(), reach) : -1;
+        // the server's answer comes up to 1.5 s later; it's written into the recording (and the saved
+        // fight, if it has ended by then) so the replay can show ghost hits
+        HitReg.onHit(target, tr == null ? null : result -> tr.setReg(ev, result));
         Store.touch();
     }
 
@@ -180,6 +187,25 @@ public final class FightTracker {
         if (track != null) track.event((int) (now - start), ok ? 3 : 4, a.result().ordinal(), a.deltaMs());
     }
 
+    /** The opponent's reach on one of their hits is known (or couldn't be judged). */
+    private static void oppReachDone(int event, double reach, int why) {
+        if (track == null) return;
+        int how = track.tier(event) & (Track.T_CRIT | Track.T_SPRINT);
+        if (reach < 0) {
+            oppReachSkipped++;
+            track.update(event, how | why, 0);
+            return;
+        }
+        boolean isLong = reach > OppReach.LONG;
+        oppReachN++;
+        oppReachSum += reach;
+        oppReachMax = Math.max(oppReachMax, reach);
+        if (isLong) oppLongHits++;
+        track.update(event, how | Track.T_MEASURED | (isLong ? Track.T_LONG : 0), reach);
+    }
+
+    public static double oppReachAvg() { return oppReachN == 0 ? 0 : oppReachSum / oppReachN; }
+
     /** DISCONNECT fires on a network thread: only set a flag there; the next tick closes the fight. */
     public static void markDisconnect() { disconnectPending = true; }
 
@@ -190,6 +216,15 @@ public final class FightTracker {
         if (mc.player == null) { lastHealth = -1; JumpResets.tick(null); return; }
         long now = System.currentTimeMillis();
         float health = mc.player.getHealth();
+        Player opp = targetEntity != null && !targetEntity.isRemoved() ? targetEntity : null;
+
+        if (opponent != null) {
+            try {
+                OppReach.tick(mc.player, opp, FightTracker::oppReachDone);
+            } catch (Throwable t) {
+                vantage.Vantage.LOG.debug("opponent reach tracking failed", t);
+            }
+        }
 
         if (opponent != null && lastHealth >= 0 && health < lastHealth) {
             lastHurtAt = now;
@@ -197,9 +232,26 @@ public final class FightTracker {
             taken++;
             combo = 0;
             lastActivity = now;
-            if (track != null) track.event((int) (now - start), 1, 0, 0);
+            if (track != null) {
+                // was it them, in melee range? Then note how they hit, and measure their reach
+                boolean byOpp = opp != null && opp.distanceTo(mc.player) <= 6.0F;
+                int how = 0;
+                if (byOpp) {
+                    if (!opp.onGround() && !Double.isNaN(prevOppY) && opp.getY() - prevOppY < -0.01) how |= Track.T_CRIT;
+                    if (opp.isSprinting()) how |= Track.T_SPRINT;
+                }
+                int ev = track.event((int) (now - start), 1, how, 0);
+                if (byOpp) {
+                    try {
+                        OppReach.start(mc.player, opp, ev);
+                    } catch (Throwable t) {
+                        vantage.Vantage.LOG.debug("opponent reach start failed", t);
+                    }
+                }
+            }
         }
         lastHealth = health;
+        prevOppY = opp != null ? opp.getY() : Double.NaN;
 
         JumpResets.Attempt a = JumpResets.tick(mc.player);
         if (a != null) {
@@ -352,6 +404,10 @@ public final class FightTracker {
 
         combo = bestCombo = streak = bestStreak = 0;
         reachSum = reachMax = damageTaken = 0;
+        oppReachN = oppLongHits = oppReachSkipped = 0;
+        oppReachSum = oppReachMax = 0;
+        prevOppY = Double.NaN;
+        OppReach.reset();
         lastHitAt = 0;
         histN = 0;
         direction = Direction.IDLE;
@@ -540,6 +596,15 @@ public final class FightTracker {
         r.missReachAvg = Math.round(missReachAvg() * 100.0) / 100.0;
         r.missReachMax = Math.round(missReachMax * 100.0) / 100.0;
         r.overReach = overReach;
+        try {
+            OppReach.flush(FightTracker::oppReachDone);
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("opponent reach flush failed", t);
+        }
+        r.oppReachN = oppReachN;
+        r.oppReachAvg = Math.round(oppReachAvg() * 100.0) / 100.0;
+        r.oppReachMax = Math.round(oppReachMax * 100.0) / 100.0;
+        r.oppLongHits = oppLongHits;
         if (track != null) {
             track.exportTo(r, (int) r.durationMs + 1000);
             r.dimension = dimension;

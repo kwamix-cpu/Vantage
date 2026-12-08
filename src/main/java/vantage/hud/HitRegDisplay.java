@@ -7,13 +7,13 @@ import vantage.config.BoolOption;
 import vantage.ui.Theme;
 import vantage.compat.Gfx;
 
-/** BetterHitReg: how many of your hits the server registered this session, and how fast. */
+/** Hit registration: how many of your hits the server registered this session, and how fast. */
 public final class HitRegDisplay extends HudModule {
     final BoolOption onlyFights = own(new BoolOption("hud.hitreg.fights", "Only during fights", "Hide when you're not fighting", true));
     final BoolOption delay = own(new BoolOption("hud.hitreg.delay", "Show delay", "Average time for the server to confirm a hit", true));
 
     HitRegDisplay() {
-        super("hitreg", "Hit registration", "Share of your hits the server accepted (BetterHitReg)", false, 0, 6, 156, true, 0);
+        super("hitreg", "Hit registration", "Share of your hits the server accepted (Connection check page)", false, 0, 6, 156, true, 0);
     }
 
     @Override public Theme.Icon icon() { return Theme.Icon.BOLT; }

@@ -36,6 +36,9 @@ public final class ReplayPage extends Page {
         l.add(Widgets.option(Prefs.Replay.FLY_SPEED));
         l.add(Widgets.option(Prefs.Replay.NAMETAGS));
         l.add(Widgets.option(Prefs.Replay.SOUNDS));
+        l.add(Widgets.option(Prefs.Replay.SOUND_STYLE));
+        l.add(Widgets.option(Prefs.Replay.HITBOXES));
+        l.add(Widgets.option(Prefs.Replay.REACH_LINES));
         l.end();
 
         l.card("MP4 videos", "record button in the 3D replay");

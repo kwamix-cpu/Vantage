@@ -35,3 +35,35 @@ Vantage's jump reset detection (`vantage.combat.JumpResets`: timing the real jum
 damage event on the client's clock, the lookback, cooldown and air/ground windows) and the idea of
 carrying shared stats in the link fragment are adapted from Combat Tracker by builtdoor, released
 under the same MIT License as above (Copyright (c) 2026 builtdoor).
+
+## Recon
+
+Vantage's measurement of the opponent's reach on hits they land on you (`vantage.combat.OppReach`:
+the hitbox and eye history, the ping-sized window, lining up their eye a few ticks after the hit with
+your hitbox from about one ping earlier, the motion allowance, and throwing out launched, laggy or
+teleporting samples) is adapted from Recon 1.0.0-rc.2 by Liba (`track/ReachTracker.java`), released
+under the MIT License:
+
+```
+MIT License
+
+Copyright (c) Liba
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

@@ -21,7 +21,7 @@ public final class FightPanel extends HudModule {
             "Hits in a row without being hit", "Hits in a row without missing", "Critical hits and their share",
             "Sprint hits and their share", "Hits from 3 blocks or more", "Jump resets that worked / tried",
             "Average time between your hits", "Hits you took", "Where your hits landed (center, edge, high, low)",
-            "Distance of swings that missed, and how many were out of reach", "Hits the server registered (BetterHitReg)",
+            "Distance of swings that missed, and how many were out of reach", "Hits the server registered",
             "Whether the opponent is coming at you or backing off", "Who is winning the exchange"};
 
     final IntOption widthOpt = own(new IntOption("hud.panel.width", "Width", "How wide the panel is", 168, 130, 260, 2, v -> v + " px"));

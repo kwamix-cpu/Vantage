@@ -48,13 +48,6 @@ final class Commands {
                     .then(arg("player", StringArgumentType.word())
                             .executes(Commands::forget)));
 
-            root.then(lit("share").executes(ctx -> {
-                FightRecord last = Store.latest();
-                if (last == null) { say(ctx, "No fights yet."); return 0; }
-                FightExport.exportAndOpen(last);
-                return 1;
-            }));
-
             // Shareable links to the stats page on GitHub Pages (docs/ in this repo)
             root.then(lit("site")
                     .executes(ctx -> {
