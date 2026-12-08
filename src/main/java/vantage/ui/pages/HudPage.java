@@ -52,7 +52,10 @@ public final class HudPage extends Page {
         List<Widget> tiles = new ArrayList<>();
         for (HudModule m : modules) tiles.add(new Tile(m, s));
         l.grid(l.width() >= 390 ? 3 : 2, tiles);
-     /**
+        l.end();
+    }
+
+    /**
      * A module card: a live preview of what it draws on top, and a bar along the bottom with its name that
      * fills with the accent colour when it's shown. Click the bar to show or hide it, the preview for settings.
      */
