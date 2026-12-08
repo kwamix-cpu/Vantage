@@ -54,10 +54,10 @@ public final class Prefs {
                 "Time without any hits before a fight is filed", 10, 3, 60, 1, v -> v + " s");
         public static final IntOption STOPLIGHT = new IntOption("combat.stoplight", "Direction sensitivity",
                 "How fast the opponent must move for the direction light to change", 15, 3, 40, 1, v -> String.format("%.1f b/s", v / 10.0));
-        // Same id as before the 5 ms change, so a window saved then comes back; the old "combat.resetWindow" was in ticks
-        public static final IntOption RESET_WINDOW_MS = new IntOption("combat.resetWindowMs", "Jump reset window",
-                "A jump from 0 to this many ms after being hit counts as a jump reset (Combat Tracker uses 80). Later is too late.",
-                80, 0, 300, 5, v -> v + " ms");
+        // New id so an older saved window (5 or 80 ms) doesn't override the 300 ms default
+        public static final IntOption RESET_WINDOW_MS = new IntOption("combat.resetWindowFullMs", "Jump reset window",
+                "A jump from 0 to this many ms after being hit counts as a jump reset. Later is too late.",
+                300, 0, 300, 5, v -> v + " ms");
         public static final BoolOption RESET_CHAT = new BoolOption("combat.resetChat", "Jump reset timings in chat",
                 "A chat line with the ms timing of every jump reset attempt (only you see it)", true);
         public static final BoolOption HIT_SOUNDS = new BoolOption("combat.hitSounds", "Hit sounds",
