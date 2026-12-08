@@ -281,6 +281,8 @@ public final class Theme {
         boxPart(g, x, y, w, h, 0x14FFFFFF, x + 1, y + 1, x + w - 1, y + 2);
     }
 
+    public static void hline(Gfx g, int x1, int x2, int y, int color) { g.fill(x1, y, x2, y + 1, color); }
+
     /** A round-ish dot of radius r. */
     public static void dot(Gfx g, int cx, int cy, int r, int color) {
         for (int dy = -r; dy <= r; dy++) {
