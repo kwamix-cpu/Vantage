@@ -1,6 +1,2 @@
-net.minecraft.client.Camera
-net.minecraft.client.renderer.GameRenderer
-com.mojang.blaze3d.systems.CommandEncoder
-com.mojang.blaze3d.buffers.GpuBuffer
-net.minecraft.client.player.LocalPlayer
-net.minecraft.client.Minecraft
+net.minecraft.world.entity.LivingEntity
+net.minecraft.network.Connection

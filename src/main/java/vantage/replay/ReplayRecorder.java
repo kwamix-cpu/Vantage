@@ -36,7 +36,7 @@ public final class ReplayRecorder {
     private static final int[] CRF = {26, 20, 16};
     private static final int POOL = 6;
     /** Buffer usage: map for reading + copy destination (the same flags Minecraft's screenshots use). */
-    private static final int USAGE_READBACK = 9;
+    private static final int USAGE_READBACK = com.mojang.blaze3d.buffers.GpuBuffer.USAGE_MAP_READ | com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST;
 
     public static ReplayRecorder active;
 
