@@ -311,74 +311,8 @@ function rhythmCard(F) {
   return wrap;
 }
 
-/* Top-down replay of both fighters. */
-function mapCard(host, F) {
-  if (F.path.length < 2) return;
-  const card = document.createElement("section"); card.className = "card";
-  card.innerHTML = `<h2>Top-down replay</h2><p class="hint">Both players seen from above. Positions are relative to where the fight started.</p>`;
-  const W = 960, H = 420, pad = 30;
-  const xs = F.path.flatMap(p => [p.px, p.ox]), zs = F.path.flatMap(p => [p.pz, p.oz]);
-  let x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
-  const span = Math.max(6, x1 - x0, (z1 - z0) * (W / H)), cxm = (x0 + x1) / 2, czm = (z0 + z1) / 2;
-  const sc = (W - pad * 2) / span;
-  const sx = v => W / 2 + (v - cxm) * sc, sy = v => H / 2 + (v - czm) * sc;
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Top-down paths of both players" });
-  el("rect", { x: 0, y: 0, width: W, height: H, fill: "#0f1218", rx: 8 }, svg);
-  const step = Math.pow(10, Math.floor(Math.log10(span / 4)));
-  for (let g = Math.ceil((cxm - span / 2) / step) * step; g <= cxm + span / 2; g += step) el("line", { x1: sx(g), x2: sx(g), y1: 0, y2: H, class: "grid-line" }, svg);
-  for (let g = Math.ceil((czm - H / sc / 2) / step) * step; g <= czm + H / sc / 2; g += step) el("line", { x1: 0, x2: W, y1: sy(g), y2: sy(g), class: "grid-line" }, svg);
-  txt(svg, 12, H - 12, `grid: ${step} block${step === 1 ? "" : "s"}`);
-  const line = (k1, k2, color) => el("polyline", { points: F.path.map(p => sx(p[k1]) + "," + sy(p[k2])).join(" "), fill: "none", stroke: color, "stroke-width": 2, "stroke-opacity": .45, "stroke-linejoin": "round" }, svg);
-  line("px", "pz", "var(--you)"); line("ox", "oz", "var(--them)");
-  const me = el("circle", { r: 7, fill: "var(--you)", stroke: "var(--panel)", "stroke-width": 2 }, svg);
-  const op = el("circle", { r: 7, fill: "var(--them)", stroke: "var(--panel)", "stroke-width": 2 }, svg);
-  const meL = txt(svg, 0, 0, F.you || "You", "middle"), opL = txt(svg, 0, 0, F.opp, "middle");
-  card.appendChild(svg);
-  card.insertAdjacentHTML("beforeend", `<div class="controls"><button id="play">Play</button><input id="scrub" type="range" min="0" max="1000" value="1000" step="1" aria-label="Replay position"><span class="time" id="ptime"></span></div>
-    <div class="legend"><span><i class="sw" style="background:var(--you)"></i>${esc(F.you || "You")}</span><span><i class="sw" style="background:var(--them)"></i>${esc(F.opp)}</span></div>`);
-  host.appendChild(card);
-  const end = F.path[F.path.length - 1].t || 1;
-  function at(t) {
-    let i = 0; while (i < F.path.length - 2 && F.path[i + 1].t < t) i++;
-    const a = F.path[i], b = F.path[i + 1], f = b.t > a.t ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 0;
-    const lerp = k => a[k] + (b[k] - a[k]) * f;
-    return { px: lerp("px"), pz: lerp("pz"), ox: lerp("ox"), oz: lerp("oz") };
-  }
-  function draw(t) {
-    const p = at(t);
-    me.setAttribute("cx", sx(p.px)); me.setAttribute("cy", sy(p.pz));
-    op.setAttribute("cx", sx(p.ox)); op.setAttribute("cy", sy(p.oz));
-    meL.setAttribute("x", sx(p.px)); meL.setAttribute("y", sy(p.pz) - 12);
-    opL.setAttribute("x", sx(p.ox)); opL.setAttribute("y", sy(p.oz) - 12);
-    $("ptime").textContent = clock(t) + " / " + clock(end);
-  }
-  // The position lives in cur (ms). The slider only shows it: reading it back each frame rounded
-  // away the frame's progress on fights longer than ~16 s, so the replay never moved.
-  let playing = false, last = 0, cur = end;
-  const scrub = $("scrub"), play = $("play");
-  scrub.max = Math.max(1, Math.round(end));
-  const stop = () => { playing = false; play.textContent = "Play"; };
-  scrub.oninput = () => { stop(); cur = +scrub.value; draw(cur); };
-  play.onclick = () => {
-    if (playing) { stop(); return; }
-    if (cur >= end) cur = 0;
-    playing = true; play.textContent = "Pause";
-    last = 0; requestAnimationFrame(frame);
-  };
-  function frame(now) {
-    if (!playing) return;
-    if (last) cur = Math.min(end, cur + Math.max(0, now - last));
-    last = now;
-    scrub.value = Math.round(cur); draw(cur);
-    if (cur >= end) { stop(); return; }
-    requestAnimationFrame(frame);
-  }
-  scrub.value = scrub.max;
-  draw(end);
-  if (F.path.length < 60) card.insertAdjacentHTML("beforeend", `<div class="note">The path is simplified to ${F.path.length} points so the link fits in a chat message.</div>`);
-}
-
 /* ---------- pages ---------- */
+
 function renderFight(F) {
   document.title = `${RESULT[F.result]} vs ${F.opp} · Vantage`;
   const out = $("out");
@@ -407,7 +341,6 @@ function renderFight(F) {
   two.insertAdjacentHTML("beforeend", aimCard(F.aim));
   const r = rhythmCard(F); if (typeof r === "string") two.insertAdjacentHTML("beforeend", r); else two.appendChild(r);
   charts.appendChild(two);
-  mapCard(charts, F);
 }
 
 function renderStats(S) {

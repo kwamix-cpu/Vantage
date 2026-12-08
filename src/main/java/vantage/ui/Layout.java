@@ -74,6 +74,28 @@ public final class Layout {
         }
     }
 
+    /**
+     * Two columns side by side from here down; the left one takes {@code frac} of the width. Build into
+     * each, then call {@link #join} to carry on below the taller one.
+     */
+    public Layout[] split(float frac) {
+        if (card != null) end();
+        int lw = Math.round((w0 - CARD_GAP) * frac);
+        return new Layout[]{new Layout(out, font, x0, y, lw), new Layout(out, font, x0 + lw + CARD_GAP, y, w0 - lw - CARD_GAP)};
+    }
+
+    /** Ends the columns made by {@link #split} and continues below the tallest. */
+    public void join(Layout... cols) {
+        int bottom = y;
+        for (Layout c : cols) {
+            c.end();
+            bottom = Math.max(bottom, c.y);
+        }
+        y = bottom;
+    }
+
+    public int fullWidth() { return w0; }
+
     public void card(String title) { card(title, null); }
 
     public void card(String title, String right) {

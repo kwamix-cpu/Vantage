@@ -16,7 +16,7 @@ import java.util.List;
 import vantage.compat.Mc;
 
 /**
- * The HUD: layout actions on top, then every module as a card with a live preview of what it draws,
+ * The HUD: every module as a card with a live preview of what it draws,
  * grouped by what it's for. Click the switch to show or hide a module, anywhere else for its settings.
  */
 public final class HudPage extends Page {
@@ -32,23 +32,19 @@ public final class HudPage extends Page {
     @Override public void build(MenuScreen s, Layout l) {
         int on = 0;
         for (HudModule m : Hud.MODULES) if (m.enabled.on()) on++;
-        l.card("Layout", on + " of " + Hud.MODULES.size() + " shown");
-        l.row(new Widgets.Button("Edit layout", Theme.Icon.MOVE, true, () -> Mc.setScreen(new HudEditorScreen(s))),
-                new Widgets.Button("Reset layout", Theme.Icon.RESET, false, () -> { Hud.resetAllLayouts(); s.toast("Every module is back in its starting place."); }));
-        l.end();
-
-        section(s, l, "During a fight", FIGHT);
-        section(s, l, "Hits and input", HITS);
+        // Edit layout and Reset layout sit at the bottom of the sidebar, on every page
+        section(s, l, "During a fight", on + " of " + Hud.MODULES.size() + " shown", FIGHT);
+        section(s, l, "Hits and input", null, HITS);
 
         // anything not in a group above (a module added later) still gets a card
         List<HudModule> rest = new ArrayList<>(Hud.MODULES);
         rest.removeAll(FIGHT);
         rest.removeAll(HITS);
-        if (!rest.isEmpty()) section(s, l, "More", rest);
+        if (!rest.isEmpty()) section(s, l, "More", null, rest);
     }
 
-    private static void section(MenuScreen s, Layout l, String title, List<HudModule> modules) {
-        l.card(title);
+    private static void section(MenuScreen s, Layout l, String title, String right, List<HudModule> modules) {
+        l.card(title, right);
         List<Widget> tiles = new ArrayList<>();
         for (HudModule m : modules) tiles.add(new Tile(m, s));
         l.grid(l.width() >= 390 ? 3 : 2, tiles);

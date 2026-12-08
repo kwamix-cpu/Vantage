@@ -21,7 +21,7 @@ import vantage.compat.VScreen;
  * clipped to their area; sub-pages (a module's settings) open with a back button.
  */
 public class MenuScreen extends VScreen {
-    private static final int SIDE_W = 128, HEAD_H = 40, FOOT_H = 18;
+    private static final int SIDE_W = 140, HEAD_H = 40, FOOT_H = 18;
     /** Sidebar layout: where the first entry starts, a section label's height, and an entry's height and step. */
     private static final int NAV_TOP = 40, LABEL_H = 14, ITEM_H = 18, ITEM_STEP = 20;
     private static Page lastPage;
@@ -129,7 +129,7 @@ public class MenuScreen extends VScreen {
         k = menuScale();
         vw = Math.round(width / k);
         vh = Math.round(height / k);
-        ww = Math.min(580, vw - 12);
+        ww = Math.min(592, vw - 12);
         wh = Math.min(350, vh - 12);
         wx = (vw - ww) / 2;
         wy = (vh - wh) / 2;
@@ -296,17 +296,19 @@ public class MenuScreen extends VScreen {
                 Theme.pill(g, navX(), y, navW(), ITEM_H, Theme.ROW_HOVER);
             }
             Theme.icon(g, p.icon(), navX() + 8, y + 5, sel ? 0xFFFFFFFF : hot ? Theme.LABEL : Theme.DIM);
-            Theme.text(g, font, p.title(), navX() + 21, y + 5, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
+            Theme.text(g, font, Theme.fit(font, p.title(), navW() - 27), navX() + 21, y + 5, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
         }
 
-        // you, at the bottom: a round badge with your initial, your name and the version
-        String name = playerName();
-        int by = wy + wh - 26;
-        Theme.pill(g, navX(), by, 16, 16, Theme.fade(Theme.accent(), 0.85f));
-        Theme.centered(g, font, name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(), navX() + 8, by + 4, 0xFFFFFFFF);
-        Theme.text(g, font, Theme.fit(font, name.isEmpty() ? "Player" : name, navW() - 22), navX() + 22, by - 1, Theme.TEXT);
-        Theme.small(g, font, "Vantage " + vantage.Vantage.VERSION, navX() + 22, by + 9, Theme.DIM);
+        // HUD layout, at the bottom: always one click away, whatever page is open
+        Widgets.button(g, font, navX(), editLayoutY(), navW(), 16, "Edit layout", Theme.Icon.MOVE, true,
+                Theme.inside(mx, my, navX(), editLayoutY(), navW(), 16), true);
+        Widgets.button(g, font, navX(), resetLayoutY(), navW(), 16, "Reset layout", Theme.Icon.RESET, false,
+                Theme.inside(mx, my, navX(), resetLayoutY(), navW(), 16), true);
     }
+
+    private int editLayoutY() { return wy + wh - 44; }
+
+    private int resetLayoutY() { return wy + wh - 25; }
 
     private static String playerName() {
         Minecraft mc = Minecraft.getInstance();
@@ -378,6 +380,17 @@ public class MenuScreen extends VScreen {
         if (button == 0) {
             if (Theme.inside(mx, my, wx + ww - 28, wy + 11, 18, 18)) { onClose(); return true; }
             if (!stack.isEmpty() && Theme.inside(mx, my, cx, wy + 11, 18, 18)) { Widget.clickSound(); back(); return true; }
+            if (Theme.inside(mx, my, navX(), editLayoutY(), navW(), 16)) {
+                Widget.clickSound();
+                Mc.setScreen(new vantage.hud.HudEditorScreen(this));
+                return true;
+            }
+            if (Theme.inside(mx, my, navX(), resetLayoutY(), navW(), 16)) {
+                Widget.clickSound();
+                vantage.hud.Hud.resetAllLayouts();
+                toast("Every module is back in its starting place.");
+                return true;
+            }
             int[] ys = navYs();
             for (int i = 0; i < pages.size(); i++) {
                 Page p = pages.get(i);

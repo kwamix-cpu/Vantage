@@ -37,6 +37,9 @@ public final class Track {
     private byte[] ek = new byte[32];
     private byte[] eq = new byte[32];
     private float[] er = new float[32];
+    private byte[] eg = new byte[32];
+    /** The saved fight this recording went into, so late hit registration results still reach it. */
+    private FightRecord exported;
 
     private static float r2(double v) { return Math.round(v * 100.0) / 100f; }
     private static float r1(double v) { return Math.round(v * 10.0) / 10f; }
@@ -112,18 +115,49 @@ public final class Track {
         fl = Arrays.copyOf(fl, cap); pi = Arrays.copyOf(pi, cap); oi = Arrays.copyOf(oi, cap);
     }
 
-    /** kind 0 = you hit them (with tier and reach), 1 = you took damage, 2 = you missed, 3/4 = jump reset ok/failed. */
-    public void event(int tMs, int kind, int tier, double reach) {
+    /**
+     * Bits in the tier slot of a "you took damage" event (kind 1), filled in once the opponent's reach is
+     * known (a few ticks after the hit). Fights from before 1.3 have 0 there: not measured.
+     */
+    public static final int T_MEASURED = 1, T_LONG = 2, T_CRIT = 4, T_SPRINT = 8;
+
+    /**
+     * kind 0 = you hit them (with tier and reach), 1 = you took damage (T_* bits and their reach),
+     * 2 = you missed, 3/4 = jump reset ok/failed. Returns the event's index, or -1.
+     */
+    public int event(int tMs, int kind, int tier, double reach) {
         if (ne == et.length) {
             int cap = ne * 2;
             et = Arrays.copyOf(et, cap); ek = Arrays.copyOf(ek, cap);
             eq = Arrays.copyOf(eq, cap); er = Arrays.copyOf(er, cap);
+            eg = Arrays.copyOf(eg, cap);
         }
         et[ne] = tMs;
         ek[ne] = (byte) kind;
         eq[ne] = (byte) tier;
         er[ne] = (float) (Math.round(reach * 100.0) / 100.0);
-        ne++;
+        return ne++;
+    }
+
+    /** Whether the server registered one of your hits (HitReg.REG_*), which arrives a moment after the hit. */
+    public void setReg(int i, int result) {
+        if (i < 0 || i >= ne) return;
+        eg[i] = (byte) result;
+        FightRecord r = exported;
+        if (r != null && r.eg != null && i < r.eg.length) {
+            r.eg[i] = (byte) result;
+            vantage.data.Store.touch();
+        }
+    }
+
+    /** The tier slot of an event (0 when out of range). */
+    public int tier(int i) { return i < 0 || i >= ne ? 0 : eq[i]; }
+
+    /** Fills in an event recorded earlier (the opponent's reach on a hit, once it has been measured). */
+    public void update(int i, int tier, double reach) {
+        if (i < 0 || i >= ne) return;
+        eq[i] = (byte) tier;
+        er[i] = (float) (Math.round(reach * 100.0) / 100.0);
     }
 
     public void exportTo(FightRecord r, int maxT) {
@@ -153,5 +187,7 @@ public final class Track {
         }
         r.et = Arrays.copyOf(et, e); r.ek = Arrays.copyOf(ek, e);
         r.eq = Arrays.copyOf(eq, e); r.er = Arrays.copyOf(er, e);
+        r.eg = Arrays.copyOf(eg, e);
+        exported = r;
     }
 }

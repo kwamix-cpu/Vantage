@@ -30,6 +30,8 @@ public final class Replay3D {
         Mode(String label) { this.label = label; }
     }
 
+    /** How far the free camera may fly from the fighters while you're on a server. */
+    public static final double FREE_CAM_LIMIT = 12;
     public static final double[] SPEEDS = {0.25, 0.5, 1, 2, 4};
     private static final int ID_YOU = -7_310_001, ID_THEM = -7_310_002, ID_CAM = -7_310_003, ID_EXTRA = -7_310_010;
 
@@ -67,6 +69,12 @@ public final class Replay3D {
     public HitQuality lastTier;
     public double lastReach;
     public long lastHitShownAt;
+    /** Whether the last hit shown was a ghost hit (the server never registered it). */
+    public boolean lastGhost;
+    /** Their last hit on you: reach (-1 when it couldn't be measured), Track.T_* bits, when it was shown. */
+    public double lastTakenReach = -1;
+    public int lastTakenBits;
+    public long lastTakenShownAt;
 
     /** Where the fight's starting point is put in the world for this viewing. */
     public final double ax, ay, az;
@@ -438,6 +446,8 @@ public final class Replay3D {
 
     private void eventsBetween(double from, double to) {
         if (rec.et == null || to <= from) return;
+        boolean sound = speedIdx <= 2 && Prefs.Replay.SOUNDS.on();
+        boolean game = Prefs.Replay.SOUND_STYLE.i() == 0;
         for (int i = 0; i < rec.et.length; i++) {
             if (rec.et[i] <= from || rec.et[i] > to) continue;
             count(i);
@@ -445,9 +455,54 @@ public final class Replay3D {
                 lastTier = rec.eq != null ? HitQuality.byCode(rec.eq[i]) : HitQuality.NORMAL;
                 lastReach = rec.er != null ? rec.er[i] : 0;
                 lastHitShownAt = System.currentTimeMillis();
-                if (speedIdx <= 2) HitSounds.play(lastTier);
+                lastGhost = reg(i) == vantage.combat.HitReg.REG_GHOST;
+                if (sound) {
+                    if (game) {
+                        double[] p = pose(true, rec.et[i]);
+                        HitSounds.playGame(p[0], p[1] + 1, p[2], lastTier.crit(), lastTier.sprint(), lastTier == HitQuality.WEAK, lastGhost);
+                    } else {
+                        HitSounds.play(lastTier);
+                    }
+                }
+            } else if (rec.ek[i] == 1) {
+                int bits = rec.eq != null ? rec.eq[i] : 0;
+                lastTakenBits = bits;
+                lastTakenReach = (bits & Track.T_MEASURED) != 0 && rec.er != null ? rec.er[i] : -1;
+                lastTakenShownAt = System.currentTimeMillis();
+                if (sound && game) {
+                    double[] p = pose(false, rec.et[i]);
+                    HitSounds.playGame(p[0], p[1] + 1, p[2], (bits & Track.T_CRIT) != 0, (bits & Track.T_SPRINT) != 0, false);
+                }
             }
         }
+    }
+
+    /** Other players near the fight, and whether each is in view right now. */
+    public ReplayActor[] extras() { return extraActors; }
+
+    public boolean extraShown(int k) { return k >= 0 && k < extraShown.length && extraShown[k]; }
+
+    /** Whether the server registered hit event i (HitReg.REG_*; 0 when unknown or recorded before 1.3). */
+    public int reg(int i) { return rec.eg != null && i >= 0 && i < rec.eg.length ? rec.eg[i] : 0; }
+
+    /** Your ghost hits in this fight, and the hits whose registration is known. */
+    public int[] ghostCount() {
+        int ghost = 0, known = 0;
+        if (rec.eg != null) for (byte b : rec.eg) {
+            if (b == vantage.combat.HitReg.REG_GHOST) { ghost++; known++; }
+            else if (b == vantage.combat.HitReg.REG_OK) known++;
+        }
+        return new int[]{ghost, known};
+    }
+
+    /** The replay copy of you (false) or your opponent (true). */
+    public ReplayActor actor(boolean opp) { return opp ? them : you; }
+
+    /** Whether a fighter was crouching at time t. */
+    public boolean crouching(boolean opp, double t) {
+        if (rec.fl == null) return false;
+        int i = idx(t);
+        return i < rec.fl.length && (rec.fl[i] & (opp ? Track.F_OPP_CROUCH : Track.F_YOU_CROUCH)) != 0;
     }
 
     // ------------------------------------------------------------------ camera
@@ -492,6 +547,17 @@ public final class Replay3D {
                     camX += (fx * in.forward + rx * in.strafe) * speed;
                     camZ += (fz * in.forward + rz * in.strafe) * speed;
                     camY += in.up * speed;
+                }
+                // On a server, the free camera stays near the fight: an unlimited flying camera in a live
+                // world would work as a freecam (looking through walls, scouting), which servers ban.
+                if (!mc.hasSingleplayerServer()) {
+                    double dx = camX - mx, dy = camY - my, dz = camZ - mz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    if (d > FREE_CAM_LIMIT) {
+                        double k = FREE_CAM_LIMIT / d;
+                        camX = mx + dx * k;
+                        camY = my + dy * k;
+                        camZ = mz + dz * k;
+                    }
                 }
             }
             case ORBIT -> {

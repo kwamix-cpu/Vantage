@@ -94,8 +94,8 @@ public final class Prefs {
     }
 
     public static final class HitReg {
-        public static final BoolOption TCP_NODELAY = new BoolOption("hitreg.tcpNoDelay", "BetterHitReg",
-                "Keeps Nagle's algorithm off on your connection so hit packets are never held back. Checked every second.", true);
+        public static final BoolOption TCP_NODELAY = new BoolOption("hitreg.tcpNoDelay", "Connection check",
+                "Keeps vanilla's TCP_NODELAY setting on your own connection if something turns it off. Changes nothing the server sees.", true);
     }
 
     public static final class Opponents {
@@ -104,8 +104,8 @@ public final class Prefs {
     }
 
     public static final class Replay {
-        public static final IntOption CAPTURE_CHUNKS = new IntOption("replay.chunks", "Capture distance",
-                "How far around the fight blocks are recorded for the 3D replay", 8, 1, 8, 1, v -> v + (v == 1 ? " chunk" : " chunks"));
+        public static final IntOption CAPTURE_CHUNKS = new IntOption("replay.captureChunks", "Capture distance",
+                "How far around the fight blocks are recorded for the 3D replay. Further costs more memory during fights", 4, 1, 8, 1, v -> v + (v == 1 ? " chunk" : " chunks"));
         public static final IntOption CAPTURE_BELOW = new IntOption("replay.below", "Capture depth",
                 "How far below the fighters blocks are recorded", 32, 16, 64, 16, v -> v + " blocks");
         public static final IntOption CAPTURE_ABOVE = new IntOption("replay.above", "Capture height",
@@ -122,9 +122,16 @@ public final class Prefs {
         public static final IntOption ORBIT = new IntOption("replay.orbit", "Orbit distance",
                 "How far the orbit camera circles from the fight", 8, 3, 30, 1, v -> v + " blocks");
         public static final BoolOption NAMETAGS = new BoolOption("replay.nametags", "Names above players",
-                "Show names over the fighters in the 3D replay", true);
+                "Show small names over the players in the 3D replay", true);
         public static final BoolOption SOUNDS = new BoolOption("replay.sounds", "Hit sounds in replays",
                 "Play hit sounds as the replay reaches each hit", true);
+        public static final ChoiceOption SOUND_STYLE = new ChoiceOption("replay.soundStyle", "Replay hit sounds",
+                "The game's own combat sounds where each hit lands, or your hit tier sounds", 0,
+                "Game sounds", "Hit tier sounds");
+        public static final BoolOption HITBOXES = new BoolOption("replay.hitboxes", "Hitboxes",
+                "Draw both fighters' hitboxes in the 3D replay (B while watching)", true);
+        public static final BoolOption REACH_LINES = new BoolOption("replay.reachLines", "Reach lines",
+                "On each hit, a line from the attacker's eyes to the closest point they could reach, with the distance", true);
         public static final IntOption KEPT = new IntOption("replay.kept", "Replays kept",
                 "Older fights keep their stats but lose their replay", 30, 5, 150, 5, v -> v + " fights");
         public static final ChoiceOption VIDEO_FPS = new ChoiceOption("replay.videoFps", "Video frame rate",

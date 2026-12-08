@@ -10,7 +10,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.Connection;
 
 /**
- * "BetterHitReg": keeps Nagle's algorithm off (TCP_NODELAY on) on the socket to the server you play on,
+ * "Connection check" (called BetterHitReg before 1.3): keeps Nagle's algorithm off (TCP_NODELAY on) on the socket to the server you play on,
  * so small packets such as attacks leave the moment the game sends them.
  *
  * Vanilla already asks for TCP_NODELAY when it opens a connection, but only best effort (a failure is
@@ -57,7 +57,7 @@ public final class BetterHitReg {
             check(mc, pref == 1);
         } catch (Throwable t) {
             set("Check failed: " + t.getClass().getSimpleName(), Theme.BAD);
-            vantage.Vantage.LOG.debug("BetterHitReg check failed", t);
+            vantage.Vantage.LOG.debug("Connection check failed", t);
         }
     }
 
@@ -80,7 +80,7 @@ public final class BetterHitReg {
             socket.setTcpNoDelay(true);
             noDelay = socket.isTcpNoDelay();
             fixed = noDelay;
-            if (fixed) vantage.Vantage.LOG.info("BetterHitReg: TCP_NODELAY was off on the game connection; turned it back on");
+            if (fixed) vantage.Vantage.LOG.info("Connection check: TCP_NODELAY was off on the game connection; turned it back on");
         }
 
         if (!noDelay) {

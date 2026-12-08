@@ -11,13 +11,13 @@ import vantage.ui.Page;
 import vantage.ui.Theme;
 import vantage.ui.Widgets;
 
-/** BetterHitReg: sends your hits without delay, and shows how many of them the server accepted. */
+/** Connection check (BetterHitReg before 1.3): keeps vanilla's TCP_NODELAY on, and shows how many of them the server accepted. */
 public final class HitRegPage extends Page {
-    @Override public String title() { return "BetterHitReg"; }
+    @Override public String title() { return "Connection check"; }
 
     @Override public Theme.Icon icon() { return Theme.Icon.BOLT; }
 
-    @Override public String subtitle() { return "Faster hit packets and hit-registration stats"; }
+    @Override public String subtitle() { return "Keeps vanilla's network setting on, and shows which hits registered"; }
 
     private static String[] session() {
         int judged = HitReg.sOk + HitReg.sFail;
@@ -48,11 +48,25 @@ public final class HitRegPage extends Page {
         l.add(Widgets.option(Prefs.HitReg.TCP_NODELAY));
         l.add(new Widgets.InfoRow("Status", "Whether it is active on your current connection", BetterHitReg::status,
                 BetterHitReg::color));
-        l.add(new Widgets.Note(() -> "How it works: Nagle's algorithm holds small packets back for a moment so it can bundle "
-                + "them together, and attack packets are tiny. Minecraft already asks for it to be off, but only best effort, "
-                + "and proxy or network mods can turn it back on. BetterHitReg turns it off when you join and checks your "
-                + "connection every second, so each hit leaves the moment the game sends it. The game still sends attacks "
-                + "on its 20-per-second tick, so a click can wait up to 50 ms before it is sent; that part is vanilla."));
+        l.add(new Widgets.Note(() -> "What it does: vanilla Minecraft already turns Nagle's algorithm off (TCP_NODELAY) on "
+                + "your connection, so small packets like attacks aren't held back to be bundled. It only tries once, though, "
+                + "and a proxy or network mod can turn it back on. Connection check looks at your own socket every second and puts "
+                + "vanilla's setting back if it changed. On a normal setup it changes nothing at all."));
+        l.end();
+
+        l.card("Is it fair? Can it flag an anticheat?");
+        l.add(new Widgets.Note(() -> "It does not change anything the server sees or judges. Your packets, their order, "
+                + "timing, reach, click speed and hitboxes are all exactly vanilla. It does not resend hits, fake hits, "
+                + "delay or speed up the game, or touch the server's hit registration. The game still sends attacks on its "
+                + "normal 20-per-second tick."));
+        l.add(new Widgets.Note(() -> "TCP_NODELAY is a setting on your own computer's side of the connection, and it's "
+                + "the same one the unmodded game uses. The server can't see it, so there's nothing for an anticheat to "
+                + "flag, and it gives no advantage over a vanilla player whose connection is working normally."));
+        l.add(new Widgets.Note(() -> "The registration stats below only watch what already happened (the opponent's hurt "
+                + "animation) and never send anything."));
+        l.add(new Widgets.Note(() -> "Server rules still come first: some servers ban client mods by name or only allow "
+                + "approved ones. If a server you play on is strict, check its allowed-mods list, or switch this off. The stats "
+                + "and replays keep working without it."));
         l.end();
 
         int[] good = {Theme.GOOD, Theme.BAD, Theme.INFO, Theme.INFO, Theme.WARN, Theme.LABEL};

@@ -3,8 +3,6 @@ package vantage.ui.pages;
 import net.minecraft.client.Minecraft;
 import vantage.data.FightRecord;
 import vantage.data.Store;
-import vantage.replay.FightExport;
-import vantage.replay.MapScreen;
 import vantage.replay.Replay3D;
 import vantage.ui.Layout;
 import vantage.ui.MenuScreen;
@@ -34,12 +32,7 @@ public final class FightsPage extends Page {
         if (why != null) s.toast(why);
     }
 
-    static void map(MenuScreen s, FightRecord f) {
-        if (!f.hasReplay()) { s.toast("This fight has no recording any more."); return; }
-        Mc.setScreen(new MapScreen(s, f));
-    }
-
-    /** Copies a link to this fight on the stats page (the offline HTML file is still /vantage share). */
+    /** Copies a link to this fight on the stats page. */
     static void page(MenuScreen s, FightRecord f) {
         if (vantage.share.ShareLinks.share(vantage.share.ShareLinks.fight(f), "Fight")) s.toast("Link copied. Paste it anywhere.");
     }
@@ -59,39 +52,59 @@ public final class FightsPage extends Page {
         List<FightRecord> list = new ArrayList<>();
         for (FightRecord f : Store.fights()) if (shown(f)) list.add(f);
         int[] r = Store.record(filter == 3);
-        l.card(list.size() + (list.size() == 1 ? " fight" : " fights"), r[0] + "W " + r[1] + "L");
-        if (list.isEmpty()) l.add(new Widgets.Note(() -> filter == 0 ? "No fights yet. Hit a player to start one." : "No fights match this filter."));
+        // Manage sits beside the list when there's room, so delete and share are always in reach
+        boolean side = !Store.fights().isEmpty() && l.fullWidth() >= 360;
+        Layout main = l, tools = l;
+        Layout[] cols = null;
+        if (side) {
+            cols = l.split(0.74f);
+            main = cols[0];
+            tools = cols[1];
+        }
+        main.card(list.size() + (list.size() == 1 ? " fight" : " fights"), r[0] + "W " + r[1] + "L");
+        if (list.isEmpty()) main.add(new Widgets.Note(() -> filter == 0 ? "No fights yet. Hit a player to start one." : "No fights match this filter."));
         int shown = 0;
         for (FightRecord f : list) {
-            if (shown++ >= 100) { l.add(new Widgets.Note(() -> "Showing the latest 100.")); break; }
-            l.add(new FightRow(f, s, true));
+            if (shown++ >= 100) { main.add(new Widgets.Note(() -> "Showing the latest 100.")); break; }
+            main.add(new FightRow(f, s, true));
         }
-        l.end();
+        main.end();
 
         if (!Store.fights().isEmpty()) {
-            l.card("Manage");
-            l.add(new Widgets.ActionRow("Delete every fight", "Removes all saved fights and their replays. Opponents are kept.",
-                    confirmClear ? "Sure?" : "Delete", false, () -> {
+            Runnable deleteAll = () -> {
                 if (!confirmClear) { confirmClear = true; s.requestRebuild(); return; }
                 confirmClear = false;
                 Store.clearFights();
                 s.toast("Every fight was deleted.");
                 s.requestRebuild();
-            }));
-            l.add(new Widgets.ActionRow("Fight pages folder", "Shareable pages are saved here", "Open", false,
-                    () -> FightExport.open(FightExport.dir())));
-            l.add(new Widgets.ActionRow("Share all stats", "Copies a link to your stats page with every fight shown here",
-                    "Copy link", false, () -> {
+            };
+            Runnable shareAll = () -> {
                 if (vantage.share.ShareLinks.share(vantage.share.ShareLinks.stats(filter == 3), "Stats")) s.toast("Stats link copied.");
-            }));
-
-            l.end();
+            };
+            if (side) {
+                // compact column beside the list: one button each, always next to your fights
+                tools.card("Manage");
+                tools.add(new Widgets.Button("Share stats", Theme.Icon.PAGE, true, shareAll));
+                tools.add(new Widgets.Note(() -> "Copies a link with every fight shown here."));
+                tools.add(new Widgets.Button(() -> confirmClear ? "Sure? Click again" : "Delete all", Theme.Icon.TRASH, false,
+                        () -> true, deleteAll));
+                tools.add(new Widgets.Note(() -> "Right-click a fight to delete just that one."));
+                tools.end();
+            } else {
+                tools.card("Manage");
+                tools.add(new Widgets.ActionRow("Delete every fight", "Removes all saved fights and their replays. Opponents are kept.",
+                        confirmClear ? "Sure?" : "Delete", false, deleteAll));
+                tools.add(new Widgets.ActionRow("Share all stats", "Copies a link to your stats page with every fight shown here",
+                        "Copy link", false, shareAll));
+                tools.end();
+            }
         }
+        if (cols != null) l.join(cols);
     }
 
     /** One fight: result, opponent, key stats, and replay buttons. */
     static final class FightRow extends Widget {
-        private static final int BW = 40;
+        private static final int WIDE_BW = 40, SLIM_BW = 18;
         final FightRecord f;
         final MenuScreen s;
         final boolean deletable;
@@ -103,7 +116,12 @@ public final class FightsPage extends Page {
             this.deletable = deletable;
         }
 
-        private int bx(int i) { return x + w - 6 - (3 - i) * (BW + 3); }
+        /** Narrow rows (list beside the Manage column) get icon-only buttons; the tooltips still say what they do. */
+        private boolean slim() { return w < 380; }
+
+        private int bw() { return slim() ? SLIM_BW : WIDE_BW; }
+
+        private int bx(int i) { return x + w - 6 - (2 - i) * (bw() + 3); }
 
         @Override public void render(Ctx c) {
             Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
@@ -113,23 +131,29 @@ public final class FightsPage extends Page {
             Theme.centered(c.g, c.font, f.resultText(), x + 26, y + 7, f.resultColor());
             int tx = x + 52, maxW = bx(0) - tx - 6;
             Theme.text(c.g, c.font, Theme.fit(c.font, f.opponent, maxW), tx, y + 6, Theme.TEXT);
-            String stats = f.hitsDealt + " hits · " + (f.accuracy() < 0 ? "-" : f.accuracy() + "%") + " acc · "
+            String stats = slim()
+                    ? f.hitsDealt + " hits · " + (f.accuracy() < 0 ? "-" : f.accuracy() + "%") + " · "
+                    + String.format("%.2f", f.reachAvg) + " reach · " + Theme.clock(f.durationMs)
+                    : f.hitsDealt + " hits · " + (f.accuracy() < 0 ? "-" : f.accuracy() + "%") + " acc · "
                     + String.format("%.2f", f.reachAvg) + " reach · " + f.bestCombo + " combo · " + Theme.clock(f.durationMs);
             Theme.text(c.g, c.font, Theme.fit(c.font, stats, maxW), tx, y + 19, Theme.DIM);
             Theme.right(c.g, c.font, Theme.ago(f.start), bx(0) - 6, y + 6, Theme.fade(Theme.DIM, 0.8f));
             button(c, 0, "3D", Theme.Icon.PLAY, f.has3d());
-            button(c, 1, "Map", Theme.Icon.MAP, f.hasReplay());
-            button(c, 2, "Page", Theme.Icon.PAGE, true);
+            button(c, 1, "Link", Theme.Icon.PAGE, true);
         }
 
         private void button(Ctx c, int i, String text, Theme.Icon icon, boolean enabled) {
-            int bx = bx(i), by = y + 9;
+            int bx = bx(i), by = y + 9, BW = bw();
             boolean hot = enabled && Theme.inside(c.mx, c.my, bx, by, BW, 16);
             int bg = !enabled ? Theme.fade(Theme.CONTROL, 0.5f) : i == 0 ? (hot ? Theme.lighten(Theme.accent()) : Theme.accent()) : hot ? Theme.lighten(Theme.CONTROL) : Theme.CONTROL;
             Theme.box(c.g, bx, by, BW, 16, bg);
             int col = enabled ? Theme.TEXT : Theme.OFF;
-            Theme.icon(c.g, icon, bx + 5, by + 4, col);
-            Theme.text(c.g, c.font, text, bx + 15, by + 4, col);
+            if (slim()) {
+                Theme.icon(c.g, icon, bx + (BW - 8) / 2, by + 4, col);
+            } else {
+                Theme.icon(c.g, icon, bx + 5, by + 4, col);
+                Theme.text(c.g, c.font, text, bx + 15, by + 4, col);
+            }
         }
 
         @Override public boolean click(Ctx c, int b) {
@@ -149,20 +173,18 @@ public final class FightsPage extends Page {
                 clickSound();
                 return true;
             }
-            int by = y + 9;
+            int by = y + 9, BW = bw();
             if (Theme.inside(c.mx, c.my, bx(0), by, BW, 16) && f.has3d()) { clickSound(); watch3d(s, f); return true; }
-            if (Theme.inside(c.mx, c.my, bx(1), by, BW, 16) && f.hasReplay()) { clickSound(); map(s, f); return true; }
-            if (Theme.inside(c.mx, c.my, bx(2), by, BW, 16)) { clickSound(); page(s, f); return true; }
+            if (Theme.inside(c.mx, c.my, bx(1), by, BW, 16)) { clickSound(); page(s, f); return true; }
             return false;
         }
 
         @Override public String tooltip(Ctx c) {
-            int by = y + 9;
+            int by = y + 9, BW = bw();
             if (Theme.inside(c.mx, c.my, x + 6, y + 5, 40, 12)) return "Click to correct the result (ended, win, loss)";
             if (Theme.inside(c.mx, c.my, bx(0), by, BW, 16))
                 return f.has3d() ? "Watch the fight in 3D, in the world" : "This fight was recorded before 3D replays existed";
-            if (Theme.inside(c.mx, c.my, bx(1), by, BW, 16)) return "Top-down map replay";
-            if (Theme.inside(c.mx, c.my, bx(2), by, BW, 16)) return "Save a page you can open in a browser and send to friends";
+            if (Theme.inside(c.mx, c.my, bx(1), by, BW, 16)) return "Copy a link to this fight's stats page to send to friends";
             return null;
         }
     }

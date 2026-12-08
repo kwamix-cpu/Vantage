@@ -22,7 +22,7 @@ and old links keep working.
   `/vantage site default` goes back to this one.
 
 Links are kept under 1,900 characters so they fit in one Discord message. When a fight
-has too much detail, the replay path and then the event list are thinned to fit. The
+has too much detail, the event list is thinned to fit. The
 headline numbers are always exact, and the page says when something was thinned.
 
 ## Pages settings (already done once)

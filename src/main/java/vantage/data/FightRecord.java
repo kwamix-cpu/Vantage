@@ -22,12 +22,15 @@ public final class FightRecord {
     public double reachAvg, reachMax, damageTaken;
     public double missReachAvg, missReachMax;
     public int overReach;
+    // the opponent's reach on hits they landed on you, ping-corrected (OppReach); 0 in fights before 1.3
+    public int oppReachN, oppLongHits;
+    public double oppReachAvg, oppReachMax;
     public int resetsOk, resetsTried;
     public int[] resetMs;                // each jump reset attempt: jump time minus hit time, in ms (negative = early)
     public int intervalAvg;
     public int[] aim = new int[4];       // center, edge, high, low
 
-    // BetterHitReg
+    // hit registration (Connection check page)
     public int regOk, regFail, regCooldown, regDelay;
 
     // Where the fight happened. Local only: removed from shared pages.
@@ -49,6 +52,7 @@ public final class FightRecord {
     public byte[] ek;                    // 0 hit, 1 taken, 2 miss, 3 jump reset ok, 4 jump reset failed
     public byte[] eq;                    // hit tier (HitQuality) for hits
     public float[] er;                   // reach for hits
+    public byte[] eg;                    // your hits: did the server register them? 0 unknown, 1 yes, 2 ghost hit, 3 their hit cooldown (HitReg.REG_*)
 
     public transient volatile Arena arenaLive;
     /** The arena being built and written on the IO thread right after the fight; null once done or released. */
@@ -75,7 +79,7 @@ public final class FightRecord {
         t = null; px = null; py = null; pz = null; ox = null; oy = null; oz = null;
         pyaw = null; oyaw = null; ppitch = null; opitch = null; phead = null; ohead = null;
         fl = null; pi = null; oi = null; items = null; pGear = null; oGear = null; extras = null;
-        et = null; ek = null; eq = null; er = null;
+        et = null; ek = null; eq = null; er = null; eg = null;
         liveGearYou = null; liveGearOpp = null;
         Arena.delete(arena);
         arena = null;

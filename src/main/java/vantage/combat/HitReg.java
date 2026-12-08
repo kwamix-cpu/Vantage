@@ -11,7 +11,7 @@ import java.util.Iterator;
 import java.util.Map;
 
 /**
- * BetterHitReg statistics: did each hit you landed on your screen actually register on the server?
+ * Hit registration statistics (Connection check page): did each hit you landed on your screen actually register on the server?
  *
  * Every hit on a player waits for the server's answer, which is the opponent's hurt animation starting
  * (the server sends it for every hit it accepts). Answered in time: registered, and the wait is the
@@ -20,7 +20,10 @@ import java.util.Map;
  * counted on their own, because the server ignores those by design.
  */
 public final class HitReg {
-    private record Pending(long at, Player target) {}
+    /** Results passed to a hit's listener. */
+    public static final int REG_OK = 1, REG_GHOST = 2, REG_COOLDOWN = 3;
+
+    private record Pending(long at, Player target, java.util.function.IntConsumer done) {}
 
     private static final ArrayDeque<Pending> pending = new ArrayDeque<>();
     private static final Map<Integer, Integer> prevHurt = new HashMap<>();
@@ -50,16 +53,17 @@ public final class HitReg {
     public static int delayAvg() { return ok == 0 ? 0 : (int) (delaySum / ok); }
     public static int sDelayAvg() { return sOk == 0 ? 0 : (int) (sDelaySum / sOk); }
 
-    /** You hit a player on your screen. */
-    public static void onHit(Player target) {
+    /** You hit a player on your screen. {@code done} hears REG_OK, REG_GHOST or REG_COOLDOWN (may be null). */
+    public static void onHit(Player target, java.util.function.IntConsumer done) {
         long now = System.currentTimeMillis();
         if (target.hurtTime > 0) {
             // still in their hit cooldown from the last hit: the server ignores this one by design
             cooldown++;
             sCooldown++;
+            report(done, REG_COOLDOWN);
             return;
         }
-        pending.add(new Pending(now, target));
+        pending.add(new Pending(now, target, done));
         prevHurt.putIfAbsent(target.getId(), target.hurtTime);
     }
 
@@ -110,11 +114,22 @@ public final class HitReg {
                 sDelaySum += d;
                 lastDelay = d;
                 it.remove();
+                report(p.done(), REG_OK);
             } else if (now - p.at() > timeout(mc)) {
                 fail++;
                 sFail++;
                 it.remove();
+                report(p.done(), REG_GHOST);
             }
+        }
+    }
+
+    private static void report(java.util.function.IntConsumer done, int result) {
+        if (done == null) return;
+        try {
+            done.accept(result);
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("hit registration listener failed", t);
         }
     }
 

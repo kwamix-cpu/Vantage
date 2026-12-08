@@ -143,9 +143,9 @@ public final class ShareCodec {
             }
         }
 
-        // top-down path: evenly spaced samples, quarter blocks, as gaps from the previous point
-        int n = r.hasReplay() ? Math.min(pathPoints, r.t.length) : 0;
-        if (n < 2) n = 0;
+        // top-down path: no longer sent (the page dropped its top-down replay in 1.3), which keeps links
+        // short. The count stays in the format as 0, so older pages still read new links.
+        int n = 0;
         o.u(n);
         if (n > 0) {
             int[] idx = spread(r.t.length, n);

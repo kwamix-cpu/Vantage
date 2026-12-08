@@ -1,8 +1,11 @@
 package vantage.replay;
 
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -22,12 +25,15 @@ import java.util.Set;
  * - Sections are re-read in rotation (the ones the fighters stand in every tick); anything placed or
  *   broken is logged with its time, so the replay builds and breaks blocks in step with the fight.
  *
- * All of this runs under a small time budget per tick, so a big capture never causes a lag spike.
+ * All of this runs under a small time budget per tick (about 1.5 ms in all), so a big capture never
+ * causes a lag spike. Sections are read straight from the chunk (no per-block world lookups) and block
+ * ids come from an int table (no boxing), which keeps the garbage collector quiet during a fight.
  */
 public final class WorldTape {
-    private static final int MAX_SECTIONS = 3200;
-    private static final long CAPTURE_BUDGET_NS = 2_000_000;  // per tick
-    private static final int NEAR_DIFF_PER_TICK = 4, FAR_DIFF_PER_TICK = 2;
+    private static final int MAX_SECTIONS = 1600;
+    private static final long CAPTURE_BUDGET_NS = 800_000;    // new sections, per tick
+    private static final long TOTAL_BUDGET_NS = 1_500_000;    // everything, per tick (hot sections always run)
+    private static final int NEAR_DIFF_PER_TICK = 3, FAR_DIFF_PER_TICK = 1;
     private static final int MAX_CHANGES = 80_000;
 
     private static final class Sec {
@@ -45,7 +51,8 @@ public final class WorldTape {
     private final List<Sec> order = new ArrayList<>();
     private final ArrayDeque<Long> want = new ArrayDeque<>();
     private final Set<Long> wanted = new HashSet<>();
-    private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+    /** Game-wide block state id -> palette id + 1 (0 = not seen yet). */
+    private int[] fast = new int[4096];
     private final long[] lastCentre = {Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE};
     private final List<Sec> hot = new ArrayList<>();
     private final List<Sec> near = new ArrayList<>();
@@ -80,12 +87,19 @@ public final class WorldTape {
     }
 
     private int id(BlockState s) {
+        int g = Block.BLOCK_STATE_REGISTRY.getId(s);
+        if (g >= 0 && g < fast.length && fast[g] != 0) return fast[g] - 1;
         Integer i = ids.get(s);
-        if (i != null) return i;
-        if (palette.size() >= 30_000) return 0;
-        i = palette.size();
-        palette.add(Arena.encode(s));
-        ids.put(s, i);
+        if (i == null) {
+            if (palette.size() >= 30_000) return 0;
+            i = palette.size();
+            palette.add(Arena.encode(s));
+            ids.put(s, i);
+        }
+        if (g >= 0 && g < 1 << 20) {
+            if (g >= fast.length) fast = Arrays.copyOf(fast, Math.max(g + 1, fast.length * 2));
+            fast[g] = i + 1;
+        }
         return i;
     }
 
@@ -139,10 +153,14 @@ public final class WorldTape {
     }
 
     public void tick(int tMs) {
-        // copy newly wanted sections, within the time budget (at least two per tick)
         long startNs = System.nanoTime();
+        // the sections the fighters stand in: every tick, so blocks placed under them are timed right
+        for (Sec s : hot) read(s, tMs);
+        hot.clear();
+        // copy newly wanted sections, within the time budget (at least one per tick)
+        long capStart = System.nanoTime();
         int done = 0;
-        while (!want.isEmpty() && (done < 2 || System.nanoTime() - startNs < CAPTURE_BUDGET_NS)) {
+        while (!want.isEmpty() && (done < 1 || System.nanoTime() - capStart < CAPTURE_BUDGET_NS)) {
             long k = want.poll();
             wanted.remove(k);
             int sx = (int) (k >> 42), sz = (int) (k << 22 >> 42), sy = (int) (k << 44 >> 44);
@@ -153,15 +171,14 @@ public final class WorldTape {
             order.add(s);
             done++;
         }
-        // look for placed and broken blocks
-        for (Sec s : hot) read(s, tMs);
-        hot.clear();
-        for (int n = 0; n < NEAR_DIFF_PER_TICK && n < near.size(); n++) {
+        // look for placed and broken blocks further out, while there is time left this tick
+        int n = 0;
+        for (; n < NEAR_DIFF_PER_TICK && n < near.size() && System.nanoTime() - startNs < TOTAL_BUDGET_NS; n++) {
             read(near.get((nearCursor + n) % near.size()), tMs);
         }
-        nearCursor += NEAR_DIFF_PER_TICK;
+        nearCursor += n;
         near.clear();
-        for (int n = 0; n < FAR_DIFF_PER_TICK && !order.isEmpty(); n++) {
+        for (n = 0; n < FAR_DIFF_PER_TICK && !order.isEmpty() && System.nanoTime() - startNs < TOTAL_BUDGET_NS; n++) {
             farCursor = (farCursor + 1) % order.size();
             read(order.get(farCursor), tMs);
         }
@@ -172,12 +189,19 @@ public final class WorldTape {
         boolean first = tMs < 0;
         if (!first && !level.getChunkSource().hasChunk(s.x >> 4, s.z >> 4)) return; // unloaded is not a change
         short[] cur = s.cur;
+        LevelChunkSection sec = section(s);
+        // outside the world's height reads as void air, like Level.getBlockState; an empty section as air
+        short empty = sec == null ? (short) id(Blocks.VOID_AIR.defaultBlockState())
+                : sec.hasOnlyAir() ? (short) id(Blocks.AIR.defaultBlockState()) : -1;
+        if (first && empty >= 0) {
+            Arrays.fill(cur, empty);
+            return;
+        }
         int i = 0;
         for (int y = 0; y < 16; y++) {
             for (int z = 0; z < 16; z++) {
                 for (int x = 0; x < 16; x++, i++) {
-                    pos.set(s.x + x, s.y + y, s.z + z);
-                    short v = (short) id(level.getBlockState(pos));
+                    short v = empty >= 0 ? empty : (short) id(sec.getBlockState(x, y, z));
                     if (first) {
                         cur[i] = v;
                     } else if (cur[i] != v) {
@@ -189,6 +213,14 @@ public final class WorldTape {
                 }
             }
         }
+    }
+
+    /** The chunk section behind a Sec, or null when it lies outside the world's height. */
+    private LevelChunkSection section(Sec s) {
+        LevelChunk c = level.getChunk(s.x >> 4, s.z >> 4);
+        int idx = c.getSectionIndexFromSectionY(s.y >> 4);
+        if (idx < 0 || idx >= c.getSections().length) return null;
+        return c.getSection(idx);
     }
 
     private void log(int t, int x, int y, int z, short v) {

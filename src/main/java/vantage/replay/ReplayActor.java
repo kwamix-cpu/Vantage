@@ -168,7 +168,7 @@ public final class ReplayActor extends AbstractClientPlayer {
 
     @Override
     public boolean shouldShowName() {
-        return !camera && Prefs.Replay.NAMETAGS.on();
+        return false; // names are drawn small by ReplayOverlay instead of the game's big name tags
     }
 
     public void despawn() {

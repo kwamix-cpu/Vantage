@@ -22,9 +22,11 @@ import vantage.compat.VScreen;
  *
  * P or K: play/pause - Left/Right: seek 2 s - 1 to 5: camera - WASD, Space, Shift: fly (free camera)
  * Ctrl: fly faster - drag: look around - scroll: fly speed / orbit distance - F: flip broadcast side
- * H: hide controls - V: record MP4 - R: restart - Esc: exit
+ * H: hide controls - V: record MP4 - R: restart - B: hitboxes - N: reach lines - Esc: exit
  */
 public class Replay3DScreen extends VScreen {
+    /** Ghost hits (hits the server never registered) are violet everywhere in the replay. */
+    static final int GHOST = 0xFFB197FC;
     private static final String[] SPEED_LABELS = {"0.25x", "0.5x", "1x", "2x", "4x"};
 
     /** Movement keys held this frame, for the free camera. */
@@ -129,6 +131,7 @@ public class Replay3DScreen extends VScreen {
         lastNanos = now;
         r.frame(Minecraft.getInstance(), dt, input());
 
+        ReplayOverlay.draw(g, font, r, width, height, delta);
         drawVanilla(g, mx, my, delta);
 
         // a recording ends one second after the fight does
@@ -155,6 +158,8 @@ public class Replay3DScreen extends VScreen {
             g.text(font, notice, width / 2 - nw / 2 + 6, 33, Theme.WARN, true);
         }
 
+        drawWinner(g);
+
         if (hideUi) {
             String h = "H shows the controls";
             g.text(font, h, width - 8 - font.width(h), height - 14, 0x80FFFFFF, true);
@@ -164,6 +169,7 @@ public class Replay3DScreen extends VScreen {
         drawHeader(g, mx, my);
         drawChips(g);
         drawHitPill(g);
+        drawTakenPill(g);
         drawBar(g, mx, my);
     }
 
@@ -183,7 +189,8 @@ public class Replay3DScreen extends VScreen {
         g.text(font, "x", width - 19, 12, Theme.TEXT, true);
 
         String hint = switch (r.mode) {
-            case FREE -> "WASD fly · Space/Shift up/down · Ctrl faster · drag to look · scroll: speed " + Prefs.Replay.FLY_SPEED.i();
+            case FREE -> "WASD fly · Space/Shift up/down · Ctrl faster · drag to look · scroll: speed " + Prefs.Replay.FLY_SPEED.i()
+                    + (Minecraft.getInstance().hasSingleplayerServer() ? "" : " · stays within 12 blocks of the fight on servers");
             case ORBIT -> "Circling the fight · scroll: distance " + Prefs.Replay.ORBIT.i();
             case BROADCAST -> "Side-on TV angle · F flips side";
             case YOU -> "Through your eyes";
@@ -237,6 +244,61 @@ public class Replay3DScreen extends VScreen {
         chip(g, 8, 34, "Hits " + r.hits, Theme.HITS);
         chip(g, 8, 48, "Combo " + r.combo, Theme.accentSoft());
         chip(g, 8, 62, "Taken " + r.taken, Theme.BAD);
+        FightRecord rec = r.rec;
+        if (rec.oppReachN > 0) {
+            String t = String.format("Their reach avg %.2f  max %.2f", rec.oppReachAvg, rec.oppReachMax)
+                    + (rec.oppLongHits > 0 ? "  · " + rec.oppLongHits + " long" : "");
+            chip(g, 8, 76, t, rec.oppLongHits > 0 ? Theme.BAD : Theme.LABEL);
+        }
+        int[] gc = r.ghostCount();
+        int chipY = rec.oppReachN > 0 ? 90 : 76;
+        if (gc[1] > 0) {
+            chip(g, 8, chipY, "Ghost hits " + gc[0] + " of " + gc[1], gc[0] > 0 ? GHOST : Theme.LABEL);
+            chipY += 14;
+        }
+        String keys = "B hitboxes " + (Prefs.Replay.HITBOXES.on() ? "on" : "off") + " · N reach lines " + (Prefs.Replay.REACH_LINES.on() ? "on" : "off");
+        chip(g, 8, chipY, keys, Theme.DIM);
+    }
+
+    /** Who won, once the replay reaches the moment the fight ended. */
+    private void drawWinner(Gfx g) {
+        FightRecord rec = r.rec;
+        double since = r.playhead - rec.durationMs;
+        if (since < 0) return;
+        float a = (float) Math.min(1, since / 300.0);
+        String you = r.actor(false).getName().getString();
+        String title = rec.result == FightRecord.WIN ? you + " WINS"
+                : rec.result == FightRecord.LOSS ? rec.opponent + " WINS" : "FIGHT OVER";
+        int color = rec.result == FightRecord.WIN ? Theme.GOOD : rec.result == FightRecord.LOSS ? Theme.BAD : Theme.LABEL;
+        String sub = r.hits + " hits · " + r.taken + " taken · " + Theme.clock(rec.durationMs);
+        int tw = font.width(title) * 2, sw = font.width(sub);
+        int w = Math.max(tw, sw) + 28, h = 44, x = width / 2 - w / 2, y = height / 2 - 70;
+        Theme.box(g, x, y, w, h, Theme.fade(Theme.floating(0xE0101318), a));
+        Theme.topEdge(g, x, y, w, h, 2, Theme.fade(color, a));
+        g.push();
+        g.translate(width / 2f - tw / 2f, y + 8);
+        g.scale(2f, 2f);
+        g.text(font, title, 0, 0, Theme.fade(color, a), true);
+        g.pop();
+        g.text(font, sub, width / 2 - sw / 2, y + 30, Theme.fade(Theme.LABEL, a), true);
+    }
+
+    /** Their hit on you: the reach it was measured at (red when long), under your own hit pill. */
+    private void drawTakenPill(Gfx g) {
+        if (r.lastTakenShownAt == 0) return;
+        long age = System.currentTimeMillis() - r.lastTakenShownAt;
+        if (age < 0 || age > 900) return;
+        float a = age < 600 ? 1f : 1f - (age - 600) / 300f;
+        boolean measured = r.lastTakenReach >= 0;
+        boolean isLong = (r.lastTakenBits & Track.T_LONG) != 0;
+        String how = (r.lastTakenBits & Track.T_CRIT) != 0 ? "CRIT" : (r.lastTakenBits & Track.T_SPRINT) != 0 ? "SPRINT" : "HIT";
+        String text = (measured ? String.format("%.2f", r.lastTakenReach) : ReplayOverlay.whyNot(r.lastTakenBits)) + "  " + r.rec.opponent + " " + how
+                + (isLong ? "  LONG REACH" : "");
+        int color = isLong ? Theme.BAD : measured ? 0xFFFF922B : Theme.DIM;
+        int w = font.width(text) + 12, x = width / 2 - w / 2, y = height / 2 + 40;
+        Theme.box(g, x, y, w, 13, Theme.fade(Theme.floating(0xE0101318), a));
+        Theme.leftEdge(g, x, y, w, 13, 2, Theme.fade(color, a));
+        g.text(font, text, x + 7, y + 3, Theme.fade(color, a), true);
     }
 
     private void chip(Gfx g, int x, int y, String text, int color) {
@@ -250,7 +312,7 @@ public class Replay3DScreen extends VScreen {
         long age = System.currentTimeMillis() - r.lastHitShownAt;
         if (age < 0 || age > 900) return;
         float a = age < 600 ? 1f : 1f - (age - 600) / 300f;
-        String text = String.format("%.2f  %s", r.lastReach, r.lastTier.label);
+        String text = String.format("%.2f  %s", r.lastReach, r.lastTier.label) + (r.lastGhost ? "  · GHOST HIT" : "");
         int w = font.width(text) + 12, x = width / 2 - w / 2, y = height / 2 + 24;
         Theme.box(g, x, y, w, 13, Theme.fade(Theme.floating(0xE0101318), a));
         Theme.leftEdge(g, x, y, w, 13, 2, Theme.fade(r.lastTier.color(), a));
@@ -270,7 +332,14 @@ public class Replay3DScreen extends VScreen {
                 int k = r.rec.ek[i];
                 int col = k == 0 ? (r.rec.eq != null ? HitQuality.byCode(r.rec.eq[i]).color() : Theme.GOOD)
                         : k == 1 ? Theme.BAD : k == 3 ? Theme.INFO : Theme.DIM;
-                g.fill(x, tlY - 2, x + 1, tlY + 8, col);
+                boolean longHit = k == 1 && r.rec.eq != null && (r.rec.eq[i] & Track.T_LONG) != 0;
+                boolean ghost = k == 0 && r.reg(i) == vantage.combat.HitReg.REG_GHOST;
+                if (longHit) g.fill(x - 1, tlY - 5, x + 2, tlY + 11, Theme.BAD); // long reach on you: taller mark
+                else if (ghost) { // ghost hit: a violet mark with a dot above it
+                    g.fill(x, tlY - 2, x + 1, tlY + 8, GHOST);
+                    g.fill(x - 1, tlY - 6, x + 2, tlY - 3, GHOST);
+                }
+                else g.fill(x, tlY - 2, x + 1, tlY + 8, col);
             }
         }
         g.fill(tlX + prog - 1, tlY - 3, tlX + prog + 1, tlY + 9, Theme.TEXT);
@@ -384,6 +453,8 @@ public class Replay3DScreen extends VScreen {
             case 72 -> hideUi = !hideUi;                                   // H
             case 86 -> toggleRecording();                                  // V: record video
             case 70 -> r.flipBroadcastSide();                              // F
+            case 66 -> Prefs.Replay.HITBOXES.toggle();                     // B: hitboxes
+            case 78 -> Prefs.Replay.REACH_LINES.toggle();                  // N: reach lines
             case 49, 50, 51, 52, 53 -> r.setMode(Replay3D.Mode.values()[key - 49]); // 1-5
             default -> { return false; }                 // Esc closes
         }

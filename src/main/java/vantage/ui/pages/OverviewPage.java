@@ -56,8 +56,7 @@ public final class OverviewPage extends Page {
         } else {
             l.add(new FightsPage.FightRow(last, s, false));
             l.row(new Widgets.Button("Watch in 3D", Theme.Icon.PLAY, true, () -> FightsPage.watch3d(s, last)),
-                    new Widgets.Button("Map", Theme.Icon.MAP, false, () -> FightsPage.map(s, last)),
-                    new Widgets.Button("Share page", Theme.Icon.PAGE, false, () -> FightsPage.page(s, last)));
+                    new Widgets.Button("Copy link", Theme.Icon.PAGE, false, () -> FightsPage.page(s, last)));
         }
         l.end();
 
