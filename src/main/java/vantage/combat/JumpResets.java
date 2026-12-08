@@ -9,7 +9,7 @@ import vantage.config.Prefs;
  *
  * A jump reset is jumping right as a hit lands, so the jump cancels part of the knockback. Each
  * attempt is scored by the gap between the hit and the jump (jump time minus hit time):
- * - OK: from the hit (0 ms) to the success window (5 ms by default, 0-300 ms in Combat settings)
+ * - OK: from the hit (0 ms) to the success window (300 ms by default, adjustable 0-300 ms in Combat settings)
  * - LATE: after the window
  * - EARLY: before the hit (up to 200 ms before it)
  * Attempts are captured from 0 to 300 ms after the hit (and up to 200 ms before it); a jump further
