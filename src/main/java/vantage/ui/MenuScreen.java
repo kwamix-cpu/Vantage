@@ -34,6 +34,11 @@ public class MenuScreen extends VScreen {
     private Widget pressed;
     private Widget popover;
     private int wx, wy, ww, wh, cx, cy, cw, ch;  // window and content area
+    /** Menu scale: everything is drawn k times the game's GUI size, in a vw x vh space. */
+    private float k = 1;
+    private int vw, vh;
+    /** The smallest space the menu is laid out in; a scale that would leave less is lowered. */
+    private static final int MIN_W = 440, MIN_H = 280;
     private double scroll, scrollTarget;
     private int contentH;
     private long lastNanos = System.nanoTime();
@@ -80,8 +85,8 @@ public class MenuScreen extends VScreen {
 
     /** Opens a popover (given in screen coordinates), kept inside the screen. */
     public void openPopover(Widget w) {
-        if (w.y + w.h > height - 4) w.y = Math.max(4, w.y - w.h - 22);
-        w.x = Math.max(4, Math.min(width - w.w - 4, w.x));
+        if (w.y + w.h > vh - 4) w.y = Math.max(4, w.y - w.h - 22);
+        w.x = Math.max(4, Math.min(vw - w.w - 4, w.x));
         popover = w;
     }
 
@@ -98,13 +103,36 @@ public class MenuScreen extends VScreen {
 
     // ------------------------------------------------------------------ layout
 
+    /**
+     * How much bigger than the game's GUI the menu draws: 1 for Auto, else the chosen scale over the game's.
+     * A chosen scale that would leave less than MIN_W x MIN_H is lowered, like Minecraft's own GUI scale.
+     */
+    private float menuScale() {
+        int choice = Prefs.Appearance.MENU_SCALE.i();
+        if (choice <= 0) return 1;
+        Minecraft mc = Minecraft.getInstance();
+        double game = mc.getWindow().getGuiScale();
+        int fbW = mc.getWindow().getWidth(), fbH = mc.getWindow().getHeight();
+        int scale = choice;
+        while (scale > 1 && (fbW / scale < MIN_W || fbH / scale < MIN_H)) scale--;
+        return game <= 0 ? 1 : (float) (scale / game);
+    }
+
     @Override
     protected void init() {
         super.init();
-        ww = Math.min(580, width - 12);
-        wh = Math.min(350, height - 12);
-        wx = (width - ww) / 2;
-        wy = (height - wh) / 2;
+        layout();
+        ctx.screen = this;
+    }
+
+    private void layout() {
+        k = menuScale();
+        vw = Math.round(width / k);
+        vh = Math.round(height / k);
+        ww = Math.min(580, vw - 12);
+        wh = Math.min(350, vh - 12);
+        wx = (vw - ww) / 2;
+        wy = (vh - wh) / 2;
         cx = wx + SIDE_W + 12;
         cw = ww - SIDE_W - 24;
         cy = wy + HEAD_H;
@@ -166,8 +194,18 @@ public class MenuScreen extends VScreen {
         float dt = Math.min(0.1f, (now - lastNanos) / 1e9f);
         lastNanos = now;
         drawVanilla(g, mx, my, delta);
+        if (Math.abs(menuScale() - k) > 0.001f) { popover = null; layout(); }
         if (rebuildRequested) rebuild();
+        g.push();
+        g.scale(k, k);
+        try {
+            drawMenu(g, Math.round(mx / k), Math.round(my / k), dt);
+        } finally {
+            g.pop();
+        }
+    }
 
+    private void drawMenu(Gfx g, int mx, int my, float dt) {
         scroll += (scrollTarget - scroll) * (Prefs.Appearance.ANIMATIONS.on() ? Math.min(1, dt * 18) : 1);
         if (Math.abs(scrollTarget - scroll) < 0.5) scroll = scrollTarget;
 
@@ -301,7 +339,7 @@ public class MenuScreen extends VScreen {
         int w = Math.min(220, font.width(tip) + 10);
         List<String> lines = wrap(tip, w - 10);
         int h = lines.size() * 10 + 6;
-        int x = Math.min(mx + 10, width - w - 4), y = Math.min(my + 12, height - h - 4);
+        int x = Math.min(mx + 10, vw - w - 4), y = Math.min(my + 12, vh - h - 4);
         Theme.frame(g, x, y, w, h, Theme.POPUP, Theme.LINE);
         for (int i = 0; i < lines.size(); i++) Theme.text(g, font, lines.get(i), x + 5, y + 4 + i * 10, Theme.LABEL);
     }
@@ -329,7 +367,7 @@ public class MenuScreen extends VScreen {
 
     @Override
     protected boolean onClick(double evX, double evY, int evB, boolean doubled) {
-        double mx = evX, my = evY;
+        double mx = evX / k, my = evY / k;
         int button = evB;
         if (popover != null) {
             setCtx(null, (int) mx, (int) my, 0);
@@ -365,7 +403,7 @@ public class MenuScreen extends VScreen {
     @Override
     protected boolean onDrag(double evX, double evY, int evB, double dx, double dy) {
         if (pressed != null) {
-            pageCtx(evX, evY);
+            pageCtx(evX / k, evY / k);
             pressed.drag(ctx);
             return true;
         }
@@ -375,7 +413,7 @@ public class MenuScreen extends VScreen {
     @Override
     protected boolean onRelease(double evX, double evY, int evB) {
         if (pressed != null) {
-            pageCtx(evX, evY);
+            pageCtx(evX / k, evY / k);
             pressed.release(ctx);
             pressed = null;
         }
@@ -386,7 +424,7 @@ public class MenuScreen extends VScreen {
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         if (popover != null) return true;
-        if (maxScroll() > 0 && Theme.inside(mx, my, cx - 2, cy, cw + 4, ch)) {
+        if (maxScroll() > 0 && Theme.inside(mx / k, my / k, cx - 2, cy, cw + 4, ch)) {
             scrollTarget = Math.max(0, Math.min(maxScroll(), scrollTarget - scrollY * 28));
             return true;
         }

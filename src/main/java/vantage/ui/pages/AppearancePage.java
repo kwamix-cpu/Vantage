@@ -21,6 +21,7 @@ public final class AppearancePage extends Page {
         l.end();
 
         l.card("Menu style");
+        l.add(Widgets.option(Prefs.Appearance.MENU_SCALE));
         l.add(Widgets.option(Prefs.Appearance.OPACITY));
         l.add(Widgets.option(Prefs.Appearance.ROUNDED));
         l.add(Widgets.option(Prefs.Appearance.RADIUS));

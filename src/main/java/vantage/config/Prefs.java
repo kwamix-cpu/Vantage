@@ -34,6 +34,9 @@ public final class Prefs {
         // New id so a saved 100% from before 50% became the default doesn't keep the menu solid
         public static final IntOption OPACITY = new IntOption("app.menuOpacity", "Menu opacity",
                 "How solid Vantage's menus and panels are. Lower lets the game show through.", 50, 20, 100, 5, Prefs::pct);
+        public static final ChoiceOption MENU_SCALE = new ChoiceOption("app.menuScale", "Menu scale",
+                "Size of Vantage's menu, like Minecraft's GUI Scale. Auto follows the game. Shrinks if it won't fit.",
+                0, "Auto", "1", "2", "3", "4");
         public static final BoolOption ROUNDED = new BoolOption("app.rounded", "Rounded corners",
                 "Round the corners of menus, buttons and HUD panels", true);
         public static final IntOption RADIUS = new IntOption("app.radius", "Corner radius",
