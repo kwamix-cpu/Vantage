@@ -83,8 +83,10 @@ public final class Prefs {
                 "Cross", "T", "X", "Circle", "Dot", "Square", "Circle + cross", "Chevron", "Diamond", "Custom");
         public static final TextOption CUSTOM_GRID = new TextOption("crosshair.customGrid", "Your drawing",
                 "The crosshair you drew (Custom shape)", vantage.crosshair.CustomGrid.DEFAULT);
-        public static final IntOption CUSTOM_PIXEL = new IntOption("crosshair.customPixel", "Pixel size",
-                "How big each square of your drawing is on screen", 2, 1, 6, 1, v -> v + " px");
+        // New id so the old fixed default of 2 px doesn't override GUI scale as the default
+        public static final IntOption CUSTOM_PIXEL = new IntOption("crosshair.customPixelV2", "Pixel size",
+                "How big each square of your drawing is on screen. GUI scale matches Minecraft's GUI Scale.",
+                0, 0, 10, 1, v -> v == 0 ? "GUI scale" : v + " px");
         public static final BoolOption CUSTOM_MIRROR = new BoolOption("crosshair.customMirror", "Mirror while drawing",
                 "Paint all four corners at once, so your crosshair stays symmetrical", true);
         public static final IntOption SIZE = new IntOption("crosshair.size", "Arm length",

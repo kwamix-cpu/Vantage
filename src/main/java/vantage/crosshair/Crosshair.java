@@ -192,7 +192,7 @@ public final class Crosshair {
         boolean custom = shape == CrosshairShapes.CrosshairShape.CUSTOM;
         Key key = new Key(shape, size * k, vsize * k, gap * k, Prefs.Crosshair.THICKNESS.i() * k,
                 Prefs.Crosshair.CENTER_DOT.i() * k, Prefs.Crosshair.OUTLINE.i() * k, arms, cx, cy,
-                custom ? Prefs.Crosshair.CUSTOM_GRID.get() : "", custom ? Prefs.Crosshair.CUSTOM_PIXEL.i() * k : 0);
+                custom ? Prefs.Crosshair.CUSTOM_GRID.get() : "", custom ? customPixel(k) : 0);
         for (int i = 0; i < CACHE_SLOTS; i++) if (key.equals(CACHE_KEYS[i])) return CACHE_SPANS[i];
         CrosshairShapes.Spans built = custom
                 ? CrosshairShapes.buildCustom(CustomGrid.cells(), CustomGrid.N, key.cellPx, key.centerDot, key.outline, key.cx, key.cy)
@@ -203,6 +203,20 @@ public final class Crosshair {
         CACHE_KEYS[slot] = key;
         CACHE_SPANS[slot] = built;
         return built;
+    }
+
+    /**
+     * Screen pixels per square of the drawing: the Pixel size setting (times the GUI-scale factor when
+     * Scale with GUI scale is on), or Minecraft's GUI scale itself when Pixel size is GUI scale.
+     */
+    static int customPixel(int k) {
+        int px = Prefs.Crosshair.CUSTOM_PIXEL.i();
+        if (px > 0) return px * k;
+        try {
+            return Math.max(1, (int) Math.round(Minecraft.getInstance().getWindow().getGuiScale()));
+        } catch (Throwable t) {
+            return 2;
+        }
     }
 
     /** Everything the spans depend on, in physical pixels. */

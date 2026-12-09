@@ -185,7 +185,7 @@ public final class CrosshairShapes {
      * cell {@code cellPx} pixels square, centred on {@code (cx, cy)}, plus the centre dot and outline.
      */
     public static Spans buildCustom(boolean[] cells, int n, int cellPx, int centerDot, int outline, int cx, int cy) {
-        int c = clamp(cellPx, 1, 16);
+        int c = clamp(cellPx, 1, 32);
         int dot = clamp(centerDot, 0, MAX_PARAM);
         int o = clamp(outline, 0, MAX_PARAM);
         int span = n * c;
