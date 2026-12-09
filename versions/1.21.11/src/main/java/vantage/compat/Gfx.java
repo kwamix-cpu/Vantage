@@ -30,5 +30,15 @@ public final class Gfx {
 
     public void scale(float x, float y) { raw.pose().scale(x, y); }
 
+    /**
+     * Screen pixels per drawing unit right now: the game's GUI scale times any scaling Vantage has pushed.
+     * Theme uses it to draw rounded shapes at the screen's real resolution instead of in blocky GUI pixels.
+     */
+    public float pixelScale() {
+        org.joml.Matrix3x2f m = raw.pose();
+        double s = Math.sqrt(m.m00() * m.m00() + m.m01() * m.m01());
+        return (float) (s * net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
+    }
+
     public void pop() { raw.pose().popMatrix(); }
 }

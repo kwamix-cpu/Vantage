@@ -277,10 +277,10 @@ public final class CrosshairPage extends Page {
                 Crosshair.paint(c.g, spans, col);
                 c.g.pop();
                 String label = LABELS[i];
-                Theme.small(c.g, c.font, label, cx - c.font.width(label) * 3 / 8, y + h - BOTTOM + 4, on ? Theme.LABEL : Theme.DIM);
+                Theme.smallCentered(c.g, c.font, label, cx, y + h - BOTTOM + 4, on ? Theme.LABEL : Theme.DIM);
                 if (i == 0) {
                     String always = "Always on";
-                    Theme.small(c.g, c.font, always, cx - c.font.width(always) * 3 / 8, switchY() + 3, Theme.DIM);
+                    Theme.smallCentered(c.g, c.font, always, cx, switchY() + 3, Theme.DIM);
                 } else {
                     float target = on ? 1f : 0f;
                     anim[i] = Prefs.Appearance.ANIMATIONS.on() ? anim[i] + (target - anim[i]) * Math.min(1f, c.dt * 14f) : target;
