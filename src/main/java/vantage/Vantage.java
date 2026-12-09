@@ -38,6 +38,7 @@ public class Vantage implements ModInitializer {
     public static final Logger LOG = LoggerFactory.getLogger(ID);
 
     private static KeyMapping openKey;
+    private static KeyMapping crosshairKey;
 
     /** What to open a few ticks from now: chat closes itself after a command, so screens wait for it. */
     private enum Pending { NONE, MENU, EDITOR, REPLAY }
@@ -57,6 +58,7 @@ public class Vantage implements ModInitializer {
         Store.load();
 
         openKey = Hooks.key("Open Vantage", 260); // Insert
+        crosshairKey = Hooks.key("Toggle custom crosshair", -1); // unbound until you pick a key
 
         ClientTickEvents.END_CLIENT_TICK.register(Vantage::tick);
         // Before the world ticks, so the replay fighters move in step with real entities
@@ -152,6 +154,7 @@ public class Vantage implements ModInitializer {
         BetterHitReg.tick(mc);
         Settings.saveIfDirty();
         if (pending != Pending.NONE && --pendingTicks <= 0 && Mc.screen() == null) openPending(mc);
+        while (crosshairKey.consumeClick()) Prefs.Crosshair.ENABLED.toggle();
         while (openKey.consumeClick()) {
             if (Mc.screen() instanceof Replay3DScreen) continue;
             if (Mc.screen() == null) Mc.setScreen(new MenuScreen());

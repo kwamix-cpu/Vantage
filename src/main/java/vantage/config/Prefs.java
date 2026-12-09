@@ -11,6 +11,7 @@ public final class Prefs {
     public static void init() {
         Appearance.ACCENT.get();
         Combat.DISPLAY.get();
+        Crosshair.ENABLED.get();
         Tiers.init();
         HitReg.TCP_NODELAY.get();
         Opponents.REMINDERS.get();
@@ -71,6 +72,46 @@ public final class Prefs {
         public static boolean hud() { return DISPLAY.i() != 1; }
 
         public static boolean chat() { return DISPLAY.i() != 0; }
+    }
+
+    /** The custom crosshair (Crosshair page). Shapes, states and defaults follow KWAMSTER 1.1.0 (MIT, builtdoor). */
+    public static final class Crosshair {
+        public static final BoolOption ENABLED = new BoolOption("crosshair.enabled", "Custom crosshair",
+                "Replace the vanilla crosshair with Vantage's. Off gives you the vanilla one back.", true);
+        public static final ChoiceOption SHAPE = new ChoiceOption("crosshair.shape", "Shape",
+                "The crosshair's shape", 0, "Cross", "T", "X", "Circle", "Dot");
+        public static final IntOption SIZE = new IntOption("crosshair.size", "Arm length",
+                "Length of each arm in pixels (the radius for Circle, the size for Dot)", 6, 1, 40, 1, v -> v + " px");
+        public static final IntOption GAP = new IntOption("crosshair.gap", "Gap",
+                "Empty space between the centre and each arm", 3, 0, 20, 1, v -> v + " px");
+        public static final IntOption THICKNESS = new IntOption("crosshair.thickness", "Thickness",
+                "How thick the arms or the ring are", 2, 1, 10, 1, v -> v + " px");
+        public static final IntOption OUTLINE = new IntOption("crosshair.outline", "Outline",
+                "A dark border around the crosshair so it shows on bright blocks", 1, 0, 3, 1, v -> v == 0 ? "Off" : v + " px");
+        public static final ColorOption OUTLINE_COLOR = new ColorOption("crosshair.outlineColor", "Outline colour",
+                "", 0xFF000000, false);
+        public static final IntOption OUTLINE_OPACITY = new IntOption("crosshair.outlineOpacity", "Outline opacity",
+                "How solid the outline is", 70, 10, 100, 5, Prefs::pct);
+        public static final IntOption CENTER_DOT = new IntOption("crosshair.centerDot", "Centre dot",
+                "A square dot in the middle", 0, 0, 10, 1, v -> v == 0 ? "Off" : v + " px");
+        public static final BoolOption SCALE_WITH_GUI = new BoolOption("crosshair.scaleWithGui", "Scale with GUI scale",
+                "Grow with Minecraft's GUI Scale. Off keeps the same pixel size at every GUI scale.", false);
+        public static final ChoiceOption ATTACK_INDICATOR = new ChoiceOption("crosshair.attackIndicator", "Vanilla attack indicator",
+                "The cooldown indicator vanilla draws under the crosshair (Options > Attack Indicator: Crosshair)", 0, "Keep", "Hide");
+        public static final ColorOption DEFAULT_COLOR = new ColorOption("crosshair.color", "Default",
+                "", 0xFFFFFFFF, false);
+        public static final ColorOption ON_PLAYER_COLOR = new ColorOption("crosshair.onPlayerColor", "On a player in reach",
+                "", 0xFFFF4D4D, false);
+        public static final ColorOption CRIT_COLOR = new ColorOption("crosshair.critColor", "Crit ready",
+                "", 0xFF38D9FF, false);
+        public static final ColorOption CRIT_ON_PLAYER_COLOR = new ColorOption("crosshair.critOnPlayerColor", "Crit ready on a player",
+                "", 0xFFFF6BD6, false);
+        public static final BoolOption TARGET_MOBS = new BoolOption("crosshair.targetMobs", "Mobs count as targets",
+                "Use the on-player colours on any living mob in reach, not just players", false);
+        public static final BoolOption HIT_FLASH = new BoolOption("crosshair.hitFlash", "Flash tier colour on hit",
+                "When you land a hit, the crosshair briefly takes that hit tier's colour and opens up a little", true);
+        public static final IntOption FLASH_MS = new IntOption("crosshair.flashMs", "Flash duration",
+                "How long the hit flash lasts", 150, 50, 600, 25, v -> v + " ms");
     }
 
     /** Colour and sound per hit tier, in HitQuality order. */
