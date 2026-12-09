@@ -158,6 +158,11 @@ public final class Theme {
         y1 = Math.max(y, y1); y2 = Math.min(y + h, y2);
         if (x1 >= x2 || y1 >= y2) return;
         r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+        float p = g.pixelScale();
+        if (p >= SMOOTH_FROM) {
+            fine(g, p, x, y, w, h, r, 0, FILL, color, x1, y1, x2, y2);
+            return;
+        }
         int midTop = Math.max(y1, y + r), midBottom = Math.min(y2, y + h - r);
         for (int row = y1; row < Math.min(y2, y + r); row++) cornerRow(g, x, w, r, row - y, row, x1, x2, color);
         if (midTop < midBottom) g.fill(x1, midTop, x2, midBottom, color);
@@ -208,6 +213,113 @@ public final class Theme {
         return COVERAGE[r] = rows;
     }
 
+    // ------------------------------------------------------------------ smooth shapes at screen resolution
+
+    /**
+     * From this many screen pixels per GUI pixel up, rounded shapes are worked out per screen pixel instead
+     * of per GUI pixel. At GUI scale 1 the two are the same, so the GUI pixel path above is kept there.
+     */
+    private static final float SMOOTH_FROM = 1.5f;
+
+    /** How much of a screen pixel a shape covers, given the pixel centre's distance from the shape's edge. */
+    private interface Cover { float at(float dist); }
+
+    private static float cover(float dist) { return Math.max(0f, Math.min(1f, 0.5f - dist)); }
+
+    private static final Cover FILL = Theme::cover;
+
+    private static float lerpTable(int[] t, float at) {
+        int i = (int) Math.floor(at);
+        float f = at - i;
+        float a = i < t.length ? t[i] : 0, b = i + 1 < t.length ? t[i + 1] : 0;
+        return a + (b - a) * f;
+    }
+
+    /**
+     * Draws the rounded box (x, y, w, h) with corner radius r (all in GUI units) at the screen's real
+     * resolution: every screen pixel gets the colour at cover(distance from the box edge), so curves and
+     * corners are anti-aliased instead of stepping in whole GUI pixels. pad (screen pixels) lets the
+     * cover reach outside the box, for shadows. Clipped to x1..x2, y1..y2 (GUI units).
+     */
+    private static void fine(Gfx g, float p, int x, int y, int w, int h, float r, int pad, Cover f, int color,
+                             int x1, int y1, int x2, int y2) {
+        g.push();
+        g.scale(1 / p, 1 / p);
+        int X = Math.round(x * p), Y = Math.round(y * p);
+        int W = Math.round((x + w) * p) - X, H = Math.round((y + h) * p) - Y;
+        float R = Math.max(0f, Math.min(r * p, Math.min(W, H) / 2f));
+        raster(g, X, Y, W, H, R, pad, f, color,
+                Math.round(x1 * p), Math.round(y1 * p), Math.round(x2 * p), Math.round(y2 * p));
+        g.pop();
+    }
+
+    /** Signed distance from the point to the edge of the rounded box (0, 0, W, H) of radius R: negative inside. */
+    private static float sdf(float px, float py, float W, float H, float R) {
+        float hx = W / 2f, hy = H / 2f;
+        float qx = Math.abs(px - hx) - (hx - R), qy = Math.abs(py - hy) - (hy - R);
+        float ox = Math.max(qx, 0), oy = Math.max(qy, 0);
+        return (float) Math.sqrt(ox * ox + oy * oy) + Math.min(Math.max(qx, qy), 0) - R;
+    }
+
+    /**
+     * Fills the screen pixels of the box (X, Y, W, H) grown by pad, each at f(distance). Only the bands
+     * along the edges are worked out pixel by pixel; the shape is symmetric, so the right side mirrors the
+     * left and the bottom mirrors the top, and the rows between the corners are drawn as one tall strip.
+     * Runs of equal colour are merged and nothing overlaps, so see-through colours stay even.
+     */
+    private static void raster(Gfx g, int X, int Y, int W, int H, float R, int pad, Cover f, int color,
+                               int cx1, int cy1, int cx2, int cy2) {
+        if (W <= 0 || H <= 0) return;
+        int RW = W + 2 * pad, RH = H + 2 * pad, ox = X - pad, oy = Y - pad;
+        int band = (int) Math.ceil(R) + pad + 3;
+        int e = Math.min(band, RW / 2), rb = Math.min(band, RH / 2);
+        int[] alpha = new int[e + 1];
+        int a0 = color >>> 24;
+        for (int j = 0; j < rb; j++) {
+            profile(alpha, e, RW, j - pad, W, H, R, pad, f, a0);
+            emitRow(g, alpha, e, RW, ox, oy + j, 1, color, cx1, cy1, cx2, cy2);
+            int mj = RH - 1 - j;
+            if (mj != j) emitRow(g, alpha, e, RW, ox, oy + mj, 1, color, cx1, cy1, cx2, cy2);
+        }
+        if (rb < RH - rb) {
+            profile(alpha, e, RW, rb - pad, W, H, R, pad, f, a0);
+            emitRow(g, alpha, e, RW, ox, oy + rb, RH - 2 * rb, color, cx1, cy1, cx2, cy2);
+        }
+    }
+
+    /** The alpha of the first e columns of a row (and of the middle, in alpha[e]). */
+    private static void profile(int[] alpha, int e, int RW, int row, int W, int H, float R, int pad, Cover f, int a0) {
+        float py = row + 0.5f;
+        for (int i = 0; i < e; i++) alpha[i] = Math.round(a0 * clamp01(f.at(sdf(i - pad + 0.5f, py, W, H, R))));
+        alpha[e] = e < RW - e ? Math.round(a0 * clamp01(f.at(sdf(e - pad + 0.5f, py, W, H, R)))) : 0;
+    }
+
+    private static float clamp01(float v) { return Math.max(0f, Math.min(1f, v)); }
+
+    /** Draws one row profile (left edge, middle, mirrored right edge) over rows rows starting at y. */
+    private static void emitRow(Gfx g, int[] alpha, int e, int RW, int ox, int y, int rows, int color,
+                                int cx1, int cy1, int cx2, int cy2) {
+        int y1 = Math.max(y, cy1), y2 = Math.min(y + rows, cy2);
+        if (y1 >= y2) return;
+        int runStart = 0, runA = -1;
+        for (int c = 0; c <= RW; c++) {
+            int a;
+            if (c == RW) a = -2;
+            else if (c < e) a = alpha[c];
+            else if (c >= RW - e) a = alpha[RW - 1 - c];
+            else a = alpha[e];
+            if (a != runA) {
+                if (runA > 0) {
+                    int l = Math.max(cx1, ox + runStart), r = Math.min(cx2, ox + c);
+                    if (l < r) g.fill(l, y1, r, y2, alpha(color, runA));
+                }
+                runStart = c;
+                runA = a;
+            }
+            if (c == e && e < RW - e) c = RW - e - 1;   // the whole middle shares alpha[e]: jump to its end
+        }
+    }
+
     private static void span(Gfx g, int x, int w, int inset, int row, int x1, int x2, int color) {
         int l = Math.max(x1, x + inset), r = Math.min(x2, x + w - inset);
         if (l < r) g.fill(l, row, r, row + 1, color);
@@ -234,7 +346,8 @@ public final class Theme {
         if (w <= 0 || h <= 0) return;
         if (w < 3 || h < 3) { box(g, x, y, w, h, border); return; }
         int r = radius(w, h);
-        int ri = r <= 1 ? Math.min(1, radius(w - 2, h - 2)) : r - 1;
+        boolean fine = g.pixelScale() >= SMOOTH_FROM;
+        int ri = fine ? Math.max(0, r - 1) : r <= 1 ? Math.min(1, radius(w - 2, h - 2)) : r - 1;
         if ((fill >>> 24) == 0xFF) {
             // solid fill: the border colour laid over the fill, then the fill inside it (smooth corners)
             shape(g, x, y, w, h, r, over(border, fill), x, y, x + w, y + h);
@@ -243,6 +356,13 @@ public final class Theme {
         }
         // see-through fill: fill and border must not overlap
         shape(g, x + 1, y + 1, w - 2, h - 2, ri, fill, x, y, x + w, y + h);
+        if (fine) {
+            // a 1 px band that follows the outer corner and meets the inner fill exactly
+            float p = g.pixelScale();
+            int t = Math.max(1, Math.round(p));
+            fine(g, p, x, y, w, h, r, 0, d -> cover(d) - cover(d + t), border, x, y, x + w, y + h);
+            return;
+        }
         ring(g, x, y, w, h, r, ri, border);
     }
 
@@ -275,7 +395,19 @@ public final class Theme {
     public static void glass(Gfx g, int x, int y, int w, int h, int bg) {
         int r = Math.max(1, radius(w, h));
         int[] shadow = {0x46, 0x26, 0x12, 0x07};
-        for (int k = 1; k <= shadow.length; k++)
+        float p = g.pixelScale();
+        if (p >= SMOOTH_FROM) {
+            // the same falloff, but fading a screen pixel at a time and following the round corners
+            float op = opacity;
+            int pad = (int) Math.ceil(shadow.length * p) + 1;
+            fine(g, p, x, y, w, h, r, pad, d -> {
+                if (d <= -0.5f) return 0f;
+                float out = 1 - cover(d), k = d / p;   // k: distance from the box in GUI pixels
+                float a = k <= 0.5f ? shadow[0] : k >= shadow.length + 0.5f ? 0
+                        : lerpTable(shadow, k - 0.5f);
+                return out * a * op / 255f;
+            }, 0xFF000000, x - shadow.length - 1, y - shadow.length - 1, x + w + shadow.length + 1, y + h + shadow.length + 1);
+        } else for (int k = 1; k <= shadow.length; k++)
             ring(g, x - k, y - k, w + 2 * k, h + 2 * k, r + k, r + k - 1, alpha(0, Math.round(shadow[k - 1] * opacity)));
         box(g, x, y, w, h, bg);
         boxPart(g, x, y, w, h, 0x14FFFFFF, x + 1, y + 1, x + w - 1, y + 2);
@@ -285,6 +417,12 @@ public final class Theme {
 
     /** A round-ish dot of radius r. */
     public static void dot(Gfx g, int cx, int cy, int r, int color) {
+        float p = g.pixelScale();
+        if (p >= SMOOTH_FROM && r >= 1) {
+            int x = cx - r, s = 2 * r + 1;
+            fine(g, p, x, cy - r, s, s, s / 2f, 0, FILL, color, x, cy - r, x + s, cy - r + s);
+            return;
+        }
         for (int dy = -r; dy <= r; dy++) {
             int half = (int) Math.round(Math.sqrt(r * r - dy * dy + 0.25));
             g.fill(cx - half, cy + dy, cx + half + 1, cy + dy + 1, color);
@@ -295,11 +433,37 @@ public final class Theme {
 
     public static void text(Gfx g, Font f, String s, int x, int y, int color) { g.text(f, s, x, y, color, true); }
 
-    /** Text at three quarters size, without a shadow: section labels and small print. */
-    public static void small(Gfx g, Font f, String s, int x, int y, int color) {
+    /** Text at about three quarters size, without a shadow: section labels and small print. */
+    public static void small(Gfx g, Font f, String s, int x, int y, int color) { smallAt(g, f, s, x, y, color); }
+
+    /** Small text centred on cx. */
+    public static void smallCentered(Gfx g, Font f, String s, int cx, int y, int color) {
+        smallAt(g, f, s, cx - f.width(s) * smallScale(g) / 2, y, color);
+    }
+
+    /**
+     * The size small text is drawn at. Minecraft's font is pixel art, so at three quarters size its pixels
+     * can land between screen pixels and letters get uneven strokes. From 3 screen pixels per GUI pixel up
+     * this picks the size nearest three quarters at which each font pixel is a whole number of screen
+     * pixels (2/3 at 3, exactly 3/4 at 4), so small text stays sharp. Below that, the nearest whole size
+     * would be far smaller or bigger, so three quarters is kept.
+     */
+    public static float smallScale(Gfx g) {
+        float p = g.pixelScale();
+        if (p < 2.5f) return 0.75f;
+        return Math.round(0.75f * p) / p;
+    }
+
+    private static void smallAt(Gfx g, Font f, String s, float x, int y, int color) {
+        float p = g.pixelScale(), k = smallScale(g);
+        if (p >= 2.5f) {
+            // start on a whole screen pixel; dy below keeps it centred where three quarters size would sit
+            x = Math.round(x * p) / p;
+        }
+        float dy = p >= 2.5f ? Math.round((0.75f - k) * 4 * p) / p : 0;
         g.push();
-        g.translate(x, y);
-        g.scale(0.75f, 0.75f);
+        g.translate(x, y + dy);
+        g.scale(k, k);
         g.text(f, s, 0, 0, color, false);
         g.pop();
     }
