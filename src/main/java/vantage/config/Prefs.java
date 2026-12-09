@@ -187,10 +187,12 @@ public final class Prefs {
         public static final ChoiceOption PLACE = new ChoiceOption("replay.place", "Where it plays",
                 "On the real spot when the blocks there still match, or always rebuilt above you", 0, "Where it happened", "Above me");
         public static final ChoiceOption CAMERA = new ChoiceOption("replay.camera", "Starting camera",
-                "The camera a 3D replay opens with (1-5 switch while watching)", 2,
-                "Free camera", "Orbit", "Broadcast", "Your view", "Their view");
+                "The camera a 3D replay opens with (1-6 switch while watching)", 2,
+                "Free camera", "Orbit", "Broadcast", "Your view", "Their view", "Camera path");
         public static final IntOption FLY_SPEED = new IntOption("replay.flySpeed", "Free camera speed",
                 "Blocks per second when flying the free camera", 10, 2, 40, 2, v -> v + " b/s");
+        public static final BoolOption SMOOTH_FLY = new BoolOption("replay.smoothFly", "Smooth free camera",
+                "The free camera speeds up and glides to a stop, for smoother shots. Off: it starts and stops at once", true);
         public static final IntOption ORBIT = new IntOption("replay.orbit", "Orbit distance",
                 "How far the orbit camera circles from the fight", 8, 3, 30, 1, v -> v + " blocks");
         public static final BoolOption NAMETAGS = new BoolOption("replay.nametags", "Names above players",

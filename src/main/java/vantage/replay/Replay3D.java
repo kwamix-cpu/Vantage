@@ -25,7 +25,7 @@ import vantage.compat.Mc;
  */
 public final class Replay3D {
     public enum Mode {
-        FREE("Free camera"), ORBIT("Orbit"), BROADCAST("Broadcast"), YOU("Your view"), THEM("Their view");
+        FREE("Free cam"), ORBIT("Orbit"), BROADCAST("Broadcast"), YOU("Your view"), THEM("Their view"), PATH("Path");
         final String label;
         Mode(String label) { this.label = label; }
     }
@@ -46,6 +46,17 @@ public final class Replay3D {
     public boolean playing = true;
     public int speedIdx = 2;
     public Mode mode;
+
+    /** Camera keyframes for this fight (the "Camera path" camera), saved per fight. */
+    public final CameraPath path;
+    /** Trim markers: playback and MP4 recording run from inMs to outMs. */
+    public double inMs, outMs;
+    /** Free camera zoom (FOV in degrees), 0 for the game's own FOV. */
+    public float zoomFov;
+    /** The FOV the replay camera draws with this frame, 0 for the game's own. */
+    private float fovNow;
+    // free camera momentum, blocks per ms
+    private double velX, velY, velZ;
 
     private double lastTickPlayhead = -1;
     private int lastSampleIdx = -1;
@@ -149,7 +160,12 @@ public final class Replay3D {
             stage = null;
             arenaBlocks = 0;
         }
-        this.mode = Mode.values()[Math.max(0, Math.min(Mode.values().length - 1, Prefs.Replay.CAMERA.i()))];
+        this.path = CameraPath.load(rec.start > 0 ? "fight-" + rec.start : null);
+        this.inMs = 0;
+        this.outMs = dur;
+        Mode m0 = Mode.values()[Math.max(0, Math.min(Mode.values().length - 1, Prefs.Replay.CAMERA.i()))];
+        if (m0 == Mode.PATH && !path.usable()) m0 = Mode.BROADCAST;
+        this.mode = m0;
 
         UUID oppSkin = null;
         try {
@@ -511,8 +527,10 @@ public final class Replay3D {
     public void frame(Minecraft mc, double dtMs, Replay3DScreen.Input in) {
         if (stopped) return;
         if (playing) {
+            if (playhead < inMs - 1) playhead = inMs;
             playhead += dtMs * SPEEDS[speedIdx];
-            if (playhead >= dur) { playhead = dur; playing = false; }
+            double end = end();
+            if (playhead >= end) { playhead = end; playing = false; }
         }
         applyCamera(mc, dtMs, in);
     }
@@ -535,29 +553,45 @@ public final class Replay3D {
             camReady = true;
         }
 
+        fovNow = zoomFov;
         switch (mode) {
-            case YOU -> { setCamera(mc, you); return; }
-            case THEM -> { setCamera(mc, them); return; }
+            case YOU -> { fovNow = 0; setCamera(mc, you); return; }
+            case THEM -> { fovNow = 0; setCamera(mc, them); return; }
             case FREE -> {
+                // Momentum: the camera speeds up and glides to a stop instead of starting and stopping dead,
+                // so hand-flown shots look smooth on video
+                double tvx = 0, tvy = 0, tvz = 0;
                 if (in != null) {
-                    double speed = Prefs.Replay.FLY_SPEED.i() * dtMs / 1000.0 * (in.fast ? 3 : 1);
+                    double speed = Prefs.Replay.FLY_SPEED.i() / 1000.0 * (in.fast ? 3 : 1);
                     double yaw = Math.toRadians(camYaw);
                     double fx = -Math.sin(yaw), fz = Math.cos(yaw);
                     double rx = -fz, rz = fx;
-                    camX += (fx * in.forward + rx * in.strafe) * speed;
-                    camZ += (fz * in.forward + rz * in.strafe) * speed;
-                    camY += in.up * speed;
+                    tvx = (fx * in.forward + rx * in.strafe) * speed;
+                    tvz = (fz * in.forward + rz * in.strafe) * speed;
+                    tvy = in.up * speed;
                 }
-                // On a server, the free camera stays near the fight: an unlimited flying camera in a live
-                // world would work as a freecam (looking through walls, scouting), which servers ban.
-                if (!mc.hasSingleplayerServer()) {
-                    double dx = camX - mx, dy = camY - my, dz = camZ - mz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                    if (d > FREE_CAM_LIMIT) {
-                        double k = FREE_CAM_LIMIT / d;
-                        camX = mx + dx * k;
-                        camY = my + dy * k;
-                        camZ = mz + dz * k;
-                    }
+                double ease = Prefs.Replay.SMOOTH_FLY.on() ? 1 - Math.exp(-dtMs / 140.0) : 1;
+                velX += (tvx - velX) * ease;
+                velY += (tvy - velY) * ease;
+                velZ += (tvz - velZ) * ease;
+                camX += velX * dtMs;
+                camY += velY * dtMs;
+                camZ += velZ * dtMs;
+                keepNear(mc, mx, my, mz);
+            }
+            case PATH -> {
+                CameraPath.Pose p = path.at(playhead);
+                if (p == null) {
+                    placeBroadcast(a, b, mx, my, mz, broadcastSide);
+                    fovNow = 0;
+                } else {
+                    camX = ax + p.x();
+                    camY = ay + p.y();
+                    camZ = az + p.z();
+                    camYaw = p.yaw();
+                    camPitch = p.pitch();
+                    fovNow = p.fov();
+                    keepNear(mc, mx, my, mz);
                 }
             }
             case ORBIT -> {
@@ -581,6 +615,22 @@ public final class Replay3D {
         }
         setCamera(mc, cam);
         cam.placeCamera(camX, camY, camZ, camYaw, camPitch);
+    }
+
+    /**
+     * On a server, the flying cameras stay near the fight: an unlimited flying camera in a live world would
+     * work as a freecam (looking through walls, scouting), which servers ban.
+     */
+    private void keepNear(Minecraft mc, double mx, double my, double mz) {
+        if (mc.hasSingleplayerServer()) return;
+        double dx = camX - mx, dy = camY - my, dz = camZ - mz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > FREE_CAM_LIMIT) {
+            double k = FREE_CAM_LIMIT / d;
+            camX = mx + dx * k;
+            camY = my + dy * k;
+            camZ = mz + dz * k;
+            velX = velY = velZ = 0;
+        }
     }
 
     /** Side-on TV angle: off to one side of the line between the fighters, a little above them. */
@@ -610,8 +660,74 @@ public final class Replay3D {
             camYaw = (float) p[3];
             camPitch = (float) p[4];
         }
+        if (m == Mode.FREE && mode == Mode.PATH && fovNow > 0) zoomFov = fovNow; // keep the path's zoom
+        velX = velY = velZ = 0;
         mode = m;
         Prefs.Replay.CAMERA.set(m.ordinal());
+    }
+
+    // ------------------------------------------------------------------ camera keyframes and trimming
+
+    /** Where playback stops: the out marker. */
+    public double end() { return Math.max(inMs, Math.min(dur, outMs)); }
+
+    public boolean trimmed() { return inMs > 0 || outMs < dur; }
+
+    /** The FOV the replay camera should draw with, or 0 for the game's own (read by FovMixin every frame). */
+    public static float fovOverride() {
+        Replay3D r = active;
+        if (r == null || r.stopped) return 0;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getCameraEntity() != r.cam) return 0;
+        return r.fovNow > 0 ? r.fovNow : 0;
+    }
+
+    /** The game's own FOV setting. */
+    public static float gameFov() {
+        try {
+            return Minecraft.getInstance().options.fov().get();
+        } catch (Throwable t) {
+            return 70;
+        }
+    }
+
+    /** The FOV the camera is drawing with right now, in degrees. */
+    public float currentFov() { return fovNow > 0 ? fovNow : gameFov(); }
+
+    /** Zooms the free, orbit and broadcast cameras (steps of 5 degrees; back to the game's FOV at its value). */
+    public void zoom(int step) {
+        float f = (zoomFov > 0 ? zoomFov : gameFov()) - step * 5;
+        f = Math.max(10, Math.min(130, f));
+        zoomFov = Math.abs(f - gameFov()) < 0.5 ? 0 : f;
+    }
+
+    /** Adds (or updates) a camera keyframe at the playhead from where the camera is now. Returns its index. */
+    public int addKeyframe() {
+        double x = camX, y = camY, z = camZ;
+        float yaw = camYaw, pitch = camPitch;
+        if (mode == Mode.YOU || mode == Mode.THEM) {
+            double[] p = pose(mode == Mode.THEM, playhead);
+            x = p[0];
+            y = p[1] + (crouching(mode == Mode.THEM, playhead) ? 1.27 : 1.62);
+            z = p[2];
+            yaw = (float) p[5];
+            pitch = (float) p[4];
+        }
+        return path.put(playhead, x - ax, y - ay, z - az, yaw, pitch, currentFov(), CameraPath.Ease.SMOOTH);
+    }
+
+    /** Puts the free camera exactly where the camera path is, so it can be adjusted and keyframed again. */
+    public void takeOverPath() {
+        if (mode != Mode.PATH) return;
+        float f = fovNow;
+        setMode(Mode.FREE);
+        zoomFov = f > 0 && Math.abs(f - gameFov()) >= 0.5 ? f : 0;
+    }
+
+    /** Moves one game tick (50 ms of the fight) forward or back, and pauses. */
+    public void step(int dir) {
+        playing = false;
+        seekTo(playhead + dir * 50);
     }
 
     public void flipBroadcastSide() { broadcastSide = -broadcastSide; }

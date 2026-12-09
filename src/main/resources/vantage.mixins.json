@@ -6,6 +6,7 @@
   "client": [
     "ConnectionMixin",
     "CrosshairMixin",
+    "FovMixin",
     "LivingEntityMixin",
     "MinecraftAttackMixin"
   ],

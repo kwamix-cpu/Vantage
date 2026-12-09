@@ -20,9 +20,15 @@ import vantage.compat.VScreen;
  * Controls for the 3D replay, drawn over the live world. The screen takes the keyboard and mouse so
  * your real player stays still while you fly the camera.
  *
- * P or K: play/pause - Left/Right: seek 2 s - 1 to 5: camera - WASD, Space, Shift: fly (free camera)
- * Ctrl: fly faster - drag: look around - scroll: fly speed / orbit distance - F: flip broadcast side
- * H: hide controls - V: record MP4 - R: restart - B: hitboxes - N: reach lines - Esc: exit
+ * P or K: play/pause - Left/Right: seek 2 s - , and .: step one tick - 1 to 6: camera
+ * WASD, Space, Shift: fly (free camera) - Ctrl: fly faster - drag: look around - scroll: fly speed / orbit
+ * distance - Alt+scroll: zoom (Z resets) - F: flip broadcast side - H: hide controls - V: record MP4
+ * R: restart - B: hitboxes - N: reach lines - Esc: exit
+ *
+ * Camera path (keyframes): C adds a keyframe where the camera is - X or Delete removes the one at the
+ * playhead (Shift+X twice clears all) - [ and ]: previous/next keyframe - G: how the camera moves to the
+ * next keyframe - drag a keyframe on the timeline to retime it, right-click to delete it.
+ * Trim: I sets the start, O the end, U clears both. Playback and MP4 recording keep to the trimmed part.
  */
 public class Replay3DScreen extends VScreen {
     /** Ghost hits (hits the server never registered) are violet everywhere in the replay. */
@@ -56,6 +62,13 @@ public class Replay3DScreen extends VScreen {
 
     // layout
     private int barX, barY, barW, barH, tlX, tlY, tlW;
+    private int laneY, row1, row2;
+
+    // camera keyframes
+    private int selKey = -1;
+    private int dragKey = -1;
+    private boolean keyMoved;
+    private long clearArmedAt;
 
     // MP4 recording
     private ReplayRecorder recorder;
@@ -99,12 +112,15 @@ public class Replay3DScreen extends VScreen {
         vw = Math.round(width / k);
         vh = Math.round(height / k);
         barW = Math.min(520, vw - 16);
-        barH = 50;
+        barH = 68;
         barX = (vw - barW) / 2;
         barY = vh - barH - 8;
         tlX = barX + 10;
         tlW = barW - 20;
         tlY = barY + 8;
+        laneY = tlY + 16;   // keyframe diamonds, centred on this line
+        row1 = barY + 30;
+        row2 = barY + 48;
     }
 
     /** GUI scale 2 over the game's own, or 1 (its own) for windows too small to fit scale 2. */
@@ -134,6 +150,9 @@ public class Replay3DScreen extends VScreen {
 
     private Input input() {
         Input in = new Input();
+        if (r.mode == Replay3D.Mode.PATH && (held.contains(87) || held.contains(83) || held.contains(68) || held.contains(65))) {
+            takeOver(); // flying from the camera path: the free camera picks up exactly where it is
+        }
         if (r.mode != Replay3D.Mode.FREE) return in;
         if (held.contains(87)) in.forward += 1;   // W
         if (held.contains(83)) in.forward -= 1;   // S
@@ -172,7 +191,7 @@ public class Replay3DScreen extends VScreen {
         if (recorder != null) {
             if (ReplayRecorder.active != recorder) {
                 recorder = null; // ffmpeg stopped on its own (error is reported in chat)
-            } else if (!r.playing && r.playhead >= r.dur) {
+            } else if (!r.playing && r.playhead >= r.end()) {
                 if (endReachedAt == 0) endReachedAt = System.currentTimeMillis();
                 else if (System.currentTimeMillis() - endReachedAt > 1000) stopRecording();
             } else {
@@ -200,6 +219,8 @@ public class Replay3DScreen extends VScreen {
             return;
         }
 
+        if (selKey >= r.path.size()) selKey = -1;
+        ReplayOverlay.drawPath(g, font, r, vw, vh, selKey);
         drawHeader(g, mx, my);
         drawChips(g);
         drawHitPill(g);
@@ -222,13 +243,17 @@ public class Replay3DScreen extends VScreen {
         Theme.box(g, vw - 24, 8, 16, 16, xHov ? Theme.BAD : Theme.BUTTON);
         g.text(font, "x", vw - 19, 12, Theme.TEXT, true);
 
+        String zoom = r.zoomFov > 0 ? " · zoom " + Math.round(r.zoomFov) + "\u00b0 (Z resets)" : "";
         String hint = switch (r.mode) {
             case FREE -> "WASD fly · Space/Shift up/down · Ctrl faster · drag to look · scroll: speed " + Prefs.Replay.FLY_SPEED.i()
+                    + " · Alt+scroll zoom" + zoom
                     + (Minecraft.getInstance().hasSingleplayerServer() ? "" : " · stays within 12 blocks of the fight on servers");
-            case ORBIT -> "Circling the fight · scroll: distance " + Prefs.Replay.ORBIT.i();
-            case BROADCAST -> "Side-on TV angle · F flips side";
+            case ORBIT -> "Circling the fight · scroll: distance " + Prefs.Replay.ORBIT.i() + zoom;
+            case BROADCAST -> "Side-on TV angle · F flips side" + zoom;
             case YOU -> "Through your eyes";
             case THEM -> "Through " + r.rec.opponent + "'s eyes";
+            case PATH -> "Camera path · " + r.path.size() + (r.path.size() == 1 ? " keyframe" : " keyframes")
+                    + " · WASD or drag takes over as free camera";
         };
         int hw = font.width(hint) + 12;
         Theme.box(g, vw / 2 - hw / 2, 10, hw, 14, Theme.floating(0xC0101318));
@@ -252,7 +277,7 @@ public class Replay3DScreen extends VScreen {
 
     private void toggleRecording() {
         if (recorder != null) { stopRecording(); return; }
-        r.seekTo(0);
+        r.seekTo(r.inMs);
         r.playing = true;
         String why = ReplayRecorder.start(r.rec.resultText() + "-vs-" + r.rec.opponent);
         if (why != null) {
@@ -262,7 +287,8 @@ public class Replay3DScreen extends VScreen {
         }
         recorder = ReplayRecorder.active;
         endReachedAt = 0;
-        notice = "Recording from the start. It stops by itself at the end; switch cameras any time.";
+        notice = (r.trimmed() ? "Recording the trimmed part." : "Recording from the start.")
+                + " It stops by itself at the end; switch cameras any time" + (r.mode == Replay3D.Mode.PATH ? " (filming the camera path)." : ".");
         noticeAt = System.currentTimeMillis();
     }
 
@@ -292,6 +318,8 @@ public class Replay3DScreen extends VScreen {
         }
         String keys = "B hitboxes " + (Prefs.Replay.HITBOXES.on() ? "on" : "off") + " · N reach lines " + (Prefs.Replay.REACH_LINES.on() ? "on" : "off");
         chip(g, 8, chipY, keys, Theme.DIM);
+        chip(g, 8, chipY + 14, "C keyframe · X delete · [ ] jump · G motion · 6 play path", Theme.DIM);
+        chip(g, 8, chipY + 28, "I / O trim · U untrim · , . step a tick", Theme.DIM);
     }
 
     /** Who won, once the replay reaches the moment the fight ended. */
@@ -358,7 +386,7 @@ public class Replay3DScreen extends VScreen {
 
         // timeline with hit ticks
         Theme.box(g, tlX, tlY, tlW, 6, Theme.OFF);
-        int prog = (int) Math.round(r.playhead / r.dur * tlW);
+        int prog = tx(r.playhead) - tlX;
         if (prog > 0) Theme.box(g, tlX, tlY, Math.max(2, prog), 6, Theme.accent());
         if (r.rec.et != null) {
             for (int i = 0; i < r.rec.et.length; i++) {
@@ -376,27 +404,98 @@ public class Replay3DScreen extends VScreen {
                 else g.fill(x, tlY - 2, x + 1, tlY + 8, col);
             }
         }
+        // trimmed-off parts are dimmed, with a bracket at each end of what's kept
+        if (r.trimmed()) {
+            int ix = tx(r.inMs), ox = tx(r.end());
+            if (ix > tlX) g.fill(tlX, tlY - 3, ix, tlY + 9, 0xA0000000);
+            if (ox < tlX + tlW) g.fill(ox, tlY - 3, tlX + tlW, tlY + 9, 0xA0000000);
+            g.fill(ix, tlY - 4, ix + 1, tlY + 10, Theme.WARN);
+            g.fill(ix, tlY - 4, ix + 3, tlY - 3, Theme.WARN);
+            g.fill(ix, tlY + 9, ix + 3, tlY + 10, Theme.WARN);
+            g.fill(ox - 1, tlY - 4, ox, tlY + 10, Theme.WARN);
+            g.fill(ox - 3, tlY - 4, ox, tlY - 3, Theme.WARN);
+            g.fill(ox - 3, tlY + 9, ox, tlY + 10, Theme.WARN);
+        }
         g.fill(tlX + prog - 1, tlY - 3, tlX + prog + 1, tlY + 9, Theme.TEXT);
 
-        // buttons
-        int by = barY + 24;
-        String play = r.playing ? "Pause" : (r.playhead >= r.dur ? "Replay" : "Play");
-        button(g, barX + 10, by, 44, play, true, mx, my);
+        // camera keyframes: a lane of diamonds under the timeline, joined while the path is in use
+        java.util.List<CameraPath.Key> keys = r.path.keys();
+        if (keys.size() >= 2) {
+            int x0 = tx(keys.get(0).t), x1 = tx(keys.get(keys.size() - 1).t);
+            g.fill(x0, laneY, x1, laneY + 1, Theme.alpha(Theme.accentSoft(), r.mode == Replay3D.Mode.PATH ? 200 : 90));
+        }
+        int hovKey = keyAt(mx, my);
+        for (int i = 0; i < keys.size(); i++) {
+            int col = i == selKey ? 0xFFFFD43B : i == hovKey ? Theme.TEXT : Theme.accentSoft();
+            diamond(g, tx(keys.get(i).t), laneY, col);
+        }
+        if (keys.isEmpty() && Theme.inside(mx, my, tlX, laneY - 5, tlW, 10)) {
+            String t = "Camera keyframes go here: press C";
+            g.text(font, t, tlX + tlW / 2 - font.width(t) / 2, laneY - 4, Theme.DIM, true);
+        }
+
+        // row 1: play, speed, trim
+        String play = r.playing ? "Pause" : (r.playhead >= r.end() ? "Replay" : "Play");
+        button(g, barX + 10, row1, 44, play, true, mx, my);
         int x = barX + 60;
         for (int i = 0; i < SPEED_LABELS.length; i++) {
-            button(g, x, by, 32, SPEED_LABELS[i], i == r.speedIdx, mx, my);
+            button(g, x, row1, 32, SPEED_LABELS[i], i == r.speedIdx, mx, my);
             x += 34;
         }
         x += 6;
+        button(g, x, row1, 36, "In", r.inMs > 0, mx, my);
+        x += 38;
+        button(g, x, row1, 36, "Out", r.outMs < r.dur, mx, my);
+        String time = Theme.clock((long) r.playhead) + " / " + Theme.clock(r.dur);
+        g.text(font, time, barX + barW - 10 - font.width(time), row1 + 5, Theme.LABEL, true);
+
+        // row 2: cameras, then keyframe buttons on the right
+        int right = keyButtonsX();
+        x = barX + 10;
         Replay3D.Mode[] modes = Replay3D.Mode.values();
         for (int i = 0; i < modes.length; i++) {
-            int w = font.width(modes[i].label) + 10;
-            if (x + w > barX + barW - 62) break;
-            button(g, x, by, w, modes[i].label, modes[i] == r.mode, mx, my);
+            int w = font.width(modes[i].label) + 8;
+            if (x + w > right - 6) break;
+            button(g, x, row2, w, modes[i].label, modes[i] == r.mode, mx, my);
             x += w + 2;
         }
-        String time = Theme.clock((long) r.playhead) + " / " + Theme.clock(r.dur);
-        g.text(font, time, barX + barW - 10 - font.width(time), by + 5, Theme.LABEL, true);
+        int kx = right;
+        boolean onKey = r.path.indexNear(r.playhead, CameraPath.SAME_MS) >= 0;
+        button(g, kx, row2, 50, onKey ? "Update" : "+ Key", false, mx, my);
+        kx += 52;
+        if (selKey >= 0) {
+            button(g, kx, row2, 62, keys.get(selKey).ease.label, false, mx, my);
+            kx += 64;
+            boolean hov = Theme.inside(mx, my, kx, row2, 16, 16);
+            Theme.box(g, kx, row2, 16, 16, hov ? Theme.BAD : Theme.CONTROL);
+            g.text(font, "x", kx + 5, row2 + 4, Theme.TEXT, true);
+        }
+    }
+
+    /** Left edge of the keyframe buttons (+ Key, motion, delete) on the second row. */
+    private int keyButtonsX() { return barX + barW - 10 - 50 - (selKey >= 0 ? 64 + 18 : 0); }
+
+    /** Timeline x for a replay time. */
+    private int tx(double t) { return tlX + (int) Math.round(Math.max(0, Math.min(1, t / r.dur)) * tlW); }
+
+    private static void diamond(Gfx g, int x, int y, int color) {
+        g.fill(x, y - 3, x + 1, y + 4, color);
+        g.fill(x - 1, y - 2, x + 2, y + 3, color);
+        g.fill(x - 2, y - 1, x + 3, y + 2, color);
+        g.fill(x - 3, y, x + 4, y + 1, color);
+    }
+
+    /** The keyframe whose diamond is under the mouse, or -1. */
+    private int keyAt(double mx, double my) {
+        if (my < laneY - 6 || my > laneY + 6) return -1;
+        java.util.List<CameraPath.Key> keys = r.path.keys();
+        int best = -1;
+        double bestD = 5;
+        for (int i = 0; i < keys.size(); i++) {
+            double d = Math.abs(tx(keys.get(i).t) - mx);
+            if (d <= bestD) { bestD = d; best = i; }
+        }
+        return best;
     }
 
     private void button(Gfx g, int x, int y, int w, String text, boolean on, int mx, int my) {
@@ -408,13 +507,104 @@ public class Replay3DScreen extends VScreen {
     // ------------------------------------------------------------------ input
 
     private void togglePlay() {
-        if (!r.playing && r.playhead >= r.dur) r.seekTo(0);
+        if (!r.playing && r.playhead >= r.end()) r.seekTo(r.inMs);
         r.playing = !r.playing;
     }
 
     private void seekMouse(double mx) {
         r.seekTo((mx - tlX) / tlW * r.dur);
     }
+
+    private void say(String text) {
+        notice = text;
+        noticeAt = System.currentTimeMillis();
+    }
+
+    private void takeOver() {
+        r.takeOverPath();
+        say("Free camera from the path's spot. Move it, then C updates or adds a keyframe; 6 plays the path again.");
+    }
+
+    private void addKey() {
+        boolean had = r.path.indexNear(r.playhead, CameraPath.SAME_MS) >= 0;
+        selKey = r.addKeyframe();
+        int n = r.path.size();
+        if (had) say("Updated keyframe " + (selKey + 1) + " at " + Theme.clock((long) r.playhead) + ".");
+        else if (n == 1) say("Keyframe 1 at " + Theme.clock((long) r.playhead) + ". Move the playhead, fly to the next spot and press C again.");
+        else say("Keyframe " + (selKey + 1) + " of " + n + " at " + Theme.clock((long) r.playhead) + ". Press 6 to watch the camera path.");
+    }
+
+    private void deleteKey(int i) {
+        if (i < 0) i = r.path.indexNear(r.playhead, 250);
+        if (i < 0) i = selKey;
+        if (i < 0 || i >= r.path.size()) { say("No keyframe here to delete. [ and ] jump to one."); return; }
+        r.path.remove(i);
+        selKey = -1;
+        say("Deleted keyframe " + (i + 1) + ". " + r.path.size() + " left.");
+        if (r.path.size() == 0 && r.mode == Replay3D.Mode.PATH) r.setMode(Replay3D.Mode.FREE);
+    }
+
+    private void clearKeys() {
+        if (r.path.size() == 0) return;
+        if (System.currentTimeMillis() - clearArmedAt > 2000) {
+            clearArmedAt = System.currentTimeMillis();
+            say("Press Shift+X again to delete all " + r.path.size() + " keyframes.");
+            return;
+        }
+        clearArmedAt = 0;
+        r.path.clear();
+        selKey = -1;
+        if (r.mode == Replay3D.Mode.PATH) r.setMode(Replay3D.Mode.FREE);
+        say("Deleted every keyframe.");
+    }
+
+    private void cycleEase() {
+        int i = selKey >= 0 ? selKey : r.path.indexNear(r.playhead, 250);
+        if (i < 0) { say("Select a keyframe first (click it on the timeline, or [ and ])."); return; }
+        selKey = i;
+        r.path.cycleEase(i);
+        CameraPath.Ease e = r.path.keys().get(i).ease;
+        String what = switch (e) {
+            case SMOOTH -> "glides on a curve through the keyframes";
+            case LINEAR -> "moves in a straight line at a steady speed";
+            case EASE -> "moves in a straight line, slowing into each end";
+            case HOLD -> "stays still, then cuts to the next keyframe";
+        };
+        say("From keyframe " + (i + 1) + " the camera " + what + ".");
+    }
+
+    private void jumpKey(boolean back) {
+        int i = r.path.neighbour(r.playhead, back);
+        if (i < 0) { say(r.path.size() == 0 ? "No keyframes yet: press C to add one." : back ? "No keyframe before this." : "No keyframe after this."); return; }
+        selKey = i;
+        r.playing = false;
+        r.seekTo(r.path.keys().get(i).t);
+    }
+
+    private void setMode(Replay3D.Mode m) {
+        if (m == Replay3D.Mode.PATH && !r.path.usable()) {
+            say("No camera path yet: fly the free camera (1), pause, and press C at each shot you want.");
+            return;
+        }
+        r.setMode(m);
+    }
+
+    private void setIn() {
+        r.inMs = r.playhead;
+        if (r.outMs <= r.inMs + 100) r.outMs = r.dur;
+        say("Start set to " + Theme.clock((long) r.inMs) + ". Playback and videos start here (U clears).");
+    }
+
+    private void setOut() {
+        r.outMs = r.playhead;
+        if (r.outMs <= r.inMs + 100) r.inMs = 0;
+        r.playing = false;
+        say("End set to " + Theme.clock((long) r.outMs) + ". Playback and videos stop here (U clears).");
+    }
+
+    private boolean shift() { return held.contains(340) || held.contains(344); }
+
+    private boolean alt() { return held.contains(342) || held.contains(346); }
 
     @Override
     protected boolean onClick(double evX, double evY, int evB, boolean doubled) {
@@ -423,22 +613,46 @@ public class Replay3DScreen extends VScreen {
             toggleRecording();
             return true;
         }
+        if (!hideUi) {
+            int hk = keyAt(mx, my);
+            if (hk >= 0 && evB == 1) { deleteKey(hk); return true; }
+            if (hk >= 0 && evB == 0) {
+                selKey = hk;
+                dragKey = hk;
+                keyMoved = false;
+                r.playing = false;
+                r.seekTo(r.path.keys().get(hk).t);
+                return true;
+            }
+        }
         if (evB == 0 && !hideUi) {
             if (Theme.inside(mx, my, vw - 24, 8, 16, 16)) { onClose(); return true; }
             if (Theme.inside(mx, my, tlX, tlY - 5, tlW, 16)) { scrubbing = true; seekMouse(mx); return true; }
-            int by = barY + 24;
-            if (Theme.inside(mx, my, barX + 10, by, 44, 16)) { togglePlay(); return true; }
+            if (Theme.inside(mx, my, barX + 10, row1, 44, 16)) { togglePlay(); return true; }
             int x = barX + 60;
             for (int i = 0; i < SPEED_LABELS.length; i++) {
-                if (Theme.inside(mx, my, x, by, 32, 16)) { r.speedIdx = i; return true; }
+                if (Theme.inside(mx, my, x, row1, 32, 16)) { r.speedIdx = i; return true; }
                 x += 34;
             }
             x += 6;
+            if (Theme.inside(mx, my, x, row1, 36, 16)) { if (r.inMs > 0 && Math.abs(r.inMs - r.playhead) < 50) { r.inMs = 0; say("Start marker cleared."); } else setIn(); return true; }
+            x += 38;
+            if (Theme.inside(mx, my, x, row1, 36, 16)) { if (r.outMs < r.dur && Math.abs(r.outMs - r.playhead) < 50) { r.outMs = r.dur; say("End marker cleared."); } else setOut(); return true; }
+            int right = keyButtonsX();
+            x = barX + 10;
             for (Replay3D.Mode m : Replay3D.Mode.values()) {
-                int w = font.width(m.label) + 10;
-                if (x + w > barX + barW - 62) break;
-                if (Theme.inside(mx, my, x, by, w, 16)) { r.setMode(m); return true; }
+                int w = font.width(m.label) + 8;
+                if (x + w > right - 6) break;
+                if (Theme.inside(mx, my, x, row2, w, 16)) { setMode(m); return true; }
                 x += w + 2;
+            }
+            int kx = right;
+            if (Theme.inside(mx, my, kx, row2, 50, 16)) { addKey(); return true; }
+            kx += 52;
+            if (selKey >= 0) {
+                if (Theme.inside(mx, my, kx, row2, 62, 16)) { cycleEase(); return true; }
+                kx += 64;
+                if (Theme.inside(mx, my, kx, row2, 16, 16)) { deleteKey(selKey); return true; }
             }
             if (Theme.inside(mx, my, barX, barY, barW, barH)) return true;
         }
@@ -451,8 +665,17 @@ public class Replay3DScreen extends VScreen {
 
     @Override
     protected boolean onDrag(double evX, double evY, int evB, double dx, double dy) {
+        if (dragKey >= 0) {
+            double t = Math.max(0, Math.min(r.dur, (evX / k - tlX) / tlW * r.dur));
+            dragKey = r.path.retime(dragKey, t);
+            selKey = dragKey;
+            keyMoved = true;
+            r.seekTo(t);
+            return true;
+        }
         if (scrubbing) { seekMouse(evX / k); return true; }
         if (looking) {
+            if (r.mode == Replay3D.Mode.PATH && (Math.abs(evX - lastMx) > 2 || Math.abs(evY - lastMy) > 2)) takeOver();
             if (r.mode == Replay3D.Mode.FREE) r.look((evX - lastMx) * 0.35, (evY - lastMy) * 0.35);
             lastMx = evX;
             lastMy = evY;
@@ -463,6 +686,11 @@ public class Replay3DScreen extends VScreen {
 
     @Override
     protected boolean onRelease(double evX, double evY, int evB) {
+        if (dragKey >= 0 && keyMoved) {
+            r.path.commit();
+            say("Keyframe " + (dragKey + 1) + " moved to " + Theme.clock((long) r.path.keys().get(dragKey).t) + ".");
+        }
+        dragKey = -1;
         scrubbing = false;
         looking = false;
         return true;
@@ -471,7 +699,8 @@ public class Replay3DScreen extends VScreen {
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         int step = scrollY > 0 ? 1 : scrollY < 0 ? -1 : 0;
-        if (r.mode == Replay3D.Mode.ORBIT) Prefs.Replay.ORBIT.set(Prefs.Replay.ORBIT.i() - step);
+        if (alt() && r.mode != Replay3D.Mode.YOU && r.mode != Replay3D.Mode.THEM && r.mode != Replay3D.Mode.PATH) r.zoom(step);
+        else if (r.mode == Replay3D.Mode.ORBIT) Prefs.Replay.ORBIT.set(Prefs.Replay.ORBIT.i() - step);
         else Prefs.Replay.FLY_SPEED.set(Prefs.Replay.FLY_SPEED.i() + step * 2);
         return true;
     }
@@ -483,13 +712,25 @@ public class Replay3DScreen extends VScreen {
             case 80, 75 -> togglePlay();                                   // P, K
             case 263 -> r.seekTo(r.playhead - 2000);                       // Left
             case 262 -> r.seekTo(r.playhead + 2000);                       // Right
-            case 82 -> { r.seekTo(0); r.playing = true; }                  // R
+            case 44 -> r.step(-1);                                         // , one tick back
+            case 46 -> r.step(1);                                          // . one tick forward
+            case 82 -> { r.seekTo(r.inMs); r.playing = true; }             // R
             case 72 -> hideUi = !hideUi;                                   // H
             case 86 -> toggleRecording();                                  // V: record video
             case 70 -> r.flipBroadcastSide();                              // F
             case 66 -> Prefs.Replay.HITBOXES.toggle();                     // B: hitboxes
             case 78 -> Prefs.Replay.REACH_LINES.toggle();                  // N: reach lines
-            case 49, 50, 51, 52, 53 -> r.setMode(Replay3D.Mode.values()[key - 49]); // 1-5
+            case 67 -> addKey();                                           // C: camera keyframe
+            case 88 -> { if (shift()) clearKeys(); else deleteKey(-1); }   // X: delete keyframe
+            case 261 -> deleteKey(-1);                                     // Delete
+            case 91 -> jumpKey(true);                                      // [
+            case 93 -> jumpKey(false);                                     // ]
+            case 71 -> cycleEase();                                        // G: keyframe motion
+            case 73 -> setIn();                                            // I: trim start
+            case 79 -> setOut();                                           // O: trim end
+            case 85 -> { r.inMs = 0; r.outMs = r.dur; say("Trim cleared: the whole fight plays."); } // U
+            case 90 -> r.zoomFov = 0;                                      // Z: reset zoom
+            case 49, 50, 51, 52, 53, 54 -> setMode(Replay3D.Mode.values()[key - 49]); // 1-6
             default -> { return false; }                 // Esc closes
         }
         return true;
