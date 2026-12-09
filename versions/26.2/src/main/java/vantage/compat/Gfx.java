@@ -40,5 +40,21 @@ public final class Gfx {
         return (float) (s * net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
     }
 
+    /** Draws the region (u, v, uw, vh) of a texture tw x th into (x, y, w, h), tinted by color. */
+    public void blit(net.minecraft.resources.Identifier tex, int x, int y, int w, int h, float u, float v, int uw, int vh, int tw, int th, int color) {
+        raw.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, tex, x, y, u, v, w, h, uw, vh, tw, th, color);
+    }
+
+    /** Uploads an ARGB image (row by row) as the texture vantage:name and returns its id. Render thread only. */
+    public static net.minecraft.resources.Identifier texture(String name, int w, int h, int[] argb) {
+        com.mojang.blaze3d.platform.NativeImage img = new com.mojang.blaze3d.platform.NativeImage(w, h, false);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) img.setPixel(x, y, argb[y * w + x]);
+        net.minecraft.resources.Identifier id = Mc.id(name);
+        net.minecraft.client.Minecraft.getInstance().getTextureManager()
+                .register(id, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "Vantage " + name, img));
+        return id;
+    }
+
     public void pop() { raw.pose().popMatrix(); }
 }

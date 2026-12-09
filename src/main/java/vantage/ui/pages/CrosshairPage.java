@@ -178,19 +178,40 @@ public final class CrosshairPage extends Page {
         @Override public void render(Ctx c) {
             int n = CustomGrid.N, cs = cell(), gx = gx(), gy = gy();
             Theme.box(c.g, x, y, w, h, Theme.ROW);
-            c.g.fill(gx, gy, gx + n * cs, gy + n * cs, 0xFF101418);
+            // the empty board is one texture (441 separate squares every frame made the page stutter);
+            // only the filled squares are drawn on top
+            int size = n * cs;
+            c.g.blit(board(cs), gx, gy, size, size, 0, 0, size, size, size, size, 0xFFFFFFFF);
             boolean[] cells = CustomGrid.cells();
             int col = Crosshair.colour(Crosshair.State.DEFAULT) | 0xFF000000;
             int hx = (c.mx - gx) / cs, hy = (c.my - gy) / cs;
             boolean hot = c.mx >= gx && c.my >= gy && hx < n && hy < n;
             for (int j = 0; j < n; j++) {
                 for (int i = 0; i < n; i++) {
+                    if (!cells[j * n + i]) continue;
                     int px = gx + i * cs, py = gy + j * cs;
-                    int bg = (i == n / 2 || j == n / 2) ? 0xFF1E262D : ((i + j) % 2 == 0 ? 0xFF161C21 : 0xFF13181C);
-                    c.g.fill(px, py, px + cs - 1, py + cs - 1, cells[j * n + i] ? col : bg);
+                    c.g.fill(px, py, px + cs - 1, py + cs - 1, col);
                 }
             }
             if (hot) c.g.outline(gx + hx * cs - 1, gy + hy * cs - 1, cs + 1, cs + 1, Theme.accent());
+        }
+
+        private static final java.util.Map<Integer, net.minecraft.resources.Identifier> BOARDS = new java.util.HashMap<>();
+
+        /** The empty drawing board for squares cs pixels apart: checkered squares, centre lines, 1 px gaps. */
+        static net.minecraft.resources.Identifier board(int cs) {
+            return BOARDS.computeIfAbsent(cs, k -> {
+                int n = CustomGrid.N, size = n * cs;
+                int[] argb = new int[size * size];
+                for (int y = 0; y < size; y++)
+                    for (int x = 0; x < size; x++) {
+                        int i = x / cs, j = y / cs;
+                        boolean gap = x % cs == cs - 1 || y % cs == cs - 1;
+                        argb[y * size + x] = gap ? 0xFF101418
+                                : (i == n / 2 || j == n / 2) ? 0xFF1E262D : ((i + j) % 2 == 0 ? 0xFF161C21 : 0xFF13181C);
+                    }
+                return vantage.compat.Gfx.texture("crosshair_board_" + cs, size, size, argb);
+            });
         }
 
         @Override public boolean click(Ctx c, int b) {
