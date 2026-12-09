@@ -8,7 +8,7 @@ import vantage.config.Prefs;
  */
 public final class CustomGrid {
     public static final int N = 21;
-    /** A plain plus sign, so the Custom shape shows something before anything is drawn. */
+    /** A plain plus sign (centre pixel and 4-pixel arms), what the Custom shape starts as. */
     public static final String DEFAULT = plus();
 
     private static String parsedFrom;
@@ -69,8 +69,8 @@ public final class CustomGrid {
         int h = N / 2;
         for (int y = 0; y < N; y++) {
             for (int x = 0; x < N; x++) {
-                boolean arm = (x == h && Math.abs(y - h) >= 2 && Math.abs(y - h) <= 6)
-                        || (y == h && Math.abs(x - h) >= 2 && Math.abs(x - h) <= 6);
+                // the centre pixel and arms 4 pixels long: 9 x 9
+                boolean arm = (x == h && Math.abs(y - h) <= 4) || (y == h && Math.abs(x - h) <= 4);
                 b.append(arm ? '1' : '0');
             }
         }
