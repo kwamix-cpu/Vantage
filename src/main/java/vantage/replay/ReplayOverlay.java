@@ -80,6 +80,74 @@ final class ReplayOverlay {
         return best;
     }
 
+    // ------------------------------------------------------------------ camera path preview
+
+    /**
+     * The camera path in the world: the curve the "Camera path" camera will fly, each keyframe as a small
+     * marker with a line showing where it looks, and its number. The selected keyframe is drawn brighter.
+     */
+    static void drawPath(Gfx g, Font font, Replay3D r, int width, int height, int selected) {
+        CameraPath path = r.path;
+        if (path.size() == 0 || r.mode == Replay3D.Mode.PATH) return;
+        Minecraft mc = Minecraft.getInstance();
+        GameRenderer gr = mc.gameRenderer;
+        if (gr == null || !vantage.compat.Mc.cameraReady()) return;
+        View v = new View(gr, width * K, height * K);
+        int accent = Theme.accentSoft();
+        g.push();
+        g.scale(1f / K, 1f / K);
+        try {
+            java.util.List<CameraPath.Key> keys = path.keys();
+            if (keys.size() >= 2) {
+                double t0 = keys.get(0).t, t1 = keys.get(keys.size() - 1).t;
+                int steps = (int) Math.max(8, Math.min(240, (t1 - t0) / 25));
+                Vec3 prev = null;
+                for (int i = 0; i <= steps; i++) {
+                    CameraPath.Pose p = path.at(t0 + (t1 - t0) * i / steps);
+                    Vec3 at = new Vec3(r.ax + p.x(), r.ay + p.y(), r.az + p.z());
+                    if (prev != null) line3(g, v, prev, at, Theme.alpha(accent, 200));
+                    prev = at;
+                }
+            }
+            // where the path camera is right now
+            CameraPath.Pose now = path.at(r.playhead);
+            if (now != null) marker(g, v, now, r, 0.12, 0xFFFFFFFF);
+            for (int i = 0; i < keys.size(); i++) {
+                CameraPath.Key k = keys.get(i);
+                boolean sel = i == selected;
+                int c = sel ? 0xFFFFD43B : accent;
+                CameraPath.Pose p = new CameraPath.Pose(k.x, k.y, k.z, k.yaw, k.pitch, k.fov);
+                marker(g, v, p, r, sel ? 0.18 : 0.12, c);
+                double[] s = v.project(new Vec3(r.ax + k.x, r.ay + k.y + 0.3, r.az + k.z));
+                if (s != null && v.depth(new Vec3(r.ax + k.x, r.ay + k.y, r.az + k.z)) < 64) {
+                    String n = String.valueOf(i + 1);
+                    g.push();
+                    g.translate((float) s[0], (float) s[1]);
+                    g.scale(K * NAME_SCALE, K * NAME_SCALE);
+                    int w = font.width(n);
+                    g.fill(-w / 2 - 2, -9, w / 2 + 2, 1, 0x90000000);
+                    g.text(font, n, -w / 2, -8, c, false);
+                    g.pop();
+                }
+            }
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("camera path preview failed", t);
+        } finally {
+            g.pop();
+        }
+    }
+
+    /** A small 3D cross at a camera spot, with a line pointing where it looks. */
+    private static void marker(Gfx g, View v, CameraPath.Pose p, Replay3D r, double s, int color) {
+        Vec3 c = new Vec3(r.ax + p.x(), r.ay + p.y(), r.az + p.z());
+        line3(g, v, c.add(-s, 0, 0), c.add(s, 0, 0), color);
+        line3(g, v, c.add(0, -s, 0), c.add(0, s, 0), color);
+        line3(g, v, c.add(0, 0, -s), c.add(0, 0, s), color);
+        double yaw = Math.toRadians(p.yaw()), pitch = Math.toRadians(p.pitch());
+        Vec3 dir = new Vec3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+        line3(g, v, c, c.add(dir.scale(0.9)), Theme.alpha(color, 160));
+    }
+
     // ------------------------------------------------------------------ hitboxes
 
     private static void box(Gfx g, View v, ReplayActor a, float pt, int color, float flash) {

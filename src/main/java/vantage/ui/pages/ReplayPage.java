@@ -34,6 +34,7 @@ public final class ReplayPage extends Page {
         l.add(Widgets.option(Prefs.Replay.CAMERA));
         l.add(Widgets.option(Prefs.Replay.ORBIT));
         l.add(Widgets.option(Prefs.Replay.FLY_SPEED));
+        l.add(Widgets.option(Prefs.Replay.SMOOTH_FLY));
         l.add(Widgets.option(Prefs.Replay.NAMETAGS));
         l.add(Widgets.option(Prefs.Replay.SOUNDS));
         l.add(Widgets.option(Prefs.Replay.SOUND_STYLE));
