@@ -79,9 +79,26 @@ public final class Prefs {
         public static final BoolOption ENABLED = new BoolOption("crosshair.enabled", "Custom crosshair",
                 "Replace the vanilla crosshair with Vantage's. Off gives you the vanilla one back.", true);
         public static final ChoiceOption SHAPE = new ChoiceOption("crosshair.shape", "Shape",
-                "The crosshair's shape", 0, "Cross", "T", "X", "Circle", "Dot");
+                "The crosshair's shape. The preview above shows it with your settings.", 0,
+                "Cross", "T", "X", "Circle", "Dot", "Square", "Circle + cross", "Chevron", "Diamond", "Custom");
+        public static final TextOption CUSTOM_GRID = new TextOption("crosshair.customGrid", "Your drawing",
+                "The crosshair you drew (Custom shape)", vantage.crosshair.CustomGrid.DEFAULT);
+        public static final IntOption CUSTOM_PIXEL = new IntOption("crosshair.customPixel", "Pixel size",
+                "How big each square of your drawing is on screen", 2, 1, 6, 1, v -> v + " px");
+        public static final BoolOption CUSTOM_MIRROR = new BoolOption("crosshair.customMirror", "Mirror while drawing",
+                "Paint all four corners at once, so your crosshair stays symmetrical", true);
         public static final IntOption SIZE = new IntOption("crosshair.size", "Arm length",
                 "Length of each arm in pixels (the radius for Circle, the size for Dot)", 6, 1, 40, 1, v -> v + " px");
+        public static final IntOption VERTICAL_SIZE = new IntOption("crosshair.verticalSize", "Vertical arm length",
+                "Length of the top and bottom arms of a Cross or T. Same: matches Arm length.", 0, 0, 40, 1, v -> v == 0 ? "Same" : v + " px");
+        public static final BoolOption ARM_TOP = new BoolOption("crosshair.armTop", "Top arm",
+                "Draw the top arm (Cross and Circle + cross)", true);
+        public static final BoolOption ARM_BOTTOM = new BoolOption("crosshair.armBottom", "Bottom arm",
+                "Draw the bottom arm (Cross, T and Circle + cross)", true);
+        public static final BoolOption ARM_LEFT = new BoolOption("crosshair.armLeft", "Left arm",
+                "Draw the left arm (Cross, T and Circle + cross)", true);
+        public static final BoolOption ARM_RIGHT = new BoolOption("crosshair.armRight", "Right arm",
+                "Draw the right arm (Cross, T and Circle + cross)", true);
         public static final IntOption GAP = new IntOption("crosshair.gap", "Gap",
                 "Empty space between the centre and each arm", 3, 0, 20, 1, v -> v + " px");
         public static final IntOption THICKNESS = new IntOption("crosshair.thickness", "Thickness",
@@ -100,8 +117,12 @@ public final class Prefs {
                 "The cooldown indicator vanilla draws under the crosshair (Options > Attack Indicator: Crosshair)", 0, "Keep", "Hide");
         public static final IntOption OPACITY = new IntOption("crosshair.opacity", "Opacity",
                 "How solid the crosshair is. Lower lets the game show through it.", 100, 10, 100, 5, Prefs::pct);
-        public static final BoolOption STATE_COLORS = new BoolOption("crosshair.stateColors", "Change colour by state",
-                "Use the colours below on a player in reach and when a crit is ready. Off keeps the default colour.", true);
+        public static final BoolOption ON_PLAYER = new BoolOption("crosshair.onPlayer", "On a player in reach",
+                "Change colour when your crosshair is on a player you can hit", true);
+        public static final BoolOption CRIT = new BoolOption("crosshair.crit", "Crit ready",
+                "Change colour when your next hit would be a critical hit", true);
+        public static final BoolOption CRIT_ON_PLAYER = new BoolOption("crosshair.critOnPlayer", "Crit ready on a player",
+                "Change colour when both are true. Off: shows Crit ready or On a player instead.", true);
         public static final ColorOption DEFAULT_COLOR = new ColorOption("crosshair.color", "Default",
                 "", 0xFFFFFFFF, false);
         public static final ColorOption ON_PLAYER_COLOR = new ColorOption("crosshair.onPlayerColor", "On a player in reach",

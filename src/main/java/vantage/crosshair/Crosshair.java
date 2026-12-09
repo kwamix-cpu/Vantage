@@ -72,7 +72,7 @@ public final class Crosshair {
         if (gs < 1 || fbW <= 0 || fbH <= 0) return false;
         int k = Prefs.Crosshair.SCALE_WITH_GUI.on() ? Math.max(1, Math.round(gs / 2f)) : 1;
 
-        int colour = colour(state(mc));
+        int colour = colour(shown(state(mc)));
         int gap = Prefs.Crosshair.GAP.i();
         HitQuality tier = HudEvents.lastTier;
         int flashMs = Prefs.Crosshair.FLASH_MS.i();
@@ -115,13 +115,35 @@ public final class Crosshair {
 
     /** The configured colour of a state. */
     public static int colour(State s) {
-        if (!Prefs.Crosshair.STATE_COLORS.on()) return Prefs.Crosshair.DEFAULT_COLOR.argb();
         return switch (s == null ? State.DEFAULT : s) {
             case DEFAULT -> Prefs.Crosshair.DEFAULT_COLOR.argb();
             case ON_PLAYER -> Prefs.Crosshair.ON_PLAYER_COLOR.argb();
             case CRIT_READY -> Prefs.Crosshair.CRIT_COLOR.argb();
             case CRIT_READY_ON_PLAYER -> Prefs.Crosshair.CRIT_ON_PLAYER_COLOR.argb();
         };
+    }
+
+    /** Whether a state is switched on (Default always is). */
+    public static boolean enabled(State s) {
+        return switch (s) {
+            case DEFAULT -> true;
+            case ON_PLAYER -> Prefs.Crosshair.ON_PLAYER.on();
+            case CRIT_READY -> Prefs.Crosshair.CRIT.on();
+            case CRIT_READY_ON_PLAYER -> Prefs.Crosshair.CRIT_ON_PLAYER.on();
+        };
+    }
+
+    /**
+     * The state to show for what is true right now, skipping states that are switched off: crit on a
+     * player falls back to crit ready, then on a player; the others fall back to default.
+     */
+    public static State shown(State s) {
+        if (enabled(s)) return s;
+        if (s == State.CRIT_READY_ON_PLAYER) {
+            if (enabled(State.CRIT_READY)) return State.CRIT_READY;
+            if (enabled(State.ON_PLAYER)) return State.ON_PLAYER;
+        }
+        return State.DEFAULT;
     }
 
     /** The crosshair's state this frame. */
@@ -160,12 +182,22 @@ public final class Crosshair {
 
     /** Spans for the current settings with a scale factor and gap, from a small cache. */
     public static CrosshairShapes.Spans spans(int k, int gap, int cx, int cy) {
-        Key key = new Key(CrosshairShapes.CrosshairShape.values()[Prefs.Crosshair.SHAPE.i()],
-                Prefs.Crosshair.SIZE.i() * k, gap * k, Prefs.Crosshair.THICKNESS.i() * k,
-                Prefs.Crosshair.CENTER_DOT.i() * k, Prefs.Crosshair.OUTLINE.i() * k, cx, cy);
+        int size = Prefs.Crosshair.SIZE.i();
+        int vsize = Prefs.Crosshair.VERTICAL_SIZE.i() == 0 ? size : Prefs.Crosshair.VERTICAL_SIZE.i();
+        int arms = (Prefs.Crosshair.ARM_TOP.on() ? CrosshairShapes.ARM_TOP : 0)
+                | (Prefs.Crosshair.ARM_BOTTOM.on() ? CrosshairShapes.ARM_BOTTOM : 0)
+                | (Prefs.Crosshair.ARM_LEFT.on() ? CrosshairShapes.ARM_LEFT : 0)
+                | (Prefs.Crosshair.ARM_RIGHT.on() ? CrosshairShapes.ARM_RIGHT : 0);
+        CrosshairShapes.CrosshairShape shape = CrosshairShapes.CrosshairShape.values()[Prefs.Crosshair.SHAPE.i()];
+        boolean custom = shape == CrosshairShapes.CrosshairShape.CUSTOM;
+        Key key = new Key(shape, size * k, vsize * k, gap * k, Prefs.Crosshair.THICKNESS.i() * k,
+                Prefs.Crosshair.CENTER_DOT.i() * k, Prefs.Crosshair.OUTLINE.i() * k, arms, cx, cy,
+                custom ? Prefs.Crosshair.CUSTOM_GRID.get() : "", custom ? Prefs.Crosshair.CUSTOM_PIXEL.i() * k : 0);
         for (int i = 0; i < CACHE_SLOTS; i++) if (key.equals(CACHE_KEYS[i])) return CACHE_SPANS[i];
-        CrosshairShapes.Spans built = CrosshairShapes.build(key.shape, key.size, key.gap, key.thickness,
-                key.centerDot, key.outline, key.cx, key.cy);
+        CrosshairShapes.Spans built = custom
+                ? CrosshairShapes.buildCustom(CustomGrid.cells(), CustomGrid.N, key.cellPx, key.centerDot, key.outline, key.cx, key.cy)
+                : CrosshairShapes.build(key.shape, key.size, key.vsize, key.gap, key.thickness,
+                        key.centerDot, key.outline, key.arms, key.cx, key.cy);
         int slot = cacheNext;
         cacheNext = (cacheNext + 1) % CACHE_SLOTS;
         CACHE_KEYS[slot] = key;
@@ -174,8 +206,8 @@ public final class Crosshair {
     }
 
     /** Everything the spans depend on, in physical pixels. */
-    private record Key(CrosshairShapes.CrosshairShape shape, int size, int gap, int thickness,
-                       int centerDot, int outline, int cx, int cy) {
+    private record Key(CrosshairShapes.CrosshairShape shape, int size, int vsize, int gap, int thickness,
+                       int centerDot, int outline, int arms, int cx, int cy, String grid, int cellPx) {
         Key {
             shape = Objects.requireNonNullElse(shape, CrosshairShapes.CrosshairShape.CROSS);
         }
