@@ -98,6 +98,10 @@ public final class Prefs {
                 "Grow with Minecraft's GUI Scale. Off keeps the same pixel size at every GUI scale.", false);
         public static final ChoiceOption ATTACK_INDICATOR = new ChoiceOption("crosshair.attackIndicator", "Vanilla attack indicator",
                 "The cooldown indicator vanilla draws under the crosshair (Options > Attack Indicator: Crosshair)", 0, "Keep", "Hide");
+        public static final IntOption OPACITY = new IntOption("crosshair.opacity", "Opacity",
+                "How solid the crosshair is. Lower lets the game show through it.", 100, 10, 100, 5, Prefs::pct);
+        public static final BoolOption STATE_COLORS = new BoolOption("crosshair.stateColors", "Change colour by state",
+                "Use the colours below on a player in reach and when a crit is ready. Off keeps the default colour.", true);
         public static final ColorOption DEFAULT_COLOR = new ColorOption("crosshair.color", "Default",
                 "", 0xFFFFFFFF, false);
         public static final ColorOption ON_PLAYER_COLOR = new ColorOption("crosshair.onPlayerColor", "On a player in reach",
@@ -110,6 +114,10 @@ public final class Prefs {
                 "Use the on-player colours on any living mob in reach, not just players", false);
         public static final BoolOption HIT_FLASH = new BoolOption("crosshair.hitFlash", "Flash tier colour on hit",
                 "When you land a hit, the crosshair briefly takes that hit tier's colour and opens up a little", true);
+        public static final ChoiceOption FLASH_STYLE = new ChoiceOption("crosshair.flashStyle", "Flash colour",
+                "The hit tier's colour (from the Combat page), or one colour of your own for every hit", 0, "Hit tier", "Custom");
+        public static final ColorOption FLASH_COLOR = new ColorOption("crosshair.flashColor", "Custom flash colour",
+                "Used when Flash colour is Custom", 0xFFFFD43B, false);
         public static final IntOption FLASH_MS = new IntOption("crosshair.flashMs", "Flash duration",
                 "How long the hit flash lasts", 150, 50, 600, 25, v -> v + " ms");
     }

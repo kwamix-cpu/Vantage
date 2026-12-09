@@ -79,7 +79,7 @@ public final class Crosshair {
         if (Prefs.Crosshair.HIT_FLASH.on() && tier != null && flashMs > 0) {
             long age = System.currentTimeMillis() - HudEvents.lastHitAt;
             if (age >= 0 && age < flashMs) {
-                colour = tier.color() | 0xFF000000;
+                colour = Prefs.Crosshair.FLASH_STYLE.i() == 1 ? Prefs.Crosshair.FLASH_COLOR.argb() : tier.color();
                 gap += (int) Math.round(FLASH_GAP_PX * (1.0 - age / (double) flashMs));
             }
         }
@@ -87,7 +87,7 @@ public final class Crosshair {
         g.push();
         try {
             g.scale(1f / gs, 1f / gs);
-            paint(g, spans(k, gap, fbW / 2, fbH / 2), colour);
+            paint(g, spans(k, gap, fbW / 2, fbH / 2), withOpacity(colour));
         } finally {
             g.pop();
         }
@@ -101,14 +101,21 @@ public final class Crosshair {
         for (int[] r : spans.fill()) g.fill(r[0], r[1], r[2], r[3], colour);
     }
 
-    /** The outline colour with its opacity. */
+    /** A colour with the crosshair's Opacity setting applied. */
+    public static int withOpacity(int argb) {
+        int a = Math.round(255 * Prefs.Crosshair.OPACITY.pct());
+        return (a << 24) | (argb & 0xFFFFFF);
+    }
+
+    /** The outline colour with its opacity, also scaled by the crosshair's Opacity. */
     public static int outlineArgb() {
-        int a = Math.round(255 * Prefs.Crosshair.OUTLINE_OPACITY.pct());
+        int a = Math.round(255 * Prefs.Crosshair.OUTLINE_OPACITY.pct() * Prefs.Crosshair.OPACITY.pct());
         return (a << 24) | (Prefs.Crosshair.OUTLINE_COLOR.argb() & 0xFFFFFF);
     }
 
     /** The configured colour of a state. */
     public static int colour(State s) {
+        if (!Prefs.Crosshair.STATE_COLORS.on()) return Prefs.Crosshair.DEFAULT_COLOR.argb();
         return switch (s == null ? State.DEFAULT : s) {
             case DEFAULT -> Prefs.Crosshair.DEFAULT_COLOR.argb();
             case ON_PLAYER -> Prefs.Crosshair.ON_PLAYER_COLOR.argb();

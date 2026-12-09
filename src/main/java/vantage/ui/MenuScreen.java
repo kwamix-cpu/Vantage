@@ -33,6 +33,8 @@ public class MenuScreen extends VScreen {
     private final Widget.Ctx ctx = new Widget.Ctx();
     private Widget pressed;
     private Widget popover;
+    /** The mouse went down inside the popover, so drags and the release go to it. */
+    private boolean popoverPressed;
     private int wx, wy, ww, wh, cx, cy, cw, ch;  // window and content area
     /** Menu scale: everything is drawn k times the game's GUI size, in a vw x vh space. */
     private float k = 1;
@@ -373,7 +375,7 @@ public class MenuScreen extends VScreen {
         int button = evB;
         if (popover != null) {
             setCtx(null, (int) mx, (int) my, 0);
-            if (popover.over(ctx)) popover.click(ctx, button);
+            if (popover.over(ctx)) popoverPressed = popover.click(ctx, button);
             else popover = null;
             return true;
         }
@@ -415,6 +417,11 @@ public class MenuScreen extends VScreen {
 
     @Override
     protected boolean onDrag(double evX, double evY, int evB, double dx, double dy) {
+        if (popoverPressed && popover != null) {
+            setCtx(null, (int) (evX / k), (int) (evY / k), 0);
+            popover.drag(ctx);
+            return true;
+        }
         if (pressed != null) {
             pageCtx(evX / k, evY / k);
             pressed.drag(ctx);
@@ -425,6 +432,13 @@ public class MenuScreen extends VScreen {
 
     @Override
     protected boolean onRelease(double evX, double evY, int evB) {
+        if (popoverPressed) {
+            popoverPressed = false;
+            if (popover != null) {
+                setCtx(null, (int) (evX / k), (int) (evY / k), 0);
+                popover.release(ctx);
+            }
+        }
         if (pressed != null) {
             pageCtx(evX / k, evY / k);
             pressed.release(ctx);
