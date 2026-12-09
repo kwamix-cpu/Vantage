@@ -11,9 +11,12 @@ import java.util.function.Consumer;
 public final class Hooks {
     private Hooks() {}
 
+    /** Vantage's Controls category. Registering the same id twice throws, so it is made once and reused. */
+    private static KeyMapping.Category category;
+
     /** Registers a keybind in Vantage's own category of the Controls screen. */
     public static KeyMapping key(String name, int keyCode) {
-        KeyMapping.Category category = KeyMapping.Category.register(Mc.id("vantage"));
+        if (category == null) category = KeyMapping.Category.register(Mc.id("vantage"));
         KeyMapping key = new KeyMapping(name, InputConstants.Type.KEYSYM, keyCode, category);
         return net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(key);
     }
