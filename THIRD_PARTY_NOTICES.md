@@ -3,7 +3,10 @@
 ## KWAMSTER
 
 Vantage's hit tiers (their order, labels, default colours and default sounds) follow
-KWAMSTER 1.1.0 by builtdoor, which is released under the MIT License:
+KWAMSTER 1.1.0 by builtdoor. The custom crosshair (`vantage.crosshair`: its shapes and pixel geometry,
+which `CrosshairShapes` is ported from, its four colour states and defaults, the hit flash, and drawing it
+through vanilla's crosshair sprites in `CrosshairMixin`) is adapted from KWAMSTER's crit-aware crosshair.
+KWAMSTER is released under the MIT License:
 
 ```
 MIT License
