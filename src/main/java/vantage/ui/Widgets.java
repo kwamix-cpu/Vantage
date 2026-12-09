@@ -21,7 +21,7 @@ public final class Widgets {
 
     // ------------------------------------------------------------------ small controls (draw only)
 
-    static void switchKnob(Gfx g, int x, int y, float anim, boolean enabled) {
+    public static void switchKnob(Gfx g, int x, int y, float anim, boolean enabled) {
         int track = Theme.mix(Theme.OFF, Theme.accent(), anim);
         if (!enabled) track = Theme.CONTROL;
         Theme.pill(g, x, y, 24, 12, track);

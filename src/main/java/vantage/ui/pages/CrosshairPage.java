@@ -30,11 +30,8 @@ public final class CrosshairPage extends Page {
         l.card("Colours", "click a colour to pick any colour");
         l.add(Widgets.option(Prefs.Crosshair.OPACITY));
         l.add(Widgets.option(Prefs.Crosshair.DEFAULT_COLOR));
-        l.add(Widgets.option(Prefs.Crosshair.ON_PLAYER));
         l.add(Widgets.option(Prefs.Crosshair.ON_PLAYER_COLOR));
-        l.add(Widgets.option(Prefs.Crosshair.CRIT));
         l.add(Widgets.option(Prefs.Crosshair.CRIT_COLOR));
-        l.add(Widgets.option(Prefs.Crosshair.CRIT_ON_PLAYER));
         l.add(Widgets.option(Prefs.Crosshair.CRIT_ON_PLAYER_COLOR));
         l.add(Widgets.option(Prefs.Crosshair.TARGET_MOBS));
         l.end();
@@ -51,17 +48,18 @@ public final class CrosshairPage extends Page {
 
         l.card("Draw your own", "left-click paints, right-click erases");
         l.add(new DrawGrid());
-        l.row(new Widgets.Button("Use my drawing", Theme.Icon.BRUSH, true, () -> {
+        l.row(new Widgets.Button("Use drawing", Theme.Icon.BRUSH, true, () -> {
                     Prefs.Crosshair.SHAPE.set(CUSTOM);
                     s.toast("Your crosshair is now the one you drew.");
                 }),
-                new Widgets.Button("Copy current shape", Theme.Icon.PAGE, false, () -> {
+                new Widgets.Button("Copy shape", Theme.Icon.PAGE, false, () -> {
                     if (Prefs.Crosshair.SHAPE.i() == CUSTOM) return;
                     CustomGrid.copyFrom(Crosshair.spans(1, Prefs.Crosshair.GAP.i(), 0, 0));
                     Prefs.Crosshair.CUSTOM_PIXEL.set(1);
                     Prefs.Crosshair.SHAPE.set(CUSTOM);
                     s.toast("Copied. Edit it in the grid.");
                 }),
+                new Widgets.Button("Reset", Theme.Icon.RESET, false, () -> Prefs.Crosshair.CUSTOM_GRID.reset()),
                 new Widgets.Button("Clear", Theme.Icon.TRASH, false, CustomGrid::clear));
         l.add(Widgets.option(Prefs.Crosshair.CUSTOM_PIXEL));
         l.add(Widgets.option(Prefs.Crosshair.CUSTOM_MIRROR));
@@ -171,13 +169,29 @@ public final class CrosshairPage extends Page {
     }
 
     /**
-     * The crosshair in each of its four states, side by side, enlarged when it fits. Click a state to
-     * switch it on or off; an off state shows what you'd see instead, dimmed, with "Off" under it.
+     * The crosshair in each of its four states, side by side, enlarged when it fits, each with an on/off
+     * switch under it (clicking anywhere in a state's column flips it too). An off state shows, dimmed,
+     * what you'd see instead.
      */
     static final class Preview extends Widget {
         static final String[] LABELS = {"Default", "On a player", "Crit ready", "Crit on a player"};
 
-        Preview() { super(70); }
+        static final int BOTTOM = 32; // label and switch under each crosshair
+        /** Smoothed switch positions, for the slide animation. */
+        final float[] anim = new float[4];
+
+        Preview() {
+            super(92);
+            for (int i = 1; i < 4; i++) anim[i] = option(i).on() ? 1f : 0f;
+        }
+
+        static BoolOption option(int i) {
+            return i == 1 ? Prefs.Crosshair.ON_PLAYER : i == 2 ? Prefs.Crosshair.CRIT : i == 3 ? Prefs.Crosshair.CRIT_ON_PLAYER : null;
+        }
+
+        int switchX(int i) { return x + (w / 4) * i + (w / 4) / 2 - 12; }
+
+        int switchY() { return y + h - 16; }
 
         @Override public void render(Ctx c) {
             Theme.box(c.g, x, y, w, h, Theme.ROW);
@@ -186,12 +200,12 @@ public final class CrosshairPage extends Page {
             int extent = 1;
             for (int[] r : spans.outline()) extent = Math.max(extent, Math.max(Math.max(-r[0], r[2]), Math.max(-r[1], r[3])));
             for (int[] r : spans.fill()) extent = Math.max(extent, Math.max(Math.max(-r[0], r[2]), Math.max(-r[1], r[3])));
-            int room = Math.min(cell, h - 14) / 2 - 3;
+            int room = Math.min(cell, h - BOTTOM) / 2 - 3;
             float zoom = Math.min(2f, room / (float) extent);
             Crosshair.State[] states = Crosshair.State.values();
             for (int i = 0; i < 4; i++) {
                 int cx = x + cell * i + cell / 2;
-                int cy = y + 4 + (h - 14) / 2;
+                int cy = y + 3 + (h - BOTTOM) / 2;
                 c.g.push();
                 c.g.translate(cx, cy);
                 c.g.scale(zoom, zoom);
@@ -201,16 +215,23 @@ public final class CrosshairPage extends Page {
                 if (!Prefs.Crosshair.ENABLED.on()) col = Theme.DIM;
                 Crosshair.paint(c.g, spans, col);
                 c.g.pop();
-                boolean hot = i > 0 && Theme.inside(c.mx, c.my, x + cell * i, y, cell, h);
-                String label = on ? LABELS[i] : LABELS[i] + " (Off)";
-                Theme.small(c.g, c.font, label, cx - c.font.width(label) * 3 / 8, y + h - 10, hot ? Theme.TEXT : on ? Theme.LABEL : Theme.DIM);
+                String label = LABELS[i];
+                Theme.small(c.g, c.font, label, cx - c.font.width(label) * 3 / 8, y + h - BOTTOM + 4, on ? Theme.LABEL : Theme.DIM);
+                if (i == 0) {
+                    String always = "Always on";
+                    Theme.small(c.g, c.font, always, cx - c.font.width(always) * 3 / 8, switchY() + 3, Theme.DIM);
+                } else {
+                    float target = on ? 1f : 0f;
+                    anim[i] = Prefs.Appearance.ANIMATIONS.on() ? anim[i] + (target - anim[i]) * Math.min(1f, c.dt * 14f) : target;
+                    Widgets.switchKnob(c.g, switchX(i), switchY(), anim[i], Prefs.Crosshair.ENABLED.on());
+                }
             }
         }
 
         @Override public boolean click(Ctx c, int b) {
             if (b != 0) return false;
             int i = Math.min(3, (c.mx - x) / Math.max(1, w / 4));
-            BoolOption o = i == 1 ? Prefs.Crosshair.ON_PLAYER : i == 2 ? Prefs.Crosshair.CRIT : i == 3 ? Prefs.Crosshair.CRIT_ON_PLAYER : null;
+            BoolOption o = option(i);
             if (o == null) return false;
             o.toggle();
             clickSound();
@@ -219,7 +240,8 @@ public final class CrosshairPage extends Page {
 
         @Override public String tooltip(Ctx c) {
             int i = Math.min(3, (c.mx - x) / Math.max(1, w / 4));
-            return i == 0 ? "The colour when nothing else applies" : "Click to turn this colour on or off";
+            if (i == 0) return "The colour when nothing else applies";
+            return option(i).on() ? "On: click to turn this colour off" : "Off: click to turn this colour on";
         }
     }
 }
