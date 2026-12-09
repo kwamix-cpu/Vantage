@@ -24,7 +24,10 @@ public final class CrosshairShapes {
     public static final int MAX_PARAM = 512;
 
     /** The shapes, in the order the Shape setting lists them. */
-    public enum CrosshairShape { CROSS, T, X, CIRCLE, DOT }
+    public enum CrosshairShape { CROSS, T, X, CIRCLE, DOT, SQUARE, CIRCLE_CROSS, CHEVRON, DIAMOND, CUSTOM }
+
+    /** Arm bits for {@link #build}: which arms of a Cross, T or Circle + cross are drawn. */
+    public static final int ARM_TOP = 1, ARM_BOTTOM = 2, ARM_LEFT = 4, ARM_RIGHT = 8, ALL_ARMS = 15;
 
     private CrosshairShapes() {
     }
@@ -57,7 +60,19 @@ public final class CrosshairShapes {
      * @param cy        pixel-edge centre y (framebuffer height / 2)
      */
     public static Spans build(CrosshairShape shape, int size, int gap, int thickness, int centerDot, int outline, int cx, int cy) {
+        return build(shape, size, size, gap, thickness, centerDot, outline, ALL_ARMS, cx, cy);
+    }
+
+    /**
+     * Builds the crosshair spans, with a separate vertical arm length and a choice of arms.
+     *
+     * @param vsize length of the top and bottom arms (Cross, T); {@code size} is the left and right arms
+     * @param arms  {@link #ARM_TOP} etc. for Cross, T and Circle + cross
+     */
+    public static Spans build(CrosshairShape shape, int size, int vsize, int gap, int thickness, int centerDot, int outline,
+                              int arms, int cx, int cy) {
         CrosshairShape s = shape == null ? CrosshairShape.CROSS : shape;
+        int vsz = clamp(vsize, 0, MAX_PARAM);
         int sz = clamp(size, 0, MAX_PARAM);
         int gp = clamp(gap, 0, MAX_PARAM);
         int t = clamp(thickness, 1, MAX_PARAM);
@@ -66,9 +81,11 @@ public final class CrosshairShapes {
 
         // Furthest any fill pixel can lie from the centre, plus the outline and one spare pixel.
         int extent = switch (s) {
-            case CROSS, T, X -> gp + sz + t;
-            case CIRCLE -> sz + 1;
-            case DOT -> sz / 2 + 1;
+            case CROSS, T -> gp + Math.max(sz, vsz) + t;
+            case X, CHEVRON -> gp + sz + t;
+            case CIRCLE, CIRCLE_CROSS, DIAMOND -> sz + 1;
+            case SQUARE -> gp + sz + t;
+            case DOT, CUSTOM -> sz / 2 + 1;
         };
         extent = Math.max(extent, t);
         if (dot > 0) {
@@ -84,21 +101,44 @@ public final class CrosshairShapes {
         int bottom = top + t;
         switch (s) {
             case CROSS, T -> {
-                fill.rect(left - gp - sz, top, left - gp, bottom);          // left arm
-                fill.rect(right + gp, top, right + gp + sz, bottom);        // right arm
-                if (s == CrosshairShape.CROSS) {
-                    fill.rect(left, top - gp - sz, right, top - gp);        // top arm
+                if ((arms & ARM_LEFT) != 0) fill.rect(left - gp - sz, top, left - gp, bottom);     // left arm
+                if ((arms & ARM_RIGHT) != 0) fill.rect(right + gp, top, right + gp + sz, bottom);  // right arm
+                if (s == CrosshairShape.CROSS && (arms & ARM_TOP) != 0) {
+                    fill.rect(left, top - gp - vsz, right, top - gp);                            // top arm
                 }
-                fill.rect(left, bottom + gp, right, bottom + gp + sz);      // bottom arm
+                if ((arms & ARM_BOTTOM) != 0) fill.rect(left, bottom + gp, right, bottom + gp + vsz); // bottom arm
                 if (gp == 0) {
                     fill.rect(left, top, right, bottom);                    // core
                 }
             }
-            case X -> {
+            case CIRCLE_CROSS -> {
+                // a ring of radius size, with arms from the gap inward to the ring
+                long inner = Math.max(0, sz - t);
+                fill.disc(cx, cy, 4L * inner * inner, 4L * sz * sz);
+                int reach = (int) inner;
+                if (reach > gp + half) {
+                    if ((arms & ARM_LEFT) != 0) fill.rect(cx - reach, top, left - gp, bottom);
+                    if ((arms & ARM_RIGHT) != 0) fill.rect(right + gp, top, cx + reach, bottom);
+                    if ((arms & ARM_TOP) != 0) fill.rect(left, cy - reach, right, top - gp);
+                    if ((arms & ARM_BOTTOM) != 0) fill.rect(left, bottom + gp, right, cy + reach);
+                }
+                if (gp == 0) fill.rect(left, top, right, bottom);
+            }
+            case SQUARE -> {
+                // a hollow square, thickness thick, reaching gap + size from the centre
+                int a = gp + sz;
+                fill.rect(cx - a, cy - a, cx + a, cy - a + t);   // top
+                fill.rect(cx - a, cy + a - t, cx + a, cy + a);   // bottom
+                fill.rect(cx - a, cy - a, cx - a + t, cy + a);   // left
+                fill.rect(cx + a - t, cy - a, cx + a, cy + a);   // right
+            }
+            case CUSTOM -> { } // drawn by buildCustom
+            case DIAMOND -> fill.diamond(cx, cy, 2L * Math.max(0, sz - t), 2L * sz);
+            case X, CHEVRON -> {
                 for (int k = gp; k < gp + sz; k++) {
                     for (int sx = -1; sx <= 1; sx += 2) {
                         int x0 = sx > 0 ? cx + k : cx - k - t;
-                        for (int sy = -1; sy <= 1; sy += 2) {
+                        for (int sy = (s == CrosshairShape.CHEVRON ? 1 : -1); sy <= 1; sy += 2) {
                             int y0 = sy > 0 ? cy + k : cy - k - t;
                             fill.rect(x0, y0, x0 + t, y0 + t);
                         }
@@ -131,6 +171,36 @@ public final class CrosshairShapes {
             fill.rect(dl, dt, dl + dot, dt + dot);
         }
 
+        List<int[]> outlineSpans = List.of();
+        if (o > 0) {
+            Mask ring = fill.dilate(o);
+            ring.subtract(fill);
+            outlineSpans = ring.spans();
+        }
+        return new Spans(outlineSpans, fill.spans());
+    }
+
+    /**
+     * Spans for a drawn crosshair: an {@code n} x {@code n} grid of cells (row by row, true = filled), each
+     * cell {@code cellPx} pixels square, centred on {@code (cx, cy)}, plus the centre dot and outline.
+     */
+    public static Spans buildCustom(boolean[] cells, int n, int cellPx, int centerDot, int outline, int cx, int cy) {
+        int c = clamp(cellPx, 1, 16);
+        int dot = clamp(centerDot, 0, MAX_PARAM);
+        int o = clamp(outline, 0, MAX_PARAM);
+        int span = n * c;
+        int r = Math.max(span / 2 + 1, dot / 2 + 1) + o + 1;
+        Mask fill = new Mask(cx - r, cy - r, 2 * r);
+        int x0 = cx - span / 2, y0 = cy - span / 2;
+        for (int j = 0; j < n; j++) {
+            for (int i = 0; i < n; i++) {
+                if (cells[j * n + i]) fill.rect(x0 + i * c, y0 + j * c, x0 + (i + 1) * c, y0 + (j + 1) * c);
+            }
+        }
+        if (dot > 0) {
+            int dl = cx - dot / 2, dt = cy - dot / 2;
+            fill.rect(dl, dt, dl + dot, dt + dot);
+        }
         List<int[]> outlineSpans = List.of();
         if (o > 0) {
             Mask ring = fill.dilate(o);
@@ -187,6 +257,20 @@ public final class CrosshairShapes {
                     if (d4 >= min4 && d4 < max4) {
                         this.px[row + x] = true;
                     }
+                }
+            }
+        }
+
+        /**
+         * Sets every pixel whose centre lies at a taxicab distance d (in half pixels) from
+         * {@code (cx, cy)} with {@code min2 <= 2·d < max2}.
+         */
+        void diamond(int cx, int cy, long min2, long max2) {
+            for (int y = 0; y < this.n; y++) {
+                long dy = Math.abs(2L * (this.oy + y) + 1 - 2L * cy);
+                for (int x = 0; x < this.n; x++) {
+                    long d = Math.abs(2L * (this.ox + x) + 1 - 2L * cx) + dy;
+                    if (d >= min2 && d < max2) this.px[y * this.n + x] = true;
                 }
             }
         }
