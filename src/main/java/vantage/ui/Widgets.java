@@ -15,7 +15,7 @@ import vantage.compat.Gfx;
 
 /** The standard menu widgets. Every row is the same height family so pages line up. */
 public final class Widgets {
-    public static final int ROW = 30, SLIDER = 34, PAD = 8;
+    public static final int ROW = 30, SLIDER = 34, PAD = 8, COMPACT = 22;
 
     private Widgets() {}
 
@@ -47,6 +47,16 @@ public final class Widgets {
 
     // ------------------------------------------------------------------ option rows
 
+    /**
+     * A shorter row for any option, for pages with several columns: the description moves into a tooltip
+     * on the row instead of being written under the label.
+     */
+    public static Widget compact(Option<?> o) {
+        Widget w = option(o);
+        if (w instanceof LabelRow r) r.compact = true;
+        return w;
+    }
+
     /** A row for any option: label, description, its control, and a reset button when changed. */
     public static Widget option(Option<?> o) {
         if (o instanceof BoolOption b) return new BoolRow(b);
@@ -71,6 +81,8 @@ public final class Widgets {
         }
 
         java.util.List<String> lines = java.util.List.of();
+        /** Description as a tooltip, not under the label: a shorter row (see {@link #compact}). */
+        boolean compact;
 
         /** Width of the control on the right, known once the font is. */
         void sizeControl(Font f) {}
@@ -79,6 +91,11 @@ public final class Widgets {
 
         @Override public void measure(Font f) {
             sizeControl(f);
+            if (compact) {
+                lines = java.util.List.of();
+                h = COMPACT;
+                return;
+            }
             lines = Theme.wrap(f, desc, textW());
             h = Math.max(ROW, lines.isEmpty() ? ROW : 17 + lines.size() * 10 + 4);
         }
@@ -106,7 +123,8 @@ public final class Widgets {
         }
 
         @Override public String tooltip(Ctx c) {
-            return overReset(c) ? "Reset to default" : null;
+            if (overReset(c)) return "Reset to default";
+            return compact && !desc.isEmpty() ? desc : null;
         }
     }
 
@@ -148,11 +166,11 @@ public final class Widgets {
         }
 
         @Override public void measure(Font f) {
-            lines = Theme.wrap(f, desc, w - PAD * 2 - 60);
-            h = trackY0() + 12;
+            lines = compact ? java.util.List.of() : Theme.wrap(f, desc, w - PAD * 2 - 60);
+            h = trackY0() + (compact ? 9 : 12);
         }
 
-        int trackY0() { return 17 + lines.size() * 10 + (lines.isEmpty() ? 5 : 6); }
+        int trackY0() { return compact ? 18 : 17 + lines.size() * 10 + (lines.isEmpty() ? 5 : 6); }
 
         int trackX() { return x + PAD; }
         int trackW() { return w - PAD * 2; }
@@ -200,7 +218,8 @@ public final class Widgets {
         @Override public void release(Ctx c) { dragging = false; }
 
         @Override public String tooltip(Ctx c) {
-            return overReset(c) ? "Reset to default" : null;
+            if (overReset(c)) return "Reset to default";
+            return compact && !dragging && !desc.isEmpty() ? desc : null;
         }
     }
 

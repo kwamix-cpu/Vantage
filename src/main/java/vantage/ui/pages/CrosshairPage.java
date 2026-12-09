@@ -21,34 +21,34 @@ public final class CrosshairPage extends Page {
 
     @Override public String subtitle() { return "Changes colour on a player in reach and when your next hit would crit"; }
 
+    /** Room for three columns on screens that have it, so the page barely scrolls. */
+    @Override public int preferredWidth() { return 880; }
+
+    @Override public int preferredHeight() { return 470; }
+
     @Override public void build(MenuScreen s, Layout l) {
+        // the switch and the four-state preview across the top
         l.card(null);
-        l.add(Widgets.option(Prefs.Crosshair.ENABLED));
+        l.add(Widgets.compact(Prefs.Crosshair.ENABLED));
         l.add(new Preview());
         l.end();
 
-        l.card("Colours", "click a colour to pick any colour");
-        l.add(Widgets.option(Prefs.Crosshair.OPACITY));
-        l.add(Widgets.option(Prefs.Crosshair.DEFAULT_COLOR));
-        l.add(Widgets.option(Prefs.Crosshair.ON_PLAYER_COLOR));
-        l.add(Widgets.option(Prefs.Crosshair.CRIT_COLOR));
-        l.add(Widgets.option(Prefs.Crosshair.CRIT_ON_PLAYER_COLOR));
-        l.add(Widgets.option(Prefs.Crosshair.TARGET_MOBS));
-        l.end();
+        // below: three columns when the menu is wide enough, else two
+        boolean three = l.width() >= 600;
+        Layout[] cols = l.split(three ? 0.34f : 0.5f);
+        Layout draw = cols[0], look, shape;
+        if (three) {
+            Layout[] rest = cols[1].split(0.5f);
+            look = rest[0];
+            shape = rest[1];
+        } else {
+            look = cols[0];
+            shape = cols[1];
+        }
 
-        l.card("Shape and size");
-        l.add(Widgets.option(Prefs.Crosshair.SHAPE));
-        l.add(Widgets.option(Prefs.Crosshair.SIZE));
-        l.add(Widgets.option(Prefs.Crosshair.VERTICAL_SIZE));
-        l.add(Widgets.option(Prefs.Crosshair.GAP));
-        l.add(Widgets.option(Prefs.Crosshair.THICKNESS));
-        l.add(Widgets.option(Prefs.Crosshair.CENTER_DOT));
-        l.add(Widgets.option(Prefs.Crosshair.SCALE_WITH_GUI));
-        l.end();
-
-        l.card("Draw your own", "left-click paints, right-click erases");
-        l.add(new DrawGrid());
-        l.row(new Widgets.Button("Use drawing", Theme.Icon.BRUSH, true, () -> {
+        draw.card("Draw your own", "right-click erases");
+        draw.add(new DrawGrid());
+        draw.row(new Widgets.Button("Use drawing", Theme.Icon.BRUSH, true, () -> {
                     Prefs.Crosshair.SHAPE.set(CUSTOM);
                     s.toast("Your crosshair is now the one you drew.");
                 }),
@@ -58,40 +58,99 @@ public final class CrosshairPage extends Page {
                     Prefs.Crosshair.CUSTOM_PIXEL.set(1);
                     Prefs.Crosshair.SHAPE.set(CUSTOM);
                     s.toast("Copied. Edit it in the grid.");
-                }),
-                new Widgets.Button("Reset", Theme.Icon.RESET, false, () -> Prefs.Crosshair.CUSTOM_GRID.reset()),
+                }));
+        draw.row(new Widgets.Button("Reset", Theme.Icon.RESET, false, () -> Prefs.Crosshair.CUSTOM_GRID.reset()),
                 new Widgets.Button("Clear", Theme.Icon.TRASH, false, CustomGrid::clear));
-        l.add(Widgets.option(Prefs.Crosshair.CUSTOM_PIXEL));
-        l.add(Widgets.option(Prefs.Crosshair.CUSTOM_MIRROR));
-        l.end();
+        draw.add(Widgets.compact(Prefs.Crosshair.CUSTOM_PIXEL));
+        draw.add(Widgets.compact(Prefs.Crosshair.CUSTOM_MIRROR));
+        draw.end();
 
-        l.card("Arms", "Cross, T and Circle + cross");
-        l.add(Widgets.option(Prefs.Crosshair.ARM_TOP));
-        l.add(Widgets.option(Prefs.Crosshair.ARM_BOTTOM));
-        l.add(Widgets.option(Prefs.Crosshair.ARM_LEFT));
-        l.add(Widgets.option(Prefs.Crosshair.ARM_RIGHT));
-        l.end();
+        // three columns: the outline sits under the drawing; two: at the end of the shape column
+        if (three) outline(draw);
 
-        l.card("Outline");
-        l.add(Widgets.option(Prefs.Crosshair.OUTLINE));
-        l.add(Widgets.option(Prefs.Crosshair.OUTLINE_COLOR));
-        l.add(Widgets.option(Prefs.Crosshair.OUTLINE_OPACITY));
-        l.end();
+        look.card("Colours", "click to pick any colour");
+        look.add(Widgets.compact(Prefs.Crosshair.OPACITY));
+        look.add(Widgets.compact(Prefs.Crosshair.DEFAULT_COLOR));
+        look.add(Widgets.compact(Prefs.Crosshair.ON_PLAYER_COLOR));
+        look.add(Widgets.compact(Prefs.Crosshair.CRIT_COLOR));
+        look.add(Widgets.compact(Prefs.Crosshair.CRIT_ON_PLAYER_COLOR));
+        look.add(Widgets.compact(Prefs.Crosshair.TARGET_MOBS));
+        look.end();
 
-        l.card("Hit flash");
-        l.add(Widgets.option(Prefs.Crosshair.HIT_FLASH));
-        l.add(Widgets.option(Prefs.Crosshair.FLASH_STYLE));
-        l.add(Widgets.option(Prefs.Crosshair.FLASH_COLOR));
-        l.add(Widgets.option(Prefs.Crosshair.FLASH_MS));
-        l.end();
+        look.card("Hit flash");
+        look.add(Widgets.compact(Prefs.Crosshair.HIT_FLASH));
+        look.add(Widgets.compact(Prefs.Crosshair.FLASH_STYLE));
+        look.add(Widgets.compact(Prefs.Crosshair.FLASH_COLOR));
+        look.add(Widgets.compact(Prefs.Crosshair.FLASH_MS));
+        look.end();
 
-        l.card("Vanilla");
-        l.add(Widgets.option(Prefs.Crosshair.ATTACK_INDICATOR));
-        l.row(new Widgets.Button("Reset crosshair", Theme.Icon.RESET, false, () -> {
+        shape.card("Shape and size");
+        shape.add(Widgets.compact(Prefs.Crosshair.SHAPE));
+        shape.add(Widgets.compact(Prefs.Crosshair.SIZE));
+        shape.add(Widgets.compact(Prefs.Crosshair.VERTICAL_SIZE));
+        shape.add(Widgets.compact(Prefs.Crosshair.GAP));
+        shape.add(Widgets.compact(Prefs.Crosshair.THICKNESS));
+        shape.add(Widgets.compact(Prefs.Crosshair.CENTER_DOT));
+        shape.add(Widgets.compact(Prefs.Crosshair.SCALE_WITH_GUI));
+        shape.end();
+
+        shape.card("Arms", "Cross, T, Circle + cross");
+        shape.row(new ArmToggle("Top", Prefs.Crosshair.ARM_TOP), new ArmToggle("Bottom", Prefs.Crosshair.ARM_BOTTOM),
+                new ArmToggle("Left", Prefs.Crosshair.ARM_LEFT), new ArmToggle("Right", Prefs.Crosshair.ARM_RIGHT));
+        shape.end();
+
+        if (!three) outline(shape);
+
+        shape.card("Vanilla");
+        shape.add(Widgets.compact(Prefs.Crosshair.ATTACK_INDICATOR));
+        shape.row(new Widgets.Button("Reset crosshair", Theme.Icon.RESET, false, () -> {
             Settings.resetAll("crosshair.");
             s.toast("The crosshair is back to its default look.");
         }));
+        shape.end();
+
+        if (three) {
+            cols[1].join(look, shape);
+            l.join(cols[0], cols[1]);
+        } else {
+            l.join(cols[0], cols[1]);
+        }
+    }
+
+    private static void outline(Layout l) {
+        l.card("Outline");
+        l.add(Widgets.compact(Prefs.Crosshair.OUTLINE));
+        l.add(Widgets.compact(Prefs.Crosshair.OUTLINE_COLOR));
+        l.add(Widgets.compact(Prefs.Crosshair.OUTLINE_OPACITY));
         l.end();
+    }
+
+    /** A small on/off pill for one arm, four to a row. */
+    static final class ArmToggle extends Widget {
+        final String label;
+        final BoolOption o;
+
+        ArmToggle(String label, BoolOption o) {
+            super(18);
+            this.label = label;
+            this.o = o;
+        }
+
+        @Override public void render(Ctx c) {
+            boolean on = o.on(), hot = over(c);
+            Theme.pill(c.g, x, y, w, h, on ? (hot ? Theme.lighten(Theme.accent()) : Theme.accent()) : hot ? Theme.ROW_HOVER : Theme.CONTROL);
+            if (on) Theme.gloss(c.g, x, y, w, h);
+            Theme.centered(c.g, c.font, label, x + w / 2, y + 5, on ? Theme.TEXT : Theme.DIM);
+        }
+
+        @Override public boolean click(Ctx c, int b) {
+            if (b != 0) return false;
+            o.toggle();
+            clickSound();
+            return true;
+        }
+
+        @Override public String tooltip(Ctx c) { return label + " arm: " + (o.on() ? "on" : "off") + ". Click to switch."; }
     }
 
     /** Index of the Custom shape in the Shape setting. */
@@ -107,6 +166,8 @@ public final class CrosshairPage extends Page {
         int lastX = -1, lastY = -1;
 
         DrawGrid() { super(CustomGrid.N * 8 + 8); }
+
+        @Override public void measure(net.minecraft.client.gui.Font f) { h = cell() * CustomGrid.N + 8; }
 
         int cell() { return Math.max(4, Math.min(8, (w - 8) / CustomGrid.N)); }
 
@@ -176,12 +237,12 @@ public final class CrosshairPage extends Page {
     static final class Preview extends Widget {
         static final String[] LABELS = {"Default", "On a player", "Crit ready", "Crit on a player"};
 
-        static final int BOTTOM = 32; // label and switch under each crosshair
+        static final int BOTTOM = 30; // label and switch under each crosshair
         /** Smoothed switch positions, for the slide animation. */
         final float[] anim = new float[4];
 
         Preview() {
-            super(92);
+            super(84);
             for (int i = 1; i < 4; i++) anim[i] = option(i).on() ? 1f : 0f;
         }
 

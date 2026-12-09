@@ -10,4 +10,9 @@ public abstract class Page {
     public String subtitle() { return null; }
 
     public abstract void build(MenuScreen screen, Layout l);
+
+    /** The menu size this page would like, before it is fitted to the screen. Most pages use the standard size. */
+    public int preferredWidth() { return 592; }
+
+    public int preferredHeight() { return 350; }
 }
