@@ -44,6 +44,16 @@ public class Replay3DScreen extends VScreen {
     private boolean looking;
     private double lastMx, lastMy;
 
+    /**
+     * The replay's controls and labels always draw as if Minecraft's GUI scale were 2, whatever the
+     * player's own GUI scale is (only this screen; the rest of the game keeps its scale). k is how much
+     * bigger than the game's GUI that is, and vw x vh is the screen's size in those scale-2 units.
+     */
+    private static final int FIXED_SCALE = 2;
+    private static final int MIN_W = 400, MIN_H = 240;
+    private float k = 1;
+    private int vw, vh;
+
     // layout
     private int barX, barY, barW, barH, tlX, tlY, tlW;
 
@@ -53,7 +63,7 @@ public class Replay3DScreen extends VScreen {
     private String notice;
     private long noticeAt;
 
-    private int recX() { return width - 24 - 6 - 96; }
+    private int recX() { return vw - 24 - 6 - 96; }
 
     public Replay3DScreen(Replay3D r, Screen back) {
         super(Component.literal("3D replay"));
@@ -85,13 +95,26 @@ public class Replay3DScreen extends VScreen {
     @Override
     protected void init() {
         super.init();
-        barW = Math.min(520, width - 16);
+        k = fixedScale();
+        vw = Math.round(width / k);
+        vh = Math.round(height / k);
+        barW = Math.min(520, vw - 16);
         barH = 50;
-        barX = (width - barW) / 2;
-        barY = height - barH - 8;
+        barX = (vw - barW) / 2;
+        barY = vh - barH - 8;
         tlX = barX + 10;
         tlW = barW - 20;
         tlY = barY + 8;
+    }
+
+    /** GUI scale 2 over the game's own, or 1 (its own) for windows too small to fit scale 2. */
+    private static float fixedScale() {
+        Minecraft mc = Minecraft.getInstance();
+        double game = mc.getWindow().getGuiScale();
+        int fbW = mc.getWindow().getWidth(), fbH = mc.getWindow().getHeight();
+        int scale = FIXED_SCALE;
+        while (scale > 1 && (fbW / scale < MIN_W || fbH / scale < MIN_H)) scale--;
+        return game <= 0 ? 1 : (float) (scale / game);
     }
 
     @Override
@@ -126,13 +149,24 @@ public class Replay3DScreen extends VScreen {
 
     @Override
     protected void draw(Gfx g, int mx, int my, float delta) {
+        if (Math.abs(fixedScale() - k) > 0.001f) init();
+        drawVanilla(g, mx, my, delta);
+        g.push();
+        g.scale(k, k);
+        try {
+            drawScaled(g, Math.round(mx / k), Math.round(my / k), delta);
+        } finally {
+            g.pop();
+        }
+    }
+
+    private void drawScaled(Gfx g, int mx, int my, float delta) {
         long now = System.nanoTime();
         double dt = Math.min(100, (now - lastNanos) / 1_000_000.0);
         lastNanos = now;
         r.frame(Minecraft.getInstance(), dt, input());
 
-        ReplayOverlay.draw(g, font, r, width, height, delta);
-        drawVanilla(g, mx, my, delta);
+        ReplayOverlay.draw(g, font, r, vw, vh, delta);
 
         // a recording ends one second after the fight does
         if (recorder != null) {
@@ -148,21 +182,21 @@ public class Replay3DScreen extends VScreen {
         if (r.buildProgress() < 1) {
             String b = "Building the arena... " + Math.round(r.buildProgress() * 100) + "%";
             int bw = font.width(b) + 16;
-            Theme.box(g, width / 2 - bw / 2, height / 2 - 8, bw, 16, Theme.floating(0xE0101318));
-            g.text(font, b, width / 2 - font.width(b) / 2, height / 2 - 4, Theme.accentSoft(), true);
+            Theme.box(g, vw / 2 - bw / 2, vh / 2 - 8, bw, 16, Theme.floating(0xE0101318));
+            g.text(font, b, vw / 2 - font.width(b) / 2, vh / 2 - 4, Theme.accentSoft(), true);
         }
         drawRecord(g, mx, my);
         if (notice != null && System.currentTimeMillis() - noticeAt < 8000) {
-            int nw = Math.min(width - 16, font.width(notice) + 12);
-            Theme.box(g, width / 2 - nw / 2, 30, nw, 14, Theme.floating(0xE0101318));
-            g.text(font, notice, width / 2 - nw / 2 + 6, 33, Theme.WARN, true);
+            int nw = Math.min(vw - 16, font.width(notice) + 12);
+            Theme.box(g, vw / 2 - nw / 2, 30, nw, 14, Theme.floating(0xE0101318));
+            g.text(font, notice, vw / 2 - nw / 2 + 6, 33, Theme.WARN, true);
         }
 
         drawWinner(g);
 
         if (hideUi) {
             String h = "H shows the controls";
-            g.text(font, h, width - 8 - font.width(h), height - 14, 0x80FFFFFF, true);
+            g.text(font, h, vw - 8 - font.width(h), vh - 14, 0x80FFFFFF, true);
             return;
         }
 
@@ -184,9 +218,9 @@ public class Replay3DScreen extends VScreen {
         g.text(font, "vs " + rec.opponent, 16 + font.width(res + "  "), 14, Theme.TEXT, true);
         g.text(font, "3D REPLAY", 8 + w - 8 - font.width("3D REPLAY"), 14, Theme.accentSoft(), true);
 
-        boolean xHov = Theme.inside(mx, my, width - 24, 8, 16, 16);
-        Theme.box(g, width - 24, 8, 16, 16, xHov ? Theme.BAD : Theme.BUTTON);
-        g.text(font, "x", width - 19, 12, Theme.TEXT, true);
+        boolean xHov = Theme.inside(mx, my, vw - 24, 8, 16, 16);
+        Theme.box(g, vw - 24, 8, 16, 16, xHov ? Theme.BAD : Theme.BUTTON);
+        g.text(font, "x", vw - 19, 12, Theme.TEXT, true);
 
         String hint = switch (r.mode) {
             case FREE -> "WASD fly · Space/Shift up/down · Ctrl faster · drag to look · scroll: speed " + Prefs.Replay.FLY_SPEED.i()
@@ -197,8 +231,8 @@ public class Replay3DScreen extends VScreen {
             case THEM -> "Through " + r.rec.opponent + "'s eyes";
         };
         int hw = font.width(hint) + 12;
-        Theme.box(g, width / 2 - hw / 2, 10, hw, 14, Theme.floating(0xC0101318));
-        g.text(font, hint, width / 2 - font.width(hint) / 2, 13, Theme.LABEL, true);
+        Theme.box(g, vw / 2 - hw / 2, 10, hw, 14, Theme.floating(0xC0101318));
+        g.text(font, hint, vw / 2 - font.width(hint) / 2, 13, Theme.LABEL, true);
     }
 
     private void drawRecord(Gfx g, int mx, int my) {
@@ -272,15 +306,15 @@ public class Replay3DScreen extends VScreen {
         int color = rec.result == FightRecord.WIN ? Theme.GOOD : rec.result == FightRecord.LOSS ? Theme.BAD : Theme.LABEL;
         String sub = r.hits + " hits · " + r.taken + " taken · " + Theme.clock(rec.durationMs);
         int tw = font.width(title) * 2, sw = font.width(sub);
-        int w = Math.max(tw, sw) + 28, h = 44, x = width / 2 - w / 2, y = height / 2 - 70;
+        int w = Math.max(tw, sw) + 28, h = 44, x = vw / 2 - w / 2, y = vh / 2 - 70;
         Theme.box(g, x, y, w, h, Theme.fade(Theme.floating(0xE0101318), a));
         Theme.topEdge(g, x, y, w, h, 2, Theme.fade(color, a));
         g.push();
-        g.translate(width / 2f - tw / 2f, y + 8);
+        g.translate(vw / 2f - tw / 2f, y + 8);
         g.scale(2f, 2f);
         g.text(font, title, 0, 0, Theme.fade(color, a), true);
         g.pop();
-        g.text(font, sub, width / 2 - sw / 2, y + 30, Theme.fade(Theme.LABEL, a), true);
+        g.text(font, sub, vw / 2 - sw / 2, y + 30, Theme.fade(Theme.LABEL, a), true);
     }
 
     /** Their hit on you: the reach it was measured at (red when long), under your own hit pill. */
@@ -295,7 +329,7 @@ public class Replay3DScreen extends VScreen {
         String text = (measured ? String.format("%.2f", r.lastTakenReach) : ReplayOverlay.whyNot(r.lastTakenBits)) + "  " + r.rec.opponent + " " + how
                 + (isLong ? "  LONG REACH" : "");
         int color = isLong ? Theme.BAD : measured ? 0xFFFF922B : Theme.DIM;
-        int w = font.width(text) + 12, x = width / 2 - w / 2, y = height / 2 + 40;
+        int w = font.width(text) + 12, x = vw / 2 - w / 2, y = vh / 2 + 40;
         Theme.box(g, x, y, w, 13, Theme.fade(Theme.floating(0xE0101318), a));
         Theme.leftEdge(g, x, y, w, 13, 2, Theme.fade(color, a));
         g.text(font, text, x + 7, y + 3, Theme.fade(color, a), true);
@@ -313,7 +347,7 @@ public class Replay3DScreen extends VScreen {
         if (age < 0 || age > 900) return;
         float a = age < 600 ? 1f : 1f - (age - 600) / 300f;
         String text = String.format("%.2f  %s", r.lastReach, r.lastTier.label) + (r.lastGhost ? "  · GHOST HIT" : "");
-        int w = font.width(text) + 12, x = width / 2 - w / 2, y = height / 2 + 24;
+        int w = font.width(text) + 12, x = vw / 2 - w / 2, y = vh / 2 + 24;
         Theme.box(g, x, y, w, 13, Theme.fade(Theme.floating(0xE0101318), a));
         Theme.leftEdge(g, x, y, w, 13, 2, Theme.fade(r.lastTier.color(), a));
         g.text(font, text, x + 7, y + 3, Theme.fade(r.lastTier.color(), a), true);
@@ -384,13 +418,13 @@ public class Replay3DScreen extends VScreen {
 
     @Override
     protected boolean onClick(double evX, double evY, int evB, boolean doubled) {
-        double mx = evX, my = evY;
+        double mx = evX / k, my = evY / k;
         if (evB == 0 && (recorder != null || !hideUi) && Theme.inside(mx, my, recX(), 8, 96, 16)) {
             toggleRecording();
             return true;
         }
         if (evB == 0 && !hideUi) {
-            if (Theme.inside(mx, my, width - 24, 8, 16, 16)) { onClose(); return true; }
+            if (Theme.inside(mx, my, vw - 24, 8, 16, 16)) { onClose(); return true; }
             if (Theme.inside(mx, my, tlX, tlY - 5, tlW, 16)) { scrubbing = true; seekMouse(mx); return true; }
             int by = barY + 24;
             if (Theme.inside(mx, my, barX + 10, by, 44, 16)) { togglePlay(); return true; }
@@ -410,14 +444,14 @@ public class Replay3DScreen extends VScreen {
         }
         // anywhere else: drag to look (free camera)
         looking = true;
-        lastMx = mx;
-        lastMy = my;
+        lastMx = evX;
+        lastMy = evY;
         return true;
     }
 
     @Override
     protected boolean onDrag(double evX, double evY, int evB, double dx, double dy) {
-        if (scrubbing) { seekMouse(evX); return true; }
+        if (scrubbing) { seekMouse(evX / k); return true; }
         if (looking) {
             if (r.mode == Replay3D.Mode.FREE) r.look((evX - lastMx) * 0.35, (evY - lastMy) * 0.35);
             lastMx = evX;
