@@ -59,6 +59,11 @@ public final class Replay3D {
     private double velX, velY, velZ;
 
     private double lastTickPlayhead = -1;
+    /** The replay time the players were last handed (one tick ahead of the playhead while playing). */
+    private double queueAt;
+    // first-person cameras: smoothed look and eye height, restarted after a seek or camera switch
+    private boolean povReset = true;
+    private double povYaw, povPitch, povEye;
     private int lastSampleIdx = -1;
     private boolean seeked = true;
 
@@ -364,6 +369,7 @@ public final class Replay3D {
     }
 
     public void seekTo(double t) {
+        povReset = true;
         playhead = Math.max(0, Math.min(dur, t));
         seeked = true;
     }
@@ -398,16 +404,22 @@ public final class Replay3D {
             else playing = false;
         }
         if (stage != null && stage.done()) stage.playTo(playhead);
-        int now = idx(playhead);
+        // The game draws a player between its last two ticks, so a pose handed over now is fully reached
+        // only one tick later. Hand over the pose one tick ahead, so the players are drawn where the
+        // playhead (and the camera) is, not 50 ms behind it.
+        queueAt = playing ? Math.min(end(), playhead + 50 * SPEEDS[speedIdx]) : playhead;
+        int now = idx(queueAt);
         if (seeked || lastTickPlayhead < 0 || Math.abs(playhead - lastTickPlayhead) > 600) {
+            queueAt = playhead;
+            now = idx(playhead);
             you.snapNow(state(false, playhead, now, now));
             them.snapNow(state(true, playhead, now, now));
             for (int k = 0; k < extraActors.length; k++) moveExtra(k, now, now, true);
             recount();
             seeked = false;
         } else {
-            you.queue(state(false, playhead, lastSampleIdx, now));
-            them.queue(state(true, playhead, lastSampleIdx, now));
+            you.queue(state(false, queueAt, lastSampleIdx, now));
+            them.queue(state(true, queueAt, lastSampleIdx, now));
             for (int k = 0; k < extraActors.length; k++) moveExtra(k, lastSampleIdx, now, false);
             eventsBetween(lastTickPlayhead, playhead);
         }
@@ -430,7 +442,7 @@ public final class Replay3D {
         }
         int j = Math.min(i + 1, e.fl.length - 1);
         boolean lerp = j != i && (e.fl[j] & FightRecord.Extra.X_PRESENT) != 0 && rec.t[j] > rec.t[i];
-        double f = lerp ? Math.max(0, Math.min(1, (playhead - rec.t[i]) / (double) (rec.t[j] - rec.t[i]))) : 0;
+        double f = lerp ? Math.max(0, Math.min(1, (queueAt - rec.t[i]) / (double) (rec.t[j] - rec.t[i]))) : 0;
         int jj = lerp ? j : i;
         boolean swing = false, hurt = false;
         for (int q = Math.max(0, fromIdx + 1); q <= i; q++) {
@@ -555,8 +567,7 @@ public final class Replay3D {
 
         fovNow = zoomFov;
         switch (mode) {
-            case YOU -> { fovNow = 0; setCamera(mc, you); return; }
-            case THEM -> { fovNow = 0; setCamera(mc, them); return; }
+            case YOU, THEM -> { fovNow = 0; povCamera(mode == Mode.THEM, dtMs); }
             case FREE -> {
                 // Momentum: the camera speeds up and glides to a stop instead of starting and stopping dead,
                 // so hand-flown shots look smooth on video
@@ -618,6 +629,78 @@ public final class Replay3D {
     }
 
     /**
+     * First person through a fighter's eyes. The camera is placed every frame (not once a tick) from the
+     * recording, on a smooth curve through the samples, and the look is lightly smoothed to take out the
+     * network wobble in the other player's head movement. The fighter's own model stays visible: the
+     * camera sits just in front of its face, so you see its body, arms and held item like a body cam.
+     */
+    private void povCamera(boolean opp, double dtMs) {
+        double t = playhead;
+        double[] p = smoothPose(opp, t);
+        double eye = crouching(opp, t) ? 1.27 : 1.62;
+        if (povReset) {
+            povYaw = p[3];
+            povPitch = p[4];
+            povEye = eye;
+            povReset = false;
+        } else {
+            double look = 1 - Math.exp(-dtMs / (opp ? 45.0 : 22.0));
+            povYaw += wrapDeg(p[3] - povYaw) * look;
+            povPitch += (p[4] - povPitch) * look;
+            povEye += (eye - povEye) * (1 - Math.exp(-dtMs / 70.0));
+        }
+        double yaw = Math.toRadians(povYaw), pitch = Math.toRadians(povPitch);
+        double fx = -Math.sin(yaw) * Math.cos(pitch), fy = -Math.sin(pitch), fz = Math.cos(yaw) * Math.cos(pitch);
+        // just in front of the face, so the head (and helmet) never fill the screen
+        double ahead = 0.32;
+        camX = p[0] + fx * ahead;
+        camY = p[1] + povEye + fy * ahead;
+        camZ = p[2] + fz * ahead;
+        camYaw = (float) povYaw;
+        camPitch = (float) Math.max(-90, Math.min(90, povPitch));
+    }
+
+    private static double wrapDeg(double d) {
+        d = d % 360;
+        if (d > 180) d -= 360;
+        if (d < -180) d += 360;
+        return d;
+    }
+
+    /**
+     * Like {@link #pose}, but on a curve through the neighbouring samples (cubic Hermite with tangents
+     * from the samples either side, scaled by their real times) instead of straight lines, so the view
+     * doesn't kink at every sample. Look yaw is the head's, which is recorded more finely than the body's.
+     */
+    public double[] smoothPose(boolean opp, double t) {
+        int n = rec.t.length;
+        int i = idx(t), j = Math.min(i + 1, n - 1), h = Math.max(0, i - 1), k = Math.min(j + 1, n - 1);
+        double ti = rec.t[i], tj = rec.t[j], span = tj - ti;
+        float[] X = opp ? rec.ox : rec.px, Y = opp ? rec.oy : rec.py, Z = opp ? rec.oz : rec.pz;
+        float[] pitch = opp ? rec.opitch : rec.ppitch, head = opp ? rec.ohead : rec.phead;
+        if (span <= 0) return new double[]{ax + X[i], ay + Y[i], az + Z[i], head[i], pitch[i], head[i]};
+        double s = Math.max(0, Math.min(1, (t - ti) / span));
+        double th = rec.t[h], tk = rec.t[k];
+        double yi = head[i], yj = yi + wrapDeg(head[j] - yi), yh = yi + wrapDeg(head[h] - yi), yk = yj + wrapDeg(head[k] - yj);
+        double yaw = herm(s, span, ti, tj, th, tk, yh, yi, yj, yk);
+        return new double[]{
+                ax + herm(s, span, ti, tj, th, tk, X[h], X[i], X[j], X[k]),
+                ay + herm(s, span, ti, tj, th, tk, Y[h], Y[i], Y[j], Y[k]),
+                az + herm(s, span, ti, tj, th, tk, Z[h], Z[i], Z[j], Z[k]),
+                yaw,
+                Math.max(-90, Math.min(90, herm(s, span, ti, tj, th, tk, pitch[h], pitch[i], pitch[j], pitch[k]))),
+                yaw};
+    }
+
+    private static double herm(double s, double span, double ti, double tj, double th, double tk,
+                               double vh, double vi, double vj, double vk) {
+        double mi = tj - th > 0 ? (vj - vh) / (tj - th) : 0;
+        double mj = tk - ti > 0 ? (vk - vi) / (tk - ti) : 0;
+        double s2 = s * s, s3 = s2 * s;
+        return (2 * s3 - 3 * s2 + 1) * vi + (s3 - 2 * s2 + s) * span * mi + (-2 * s3 + 3 * s2) * vj + (s3 - s2) * span * mj;
+    }
+
+    /**
      * On a server, the flying cameras stay near the fight: an unlimited flying camera in a live world would
      * work as a freecam (looking through walls, scouting), which servers ban.
      */
@@ -651,17 +734,10 @@ public final class Replay3D {
 
     public void setMode(Mode m) {
         if (m == mode) return;
-        // keep the free camera where the last camera was, so switching feels continuous
-        if (m == Mode.FREE && (mode == Mode.YOU || mode == Mode.THEM)) {
-            double[] p = pose(mode == Mode.THEM, playhead);
-            camX = p[0];
-            camY = p[1] + 1.62;
-            camZ = p[2];
-            camYaw = (float) p[3];
-            camPitch = (float) p[4];
-        }
+        // the free camera starts wherever the last camera was (every camera keeps camX..camPitch up to date)
         if (m == Mode.FREE && mode == Mode.PATH && fovNow > 0) zoomFov = fovNow; // keep the path's zoom
         velX = velY = velZ = 0;
+        povReset = true;
         mode = m;
         Prefs.Replay.CAMERA.set(m.ordinal());
     }
@@ -705,14 +781,6 @@ public final class Replay3D {
     public int addKeyframe() {
         double x = camX, y = camY, z = camZ;
         float yaw = camYaw, pitch = camPitch;
-        if (mode == Mode.YOU || mode == Mode.THEM) {
-            double[] p = pose(mode == Mode.THEM, playhead);
-            x = p[0];
-            y = p[1] + (crouching(mode == Mode.THEM, playhead) ? 1.27 : 1.62);
-            z = p[2];
-            yaw = (float) p[5];
-            pitch = (float) p[4];
-        }
         return path.put(playhead, x - ax, y - ay, z - az, yaw, pitch, currentFov(), CameraPath.Ease.SMOOTH);
     }
 
