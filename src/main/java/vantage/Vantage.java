@@ -63,6 +63,16 @@ public class Vantage implements ModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(Vantage::tick);
         // Before the world ticks, so the replay fighters move in step with real entities
         ClientTickEvents.START_CLIENT_TICK.register(Replay3D::tickActive);
+        // Whole-session replays: feed the replay world before it ticks; your own movement after the tick
+        ClientTickEvents.START_CLIENT_TICK.register(mc -> {
+            try {
+                vantage.session.SessionPlayer.tick(mc);
+                vantage.session.SessionHud.keys(mc);
+            } catch (Throwable t) {
+                LOG.warn("Session replay tick failed", t);
+            }
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(vantage.session.SessionRecorder::tick);
 
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             // Also fires for the integrated server's player; only react to you
@@ -82,6 +92,7 @@ public class Vantage implements ModInitializer {
                 if (ReplayRecorder.active != null) ReplayRecorder.active.stop();
                 Replay3D.stopActive();
                 FightTracker.end();
+                vantage.session.SessionRecorder.shutdown();
             } catch (Throwable t) {
                 LOG.warn("Shutdown cleanup failed", t);
             }
@@ -109,7 +120,10 @@ public class Vantage implements ModInitializer {
             }
         });
 
-        Hooks.hud(Hud::render);
+        Hooks.hud(g -> {
+            Hud.render(g);
+            vantage.session.SessionHud.draw(g);
+        });
 
         Commands.register();
         LOG.info("Vantage {} by KwamiX loaded", VERSION);

@@ -29,6 +29,7 @@ public final class Hud {
     public static void render(Gfx g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
+        if (vantage.session.SessionPlayer.active() != null) return; // watching a session: the replay is the picture
         if (Mc.screen() instanceof HudEditorScreen) return; // the editor draws previews itself
         Font font = mc.font;
         int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
