@@ -131,19 +131,25 @@ public class MenuScreen extends VScreen {
         k = menuScale();
         vw = Math.round(width / k);
         vh = Math.round(height / k);
-        ww = Math.min(592, vw - 12);
-        wh = Math.min(350, vh - 12);
+        rebuild();
+    }
+
+    /** Sizes the window for the open page (some pages ask for a bigger menu), fitted to the screen. */
+    private void fitWindow() {
+        Page p = current();
+        ww = Math.min(Math.max(592, p.preferredWidth()), vw - 12);
+        wh = Math.min(Math.max(350, p.preferredHeight()), vh - 12);
         wx = (vw - ww) / 2;
         wy = (vh - wh) / 2;
         cx = wx + SIDE_W + 12;
         cw = ww - SIDE_W - 24;
         cy = wy + HEAD_H;
         ch = wh - HEAD_H - FOOT_H;
-        rebuild();
     }
 
     private void rebuild() {
         rebuildRequested = false;
+        fitWindow();
         widgets.clear();
         pressed = null;
         Layout l = new Layout(widgets, font, cx, cy + 2, cw - 6);
