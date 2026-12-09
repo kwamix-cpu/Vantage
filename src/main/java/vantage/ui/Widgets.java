@@ -268,20 +268,42 @@ public final class Widgets {
         }
     }
 
-    /** Grid of colour swatches that opens under a colour row. */
+    /**
+     * Colour picker that opens under a colour row: a grid of quick swatches, then a saturation and
+     * brightness square and a hue bar for any colour. Swatches pick and close; drag in the square or the
+     * bar to fine-tune, and the colour changes live.
+     */
     public static final class ColorPopover extends Widget {
         final ColorOption o;
-        static final int CELL = 14, COLS = 8;
+        static final int CELL = 14, COLS = 8, SV_H = 52, HUE_H = 8;
+        /** The picker's own hue, saturation and brightness, so the hue survives greys. */
+        float hue, sat, val;
+        /** 0 nothing, 1 dragging in the square, 2 dragging the hue bar. */
+        int dragging;
 
         public ColorPopover(ColorOption o, int rightX, int topY) {
             super(0);
             this.o = o;
             int n = Theme.PALETTE.length;
             this.w = COLS * (CELL + 3) + 9;
-            this.h = ((n + COLS - 1) / COLS) * (CELL + 3) + 9 + (o.allowAccent ? 18 : 0);
+            this.h = ((n + COLS - 1) / COLS) * (CELL + 3) + 9 + (o.allowAccent ? 18 : 0) + SV_H + HUE_H + 22;
             this.x = rightX - w;
             this.y = topY;
+            float[] hsv = toHsv(o.argb());
+            hue = hsv[0];
+            sat = hsv[1];
+            val = hsv[2];
         }
+
+        int gridTop() { return y + 5 + (o.allowAccent ? 18 : 0); }
+
+        int svTop() { return gridTop() + ((Theme.PALETTE.length + COLS - 1) / COLS) * (CELL + 3) + 2; }
+
+        int hueTop() { return svTop() + SV_H + 4; }
+
+        int innerX() { return x + 5; }
+
+        int innerW() { return w - 10; }
 
         @Override public void render(Ctx c) {
             Theme.frame(c.g, x, y, w, h, Theme.POPUP, Theme.LINE);
@@ -300,6 +322,27 @@ public final class Widgets {
                 if (sel || hot) Theme.box(c.g, cx - 1, cy - 1, CELL + 2, CELL + 2, sel ? Theme.TEXT : Theme.LABEL);
                 Theme.box(c.g, cx, cy, CELL, CELL, Theme.PALETTE[i]);
             }
+
+            // saturation (left to right) and brightness (top to bottom) for the current hue
+            int sx = innerX(), sy = svTop(), sw = innerW();
+            for (int i = 0; i < sw; i++) {
+                int top = fromHsv(hue, i / (float) (sw - 1), 1f);
+                c.g.fillGradient(sx + i, sy, sx + i + 1, sy + SV_H, top, 0xFF000000);
+            }
+            int px = sx + Math.round(sat * (sw - 1)), py = sy + Math.round((1f - val) * (SV_H - 1));
+            c.g.outline(px - 2, py - 2, 5, 5, val > 0.5f ? 0xFF000000 : 0xFFFFFFFF);
+
+            // hue bar
+            int hy = hueTop();
+            for (int i = 0; i < sw; i++) c.g.fill(sx + i, hy, sx + i + 1, hy + HUE_H, fromHsv(i / (float) sw, 1f, 1f));
+            int hx = sx + Math.round(hue * (sw - 1));
+            c.g.fill(hx - 1, hy - 1, hx + 2, hy + HUE_H + 1, 0xFFFFFFFF);
+            c.g.fill(hx, hy, hx + 1, hy + HUE_H, 0xFF000000);
+
+            // the picked colour and its hex code
+            int by = hy + HUE_H + 4;
+            Theme.box(c.g, sx, by, 12, 12, o.argb());
+            Theme.text(c.g, c.font, String.format("#%06X", o.argb() & 0xFFFFFF), sx + 16, by + 2, Theme.LABEL);
         }
 
         @Override public boolean click(Ctx c, int button) {
@@ -317,7 +360,56 @@ public final class Widgets {
                     return true;
                 }
             }
+            if (Theme.inside(c.mx, c.my, innerX(), svTop(), innerW(), SV_H)) dragging = 1;
+            else if (Theme.inside(c.mx, c.my, innerX(), hueTop() - 2, innerW(), HUE_H + 4)) dragging = 2;
+            drag(c);
             return true;
+        }
+
+        @Override public void drag(Ctx c) {
+            if (dragging == 0) return;
+            float fx = Math.max(0f, Math.min(1f, (c.mx - innerX()) / (float) (innerW() - 1)));
+            if (dragging == 1) {
+                sat = fx;
+                val = 1f - Math.max(0f, Math.min(1f, (c.my - svTop()) / (float) (SV_H - 1)));
+            } else {
+                hue = Math.min(fx, 0.999f);
+            }
+            o.set(fromHsv(hue, sat, val));
+        }
+
+        @Override public void release(Ctx c) { dragging = 0; }
+
+        /** ARGB (opaque) from hue, saturation and brightness, each 0..1. */
+        static int fromHsv(float h, float s, float v) {
+            float hh = (h - (float) Math.floor(h)) * 6f;
+            int i = (int) hh;
+            float f = hh - i, p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
+            float r, g, b;
+            switch (i) {
+                case 0 -> { r = v; g = t; b = p; }
+                case 1 -> { r = q; g = v; b = p; }
+                case 2 -> { r = p; g = v; b = t; }
+                case 3 -> { r = p; g = q; b = v; }
+                case 4 -> { r = t; g = p; b = v; }
+                default -> { r = v; g = p; b = q; }
+            }
+            return 0xFF000000 | (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
+        }
+
+        /** Hue, saturation and brightness (0..1) of an ARGB colour. */
+        static float[] toHsv(int argb) {
+            float r = ((argb >> 16) & 255) / 255f, g = ((argb >> 8) & 255) / 255f, b = (argb & 255) / 255f;
+            float max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b)), d = max - min;
+            float h = 0f;
+            if (d > 0) {
+                if (max == r) h = ((g - b) / d) % 6f;
+                else if (max == g) h = (b - r) / d + 2f;
+                else h = (r - g) / d + 4f;
+                h /= 6f;
+                if (h < 0) h += 1f;
+            }
+            return new float[]{h, max == 0 ? 0f : d / max, max};
         }
     }
 

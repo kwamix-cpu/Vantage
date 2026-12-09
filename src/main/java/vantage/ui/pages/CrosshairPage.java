@@ -25,7 +25,9 @@ public final class CrosshairPage extends Page {
         l.add(new Preview());
         l.end();
 
-        l.card("Colours", "click a colour to change it");
+        l.card("Colours", "click a colour to pick any colour");
+        l.add(Widgets.option(Prefs.Crosshair.OPACITY));
+        l.add(Widgets.option(Prefs.Crosshair.STATE_COLORS));
         l.add(Widgets.option(Prefs.Crosshair.DEFAULT_COLOR));
         l.add(Widgets.option(Prefs.Crosshair.ON_PLAYER_COLOR));
         l.add(Widgets.option(Prefs.Crosshair.CRIT_COLOR));
@@ -48,8 +50,10 @@ public final class CrosshairPage extends Page {
         l.add(Widgets.option(Prefs.Crosshair.OUTLINE_OPACITY));
         l.end();
 
-        l.card("Hit flash", "uses your hit tier colours");
+        l.card("Hit flash");
         l.add(Widgets.option(Prefs.Crosshair.HIT_FLASH));
+        l.add(Widgets.option(Prefs.Crosshair.FLASH_STYLE));
+        l.add(Widgets.option(Prefs.Crosshair.FLASH_COLOR));
         l.add(Widgets.option(Prefs.Crosshair.FLASH_MS));
         l.end();
 
@@ -84,7 +88,7 @@ public final class CrosshairPage extends Page {
                 c.g.push();
                 c.g.translate(cx, cy);
                 c.g.scale(zoom, zoom);
-                Crosshair.paint(c.g, spans, Prefs.Crosshair.ENABLED.on() ? Crosshair.colour(states[i]) : Theme.DIM);
+                Crosshair.paint(c.g, spans, Prefs.Crosshair.ENABLED.on() ? Crosshair.withOpacity(Crosshair.colour(states[i])) : Theme.DIM);
                 c.g.pop();
                 Theme.small(c.g, c.font, LABELS[i], cx - c.font.width(LABELS[i]) * 3 / 8, y + h - 10, Theme.DIM);
             }
