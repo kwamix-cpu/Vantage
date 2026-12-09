@@ -160,7 +160,7 @@ public final class Theme {
         r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
         float p = g.pixelScale();
         if (p >= SMOOTH_FROM) {
-            fine(g, p, x, y, w, h, r, 0, FILL, color, x1, y1, x2, y2);
+            fine(g, p, x, y, w, h, r, 0, "fill", FILL, color, x1, y1, x2, y2);
             return;
         }
         int midTop = Math.max(y1, y + r), midBottom = Math.min(y2, y + h - r);
@@ -237,20 +237,84 @@ public final class Theme {
 
     /**
      * Draws the rounded box (x, y, w, h) with corner radius r (all in GUI units) at the screen's real
-     * resolution: every screen pixel gets the colour at cover(distance from the box edge), so curves and
-     * corners are anti-aliased instead of stepping in whole GUI pixels. pad (screen pixels) lets the
-     * cover reach outside the box, for shadows. Clipped to x1..x2, y1..y2 (GUI units).
+     * resolution, so curves and corners are anti-aliased instead of stepping in whole GUI pixels. f gives
+     * how much of a screen pixel is covered from its distance to the box edge; pad (screen pixels) lets it
+     * reach outside the box, for shadows. key names f, for the texture cache. Clipped to x1..x2, y1..y2.
+     *
+     * The shape is worked out once into a small texture (four corners around a straight middle row and
+     * column) and drawn as at most nine pieces, so a box costs the same few draws whatever its size.
      */
-    private static void fine(Gfx g, float p, int x, int y, int w, int h, float r, int pad, Cover f, int color,
+    private static void fine(Gfx g, float p, int x, int y, int w, int h, float r, int pad, String key, Cover f, int color,
                              int x1, int y1, int x2, int y2) {
-        g.push();
-        g.scale(1 / p, 1 / p);
+        if ((color >>> 24) == 0) return;
         int X = Math.round(x * p), Y = Math.round(y * p);
         int W = Math.round((x + w) * p) - X, H = Math.round((y + h) * p) - Y;
-        float R = Math.max(0f, Math.min(r * p, Math.min(W, H) / 2f));
-        raster(g, X, Y, W, H, R, pad, f, color,
-                Math.round(x1 * p), Math.round(y1 * p), Math.round(x2 * p), Math.round(y2 * p));
+        if (W <= 0 || H <= 0) return;
+        // radius in half screen pixels, so pills of odd height and their textures match
+        float R = Math.round(2 * Math.max(0f, Math.min(r * p, Math.min(W, H) / 2f))) / 2f;
+        Mask m = mask(key, f, R, pad);
+        g.push();
+        g.scale(1 / p, 1 / p);
+        int cx1 = Math.round(x1 * p), cy1 = Math.round(y1 * p), cx2 = Math.round(x2 * p), cy2 = Math.round(y2 * p);
+        int ox = X - pad, oy = Y - pad, RW = W + 2 * pad, RH = H + 2 * pad, E = m.edge, S = m.size;
+        // columns: left part, stretched middle, right part (taken from the texture's own right side)
+        int lw = Math.min(E, RW / 2), rw = Math.min(E, RW - lw), mw = RW - lw - rw;
+        int th = Math.min(E, RH / 2), bh = Math.min(E, RH - th), mh = RH - th - bh;
+        int[] dx = {ox, ox + lw, ox + lw + mw}, dw = {lw, mw, rw}, su = {0, E, S - rw}, sw = {lw, 1, rw};
+        int[] dy = {oy, oy + th, oy + th + mh}, dh = {th, mh, bh}, sv = {0, E, S - bh}, sh = {th, 1, bh};
+        for (int j = 0; j < 3; j++) {
+            if (dh[j] <= 0) continue;
+            for (int i = 0; i < 3; i++) {
+                if (dw[i] <= 0) continue;
+                if (i == 1 && j == 1) {
+                    // the middle is the same everywhere: solid for a fill, empty for a ring or a shadow
+                    if (m.solidMiddle) {
+                        int l = Math.max(cx1, dx[1]), t = Math.max(cy1, dy[1]);
+                        int rr = Math.min(cx2, dx[1] + dw[1]), b = Math.min(cy2, dy[1] + dh[1]);
+                        if (l < rr && t < b) g.fill(l, t, rr, b, color);
+                    }
+                    continue;
+                }
+                piece(g, m, dx[i], dy[j], dw[i], dh[j], su[i], sv[j], sw[i], sh[j], color, cx1, cy1, cx2, cy2);
+            }
+        }
         g.pop();
+    }
+
+    /** One piece of a mask, clipped. A piece is either 1:1 with the texture or a stretched 1 texel line. */
+    private static void piece(Gfx g, Mask m, int x, int y, int w, int h, int u, int v, int uw, int vh, int color,
+                              int cx1, int cy1, int cx2, int cy2) {
+        int l = Math.max(x, cx1), t = Math.max(y, cy1), r = Math.min(x + w, cx2), b = Math.min(y + h, cy2);
+        if (l >= r || t >= b) return;
+        if (uw == w) { u += l - x; uw = r - l; }
+        if (vh == h) { v += t - y; vh = b - t; }
+        g.blit(m.id, l, t, r - l, b - t, u, v, uw, vh, m.size, m.size, color);
+    }
+
+    /** A shape worked out into a texture: white, with the coverage in the alpha. */
+    private record Mask(net.minecraft.resources.Identifier id, int size, int edge, boolean solidMiddle) {}
+
+    private static final java.util.Map<String, Mask> MASKS = new java.util.HashMap<>();
+
+    /**
+     * The mask for a box of corner radius R with pad around it: a square texture of a box 2 * ceil(R) + 1
+     * wide (so its middle row and column are straight) plus the pad, made the first time it is asked for.
+     */
+    private static Mask mask(String key, Cover f, float R, int pad) {
+        String name = "shape/" + key + "_" + Math.round(R * 2) + "_" + pad;
+        Mask m = MASKS.get(name);
+        if (m != null) return m;
+        int box = 2 * (int) Math.ceil(R) + 1, size = box + 2 * pad, edge = (size - 1) / 2;
+        int[] argb = new int[size * size];
+        for (int j = 0; j < size; j++)
+            for (int i = 0; i < size; i++) {
+                float a = clamp01(f.at(sdf(i - pad + 0.5f, j - pad + 0.5f, box, box, R)));
+                argb[j * size + i] = (Math.round(a * 255) << 24) | 0xFFFFFF;
+            }
+        float mid = clamp01(f.at(sdf(box / 2f, box / 2f, box, box, R)));
+        m = new Mask(Gfx.texture(name, size, size, argb), size, edge, mid >= 0.999f);
+        MASKS.put(name, m);
+        return m;
     }
 
     /** Signed distance from the point to the edge of the rounded box (0, 0, W, H) of radius R: negative inside. */
@@ -261,64 +325,7 @@ public final class Theme {
         return (float) Math.sqrt(ox * ox + oy * oy) + Math.min(Math.max(qx, qy), 0) - R;
     }
 
-    /**
-     * Fills the screen pixels of the box (X, Y, W, H) grown by pad, each at f(distance). Only the bands
-     * along the edges are worked out pixel by pixel; the shape is symmetric, so the right side mirrors the
-     * left and the bottom mirrors the top, and the rows between the corners are drawn as one tall strip.
-     * Runs of equal colour are merged and nothing overlaps, so see-through colours stay even.
-     */
-    private static void raster(Gfx g, int X, int Y, int W, int H, float R, int pad, Cover f, int color,
-                               int cx1, int cy1, int cx2, int cy2) {
-        if (W <= 0 || H <= 0) return;
-        int RW = W + 2 * pad, RH = H + 2 * pad, ox = X - pad, oy = Y - pad;
-        int band = (int) Math.ceil(R) + pad + 3;
-        int e = Math.min(band, RW / 2), rb = Math.min(band, RH / 2);
-        int[] alpha = new int[e + 1];
-        int a0 = color >>> 24;
-        for (int j = 0; j < rb; j++) {
-            profile(alpha, e, RW, j - pad, W, H, R, pad, f, a0);
-            emitRow(g, alpha, e, RW, ox, oy + j, 1, color, cx1, cy1, cx2, cy2);
-            int mj = RH - 1 - j;
-            if (mj != j) emitRow(g, alpha, e, RW, ox, oy + mj, 1, color, cx1, cy1, cx2, cy2);
-        }
-        if (rb < RH - rb) {
-            profile(alpha, e, RW, rb - pad, W, H, R, pad, f, a0);
-            emitRow(g, alpha, e, RW, ox, oy + rb, RH - 2 * rb, color, cx1, cy1, cx2, cy2);
-        }
-    }
-
-    /** The alpha of the first e columns of a row (and of the middle, in alpha[e]). */
-    private static void profile(int[] alpha, int e, int RW, int row, int W, int H, float R, int pad, Cover f, int a0) {
-        float py = row + 0.5f;
-        for (int i = 0; i < e; i++) alpha[i] = Math.round(a0 * clamp01(f.at(sdf(i - pad + 0.5f, py, W, H, R))));
-        alpha[e] = e < RW - e ? Math.round(a0 * clamp01(f.at(sdf(e - pad + 0.5f, py, W, H, R)))) : 0;
-    }
-
     private static float clamp01(float v) { return Math.max(0f, Math.min(1f, v)); }
-
-    /** Draws one row profile (left edge, middle, mirrored right edge) over rows rows starting at y. */
-    private static void emitRow(Gfx g, int[] alpha, int e, int RW, int ox, int y, int rows, int color,
-                                int cx1, int cy1, int cx2, int cy2) {
-        int y1 = Math.max(y, cy1), y2 = Math.min(y + rows, cy2);
-        if (y1 >= y2) return;
-        int runStart = 0, runA = -1;
-        for (int c = 0; c <= RW; c++) {
-            int a;
-            if (c == RW) a = -2;
-            else if (c < e) a = alpha[c];
-            else if (c >= RW - e) a = alpha[RW - 1 - c];
-            else a = alpha[e];
-            if (a != runA) {
-                if (runA > 0) {
-                    int l = Math.max(cx1, ox + runStart), r = Math.min(cx2, ox + c);
-                    if (l < r) g.fill(l, y1, r, y2, alpha(color, runA));
-                }
-                runStart = c;
-                runA = a;
-            }
-            if (c == e && e < RW - e) c = RW - e - 1;   // the whole middle shares alpha[e]: jump to its end
-        }
-    }
 
     private static void span(Gfx g, int x, int w, int inset, int row, int x1, int x2, int color) {
         int l = Math.max(x1, x + inset), r = Math.min(x2, x + w - inset);
@@ -360,7 +367,7 @@ public final class Theme {
             // a 1 px band that follows the outer corner and meets the inner fill exactly
             float p = g.pixelScale();
             int t = Math.max(1, Math.round(p));
-            fine(g, p, x, y, w, h, r, 0, d -> cover(d) - cover(d + t), border, x, y, x + w, y + h);
+            fine(g, p, x, y, w, h, r, 0, "ring" + t, d -> cover(d) - cover(d + t), border, x, y, x + w, y + h);
             return;
         }
         ring(g, x, y, w, h, r, ri, border);
@@ -398,15 +405,14 @@ public final class Theme {
         float p = g.pixelScale();
         if (p >= SMOOTH_FROM) {
             // the same falloff, but fading a screen pixel at a time and following the round corners
-            float op = opacity;
             int pad = (int) Math.ceil(shadow.length * p) + 1;
-            fine(g, p, x, y, w, h, r, pad, d -> {
+            fine(g, p, x, y, w, h, r, pad, "shadow" + Math.round(p * 100), d -> {
                 if (d <= -0.5f) return 0f;
                 float out = 1 - cover(d), k = d / p;   // k: distance from the box in GUI pixels
                 float a = k <= 0.5f ? shadow[0] : k >= shadow.length + 0.5f ? 0
                         : lerpTable(shadow, k - 0.5f);
-                return out * a * op / 255f;
-            }, 0xFF000000, x - shadow.length - 1, y - shadow.length - 1, x + w + shadow.length + 1, y + h + shadow.length + 1);
+                return out * a / 255f;
+            }, alpha(0, Math.round(255 * opacity)), x - shadow.length - 1, y - shadow.length - 1, x + w + shadow.length + 1, y + h + shadow.length + 1);
         } else for (int k = 1; k <= shadow.length; k++)
             ring(g, x - k, y - k, w + 2 * k, h + 2 * k, r + k, r + k - 1, alpha(0, Math.round(shadow[k - 1] * opacity)));
         box(g, x, y, w, h, bg);
@@ -420,7 +426,7 @@ public final class Theme {
         float p = g.pixelScale();
         if (p >= SMOOTH_FROM && r >= 1) {
             int x = cx - r, s = 2 * r + 1;
-            fine(g, p, x, cy - r, s, s, s / 2f, 0, FILL, color, x, cy - r, x + s, cy - r + s);
+            fine(g, p, x, cy - r, s, s, s / 2f, 0, "fill", FILL, color, x, cy - r, x + s, cy - r + s);
             return;
         }
         for (int dy = -r; dy <= r; dy++) {
