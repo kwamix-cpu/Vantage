@@ -22,6 +22,31 @@ public final class CoachPage extends Page {
 
     @Override public String subtitle() { return "Live gamesense coaching from what you can see and hear"; }
 
+    /** Wide like the Crosshair page, so tips and settings sit in columns instead of one long list. */
+    @Override public int preferredWidth() { return 880; }
+
+    @Override public int preferredHeight() { return 470; }
+
+    /** Three columns when the menu is wide enough, else two. */
+    private static int columns(Layout l) { return l.width() >= 600 ? 3 : 2; }
+
+    /** n columns side by side; build into each, then call {@link #joinCols}. */
+    private static Layout[] cols(Layout l, int n) {
+        if (n == 2) return l.split(0.5f);
+        Layout[] a = l.split(0.34f);
+        Layout[] b = a[1].split(0.5f);
+        return new Layout[]{a[0], b[0], b[1], a[1]};
+    }
+
+    private static void joinCols(Layout l, Layout[] c) {
+        if (c.length == 4) {
+            c[3].join(c[1], c[2]);
+            l.join(c[0], c[3]);
+        } else {
+            l.join(c[0], c[1]);
+        }
+    }
+
     @Override public void build(MenuScreen s, Layout l) {
         CoachMode m = CoachMode.current();
         gamemode(s, l, m);
@@ -39,7 +64,7 @@ public final class CoachPage extends Page {
     private static void gamemode(MenuScreen s, Layout l, CoachMode m) {
         CoachMode[] modes = CoachMode.values();
         l.card("Gamemode", m.label);
-        int per = 4;
+        int per = l.width() >= 600 ? 6 : 4;
         for (int start = 0; start < modes.length; start += per) {
             int from = start, n = Math.min(per, modes.length - start);
             String[] names = new String[n];
@@ -52,7 +77,9 @@ public final class CoachPage extends Page {
         l.end();
     }
 
-    private static void overview(MenuScreen s, Layout l, CoachMode m) {
+    private static void overview(MenuScreen s, Layout root, CoachMode m) {
+        Layout[] c = cols(root, 2);
+        Layout l = c[0];
         // what's live for this mode, and how much there is to read
         l.card("Coaching for " + m.label, m.techniques.length + " techniques · " + m.advice.length + " tips · " + m.strategy.length + " plans");
         l.add(new Widgets.Note(() -> "Live: " + covered(m) + "."));
@@ -86,6 +113,8 @@ public final class CoachPage extends Page {
         l.end();
 
         // what the coach has learned about you
+        l.end();
+        l = c[1];
         l.card("What the coach learned", Prefs.Coach.ADAPT.on() ? "adapting" : "off");
         java.util.List<String> learned = vantage.coach.Adapt.summary();
         if (!Prefs.Coach.ADAPT.on()) l.add(new Widgets.Note(() -> "Adapting is off. Turn it on under Settings."));
@@ -102,6 +131,7 @@ public final class CoachPage extends Page {
         l.add(new Widgets.ActionRow("Edit HUD layout", "Move and resize everything on screen", "Edit", true,
                 () -> vantage.compat.Mc.setScreen(new vantage.hud.HudEditorScreen(s))));
         l.end();
+        joinCols(root, c);
     }
 
     private static void hudRow(MenuScreen s, Layout l, vantage.hud.HudModule mod) {
@@ -113,7 +143,10 @@ public final class CoachPage extends Page {
         l.add(new Widgets.ActionRow("   " + mod.name + " settings", what, "Edit", false, () -> s.open(new ModulePage(mod))));
     }
 
-    private static void settings(MenuScreen s, Layout l, CoachMode m) {
+    private static void settings(MenuScreen s, Layout root, CoachMode m) {
+        int n = columns(root);
+        Layout[] c = cols(root, n);
+        Layout l = c[0];
         l.card("Live prompts", "only what you could see or hear");
         l.add(Widgets.option(Prefs.Coach.AMOUNT));
         if (m.covers(Coach.T_READS)) l.add(Widgets.option(Prefs.Coach.READS));
@@ -127,6 +160,7 @@ public final class CoachPage extends Page {
         if (m.covers(Coach.T_THIRD)) l.add(Widgets.option(Prefs.Coach.THIRD_RANGE));
         l.end();
 
+        l = c[1];
         l.card("After the fight");
         l.add(Widgets.option(Prefs.Coach.REVIEW));
         l.add(new Widgets.Note(() -> "Why you lost, up to three things to work on with the numbers, what you did best, "
@@ -145,42 +179,85 @@ public final class CoachPage extends Page {
         }));
         l.end();
 
+        if (n == 3) l = c[2];
         l.card("Fair play");
         l.add(new Widgets.Note(() -> "The coach never reads anything hidden: no inventories, no other players' health. "
                 + "It uses what you see them do, players in view or close enough to hear, "
                 + "the blocks around you and the tab list, plus your own health, armour and items."));
         l.end();
+        joinCols(root, c);
     }
 
-    /** A card of "Group|text" entries, each group under its own heading. */
+    /** "Group|text" entries, each group under its own heading, spread over columns in order so the page barely scrolls. */
     private static void grouped(MenuScreen s, Layout l, String title, String right, String[] entries, boolean foldable) {
+        // the groups, in order, with their entries
+        java.util.Map<String, java.util.List<String>> groups = new java.util.LinkedHashMap<>();
+        for (String t : entries) {
+            int bar = t.indexOf('|');
+            groups.computeIfAbsent(bar < 0 ? "" : t.substring(0, bar), k -> new java.util.ArrayList<>()).add(bar < 0 ? t : t.substring(bar + 1));
+        }
+        boolean folds = foldable && groups.size() > 1;
         l.card(title, right);
-        // count per group, for the folded headings
-        java.util.Map<String, Integer> counts = new java.util.LinkedHashMap<>();
-        for (String t : entries) {
-            int bar = t.indexOf('|');
-            counts.merge(bar < 0 ? "" : t.substring(0, bar), 1, Integer::sum);
-        }
-        if (foldable && counts.size() > 1) {
+        if (folds) {
             l.add(new Widgets.Note(() -> "Click a group to open or close it."));
-            l.gap(2);
-        }
-        String group = null;
-        boolean open = true;
-        for (String t : entries) {
-            int bar = t.indexOf('|');
-            String g = bar < 0 ? "" : t.substring(0, bar), text = bar < 0 ? t : t.substring(bar + 1);
-            if (!g.isEmpty() && !g.equals(group)) {
-                if (group != null) l.gap(open ? 4 : 1);
-                group = g;
-                open = !foldable || OPEN.contains(g);
-                String name = g;
-                Runnable toggle = foldable ? () -> { if (!OPEN.remove(name)) OPEN.add(name); s.requestRebuild(); } : null;
-                l.add(new Heading(g, foldable ? counts.get(g) : -1, open, toggle));
-            }
-            if (open) l.add(new Bullet(text));
+            l.add(new Widgets.ActionRow("All groups", OPEN.containsAll(groups.keySet()) ? "All open" : "Open every group at once",
+                    OPEN.containsAll(groups.keySet()) ? "Close all" : "Open all", false, () -> {
+                        if (OPEN.containsAll(groups.keySet())) OPEN.removeAll(groups.keySet());
+                        else OPEN.addAll(groups.keySet());
+                        s.requestRebuild();
+                    }));
         }
         l.end();
+
+        // fill columns in order, each up to an even share of the lines
+        int n = columns(l);
+        java.util.List<String> names = new java.util.ArrayList<>(groups.keySet());
+        int[] size = new int[names.size()];
+        int total = 0;
+        for (int i = 0; i < size.length; i++) {
+            String g = names.get(i);
+            boolean open = !folds || OPEN.contains(g);
+            size[i] = (g.isEmpty() ? 0 : 2) + (open ? groups.get(g).size() * 2 : 0);
+            total += size[i];
+        }
+        // a single ungrouped list is split evenly by lines instead
+        if (names.size() == 1) {
+            java.util.List<String> all = groups.get(names.get(0));
+            Layout[] c = cols(l, n);
+            int per = (all.size() + n - 1) / n;
+            for (int k = 0; k < n; k++) {
+                Layout col = c[k];
+                col.card(null);
+                if (!names.get(0).isEmpty() && k == 0) col.add(new Heading(names.get(0)));
+                for (int i = k * per; i < Math.min(all.size(), (k + 1) * per); i++) col.add(new Bullet(all.get(i)));
+                col.end();
+            }
+            joinCols(l, c);
+            return;
+        }
+        Layout[] c = cols(l, n);
+        int k = 0, used = 0, share = (total + n - 1) / n;
+        for (int i = 0; i < names.size(); i++) {
+            if (k < n - 1 && used > 0 && used + size[i] / 2 > share) {
+                c[k].end();
+                k++;
+                used = 0;
+            }
+            Layout col = c[k];
+            if (used == 0) col.card(null);
+            String g = names.get(i);
+            boolean open = !folds || OPEN.contains(g);
+            if (!g.isEmpty()) {
+                Runnable toggle = folds ? () -> { if (!OPEN.remove(g)) OPEN.add(g); s.requestRebuild(); } : null;
+                col.add(new Heading(g, folds ? groups.get(g).size() : -1, open, toggle));
+            }
+            if (open) {
+                for (String t : groups.get(g)) col.add(new Bullet(t));
+                col.gap(3);
+            }
+            used += size[i];
+        }
+        joinCols(l, c);
     }
 
     private static String covered(CoachMode m) {
