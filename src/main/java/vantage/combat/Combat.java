@@ -27,6 +27,8 @@ public final class Combat {
             HudEvents.click();
             HitResult hr = mc.hitResult;
             if (hr != null && hr.getType() == HitResult.Type.ENTITY) return;
+            Player aimAt = AimTrack.target(mc);
+            if (aimAt != null && aimAt.distanceTo(mc.player) <= 6) AimTrack.swing(mc.player, aimAt, false);
             Entity target = FightTracker.target();
             double reach = target != null && !target.isRemoved()
                     ? Math.sqrt(target.getBoundingBox().distanceToSqr(mc.player.getEyePosition())) : -1;
@@ -60,6 +62,7 @@ public final class Combat {
         if (target instanceof Player p && p != self) {
             FightTracker.onHit(p, q, reach, zone);
             FightTracker.noteHit(lastCell, reach);
+            AimTrack.swing(self, p, true);
             vantage.coach.Coach.onMyHit(p, q);
             perHitChat(q, reach);
         }

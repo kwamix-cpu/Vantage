@@ -20,8 +20,10 @@ public final class Hud {
     public static final HitRegDisplay HITREG = new HitRegDisplay();
     public static final FightSummary SUMMARY = new FightSummary();
     public static final CoachPanel COACH = new CoachPanel();
+    public static final HitMap HITMAP = new HitMap();
+    public static final AimAngle AIMANGLE = new AimAngle();
 
-    public static final List<HudModule> MODULES = List.of(PANEL, HIT, COMBO, DIRECTION, REACH, CPS, HITREG, SUMMARY, COACH);
+    public static final List<HudModule> MODULES = List.of(PANEL, HIT, COMBO, DIRECTION, REACH, CPS, HITREG, SUMMARY, COACH, HITMAP, AIMANGLE);
 
     private Hud() {}
 

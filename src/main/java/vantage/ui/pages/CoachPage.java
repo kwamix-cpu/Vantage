@@ -53,6 +53,21 @@ public final class CoachPage extends Page {
         if (m.covers(Coach.T_THIRD)) l.add(Widgets.option(Prefs.Coach.THIRD_RANGE));
         l.end();
 
+        l.card("Adapts to you", "learns from what you do");
+        l.add(Widgets.option(Prefs.Coach.ADAPT));
+        l.add(new Widgets.Note(() -> "After each tip the coach checks if you did it and if the fight went better. "
+                + "Tips you've got show less, tips you skip come back sooner and go in your work-on, and tips for your weakest "
+                + "Profile skills come first. Fights start with a line on your weakest skill."));
+        java.util.List<String> learned = vantage.coach.Adapt.summary();
+        if (learned.isEmpty()) l.add(new Widgets.Note(() -> "Nothing learned yet: it needs a tip to come up a few times."));
+        for (String t : learned) l.add(new Bullet(t));
+        l.add(new Widgets.Button("Forget what it learned", Theme.Icon.RESET, false, () -> {
+            vantage.coach.Adapt.reset();
+            s.toast("The coach forgot what it learned about you.");
+            s.requestRebuild();
+        }));
+        l.end();
+
         l.card("Fair play");
         l.add(new Widgets.Note(() -> "The coach never reads anything hidden: no inventories, no other players' health. "
                 + "It uses what you see them do, players in view or close enough to hear, "

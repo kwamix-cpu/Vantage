@@ -88,6 +88,19 @@ public final class ProfilePage extends Page {
         b.end();
         if (cols != null) l.join(cols);
 
+        Layout[] cols2 = l.fullWidth() >= 360 ? l.split(0.5f) : null;
+        Layout a2 = cols2 == null ? l : cols2[0], b2 = cols2 == null ? l : cols2[1];
+        a2.card("Hit map", all.dots.isEmpty() ? null : all.dots.size() + " swings");
+        a2.add(new DotMap(all.dots));
+        a2.add(new Widgets.Note(() -> all.dots.isEmpty() ? "Swings are recorded from 1.3.2-beta.9 on. Green hit, red miss."
+                : "Each of your recent swings on their hitbox as you saw it. Green hit, red miss."));
+        a2.end();
+        b2.card("Hitbox angle", "accuracy by view");
+        b2.add(new AngleBars(all.angleHits, all.angleSwings));
+        b2.add(new Widgets.Note(() -> angleNote(all.angleHits, all.angleSwings)));
+        b2.end();
+        if (cols2 != null) l.join(cols2);
+
         l.card("Numbers", kitName);
         l.add(new Widgets.StatGrid("Totals", () -> new String[]{
                 "Record", all.wins + "W " + all.losses + "L",
@@ -135,6 +148,14 @@ public final class ProfilePage extends Page {
         else if (Math.abs(left - right) * 100 / n >= 25) s += "Your hits drift to your " + (left > right ? "left" : "right") + ": lead your aim the other way.";
         else s += mid * 100 / n >= 40 ? "Centred aim. Good." : "Spread across the box: track their centre.";
         return s;
+    }
+
+    private static String angleNote(int[] ah, int[] as) {
+        if (as[0] + as[1] + as[2] < 10) return "Hitboxes don't turn: at a corner (30-45\u00b0) their box looks up to 41% wider. Needs more swings.";
+        int flat = as[0] < 3 ? -1 : ah[0] * 100 / as[0], corner = as[2] < 3 ? -1 : ah[2] * 100 / as[2];
+        if (flat >= 0 && corner >= 0 && corner - flat >= 10) return "You hit " + corner + "% at corners vs " + flat + "% square-on. Strafe to fight them at a diagonal.";
+        if (flat >= 0 && corner >= 0 && flat - corner >= 10) return "You miss more at corners (" + corner + "% vs " + flat + "%). Aim at the centre when they're at a diagonal.";
+        return "Corner views give a wider box (up to 41%). Strafing to a diagonal makes them easier to hit.";
     }
 
     private static String spreadNote(int[] h) {
@@ -264,6 +285,54 @@ public final class ProfilePage extends Page {
             int col = (c.mx - gx) / cw, r = (c.my - gy) / 10;
             if (col < 0 || col > 4 || r < 0 || r > 7) return "Where your hits land on their hitbox, as you see them (your left on the left)";
             return heat[r * 5 + col] + " hits here";
+        }
+    }
+
+    /** Recent swings on their silhouette: green hits, red misses. */
+    static final class DotMap extends Widget {
+        final List<short[]> dots;
+
+        DotMap(List<short[]> dots) { super(100); this.dots = dots; }
+
+        @Override public void render(Ctx c) {
+            Theme.box(c.g, x, y, w, h, Theme.ROW);
+            int bw = 32, bh = 78, bx = x + (w - bw) / 2, by = y + (h - bh) / 2, cx = bx + bw / 2;
+            c.g.fill(x + 4, by + bh / 2, x + w - 4, by + bh / 2 + 1, Theme.fade(Theme.LINE, 0.9f));
+            c.g.fill(cx, y + 3, cx + 1, y + h - 3, Theme.fade(Theme.LINE, 0.9f));
+            c.g.fill(bx, by, bx + bw, by + bh, Theme.fade(Theme.CONTROL, 0.35f));
+            c.g.outline(bx, by, bw, bh, Theme.fade(0xFFFFFFFF, 0.55f));
+            for (int i = dots.size() - 1; i >= 0; i--) {
+                short[] d = dots.get(i);
+                int px = cx + Math.round(d[0] / 100f * bw / 2), py = by + bh - Math.round(d[1] / 100f * bh);
+                px = Math.max(x + 3, Math.min(x + w - 4, px));
+                py = Math.max(y + 3, Math.min(y + h - 4, py));
+                c.g.fill(px - 1, py - 1, px + 1, py + 1, Theme.fade(d[2] == 1 ? Theme.GOOD : Theme.BAD, 0.85f));
+            }
+        }
+    }
+
+    /** Swings and hit rate for flat, angled and corner views of their box. */
+    static final class AngleBars extends Widget {
+        static final String[] LABELS = {"Flat", "Angled", "Corner"};
+        final int[] ah, as;
+
+        AngleBars(int[] ah, int[] as) { super(46); this.ah = ah; this.as = as; }
+
+        @Override public void render(Ctx c) {
+            Theme.box(c.g, x, y, w, h, Theme.ROW);
+            for (int i = 0; i < 3; i++) {
+                int yy = y + 6 + i * 13;
+                Theme.text(c.g, c.font, LABELS[i], x + 6, yy, Theme.DIM);
+                int bx = x + 50, bw = Math.max(10, w - 50 - 62);
+                Theme.box(c.g, bx, yy + 1, bw, 7, Theme.CONTROL);
+                int pctHit = as[i] == 0 ? 0 : ah[i] * 100 / as[i];
+                if (as[i] > 0) Theme.box(c.g, bx, yy + 1, Math.max(2, bw * pctHit / 100), 7, pctHit >= 70 ? Theme.GOOD : pctHit >= 50 ? Theme.accentSoft() : Theme.WARN);
+                Theme.text(c.g, c.font, as[i] == 0 ? "-" : pctHit + "% of " + as[i], bx + bw + 4, yy, Theme.TEXT);
+            }
+        }
+
+        @Override public String tooltip(Ctx c) {
+            return "Hit rate by how square-on you were to their box: flat 0-12\u00b0, angled 12-30\u00b0, corner 30-45\u00b0";
         }
     }
 

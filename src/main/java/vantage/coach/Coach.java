@@ -136,7 +136,18 @@ public final class Coach {
     private static int oppGapN, oppGapHead;
     // 1.3.2-beta.6: deflections, punish crits, knockback read, momentum when hit, flyouts
     private static int deflects, punishCrits, kbWatch, kbN, flyouts, slowHitsTaken, strafeHitsTaken, risingHitsTaken;
-    private static int fallingSprintHits, sprintHitsSeen;
+    private static int fallingSprintHits, sprintHitsSeen, masteredSkips;
+
+    // read by Adapt to check whether a tip was followed
+    static int deflects() { return deflects; }
+    static int behindHitBack() { return behindHitBack; }
+    static int weakHits() { return weakHits; }
+    static int autopilotSwings() { return autopilotSwings; }
+    static int fallingTotal() { return fallingTotal; }
+    static int earlyResets() { return earlyResets; }
+    static int slowOrStrafeHits() { return slowTotal + strafeTotal; }
+    static int risingTotal() { return risingTotal; }
+    static int exchangesWon() { return exchangesWon; }
     // 1.3.2-beta.7: momentum timing (Redisgreen) and the full analysis
     private static int moState, moStateTicks, autopilotSwings, autopilotRun, behindHitBack, behindHitAgain, equalExchanges, equalWon;
     private static int slowTotal, strafeTotal, risingTotal, fallingTotal, flyoutTotal, deflectsGiven;
@@ -232,6 +243,10 @@ public final class Coach {
             for (Prompt p : PROMPTS) if (p.topic() == T_MECH && !p.family().equals(family)) onScreen++;
             if (onScreen >= 2) return;
         }
+        if (topic == T_MECH && !zoneTip && !counted && cooldownMs > 0) {
+            cooldownMs = (long) (cooldownMs * Adapt.cooldownScale(family));
+            if (!urgent && Adapt.mastered(family) && (++masteredSkips % 3) != 0) return;   // you've got this one: only now and then
+        }
         if (counted || cooldownMs <= 0) {
             // a count prompt (2nd heal, 3rd pop) shows once per count, replacing the last one rather than stacking
             if (!ONCE.add(key)) return;
@@ -243,7 +258,10 @@ public final class Coach {
         for (Prompt p : PROMPTS) if (p.text().equals(text)) return;
         PROMPTS.removeIf(p -> p.family().equals(family));
         PROMPTS.addFirst(new Prompt(text, color, now, topic, topic == T_REVIEW ? 12000 : 5500, family));
-        if (topic == T_MECH) lastMechAt = now;
+        if (topic == T_MECH) {
+            lastMechAt = now;
+            Adapt.shown(family, momentum());
+        }
         while (PROMPTS.size() > 4) PROMPTS.removeLast();
         if (danger && Prefs.Coach.SOUND.on()) HitSounds.play(7, 0.6f);
     }
@@ -747,6 +765,7 @@ public final class Coach {
         thirdName = null;
         thirdAt = 0;
         ONCE.clear();
+        Adapt.fightStart();
         if (System.currentTimeMillis() - lastUnfavouredAt < 10000) tallyUnfavoured++;
         Reads r = reads(target);
         if (r != null) r.fightReset();
@@ -759,7 +778,14 @@ public final class Coach {
         if (opp != null && !opp.isRemoved() && opp.getY() - me.getY() >= 1.5) higherTicks++;
         double chase = Math.hypot(me.getX() - fightX, me.getZ() - fightZ);
         maxChase = Math.max(maxChase, chase);
-        if (mode() == CoachMode.SWORD) swordTick(me, opp, now);
+        if (mode() == CoachMode.SWORD) {
+            swordTick(me, opp, now);
+            Adapt.tick(now, momentum());
+            if (fightTicks == 30) {
+                String focus = Adapt.focusLine();
+                if (focus != null) say("plan:focus", 0, T_MECH, focus, Theme.accent(), false);
+            }
+        }
 
         generalTick(me, opp, now);
         if (!Prefs.Coach.DISENGAGE.on()) return;
@@ -1632,6 +1658,7 @@ public final class Coach {
         r.oppResetChances = oppResetChances;
         r.autopilot = autopilotSwings;
         r.minHp = minHp;
+        Adapt.save();
         if (r.result == FightRecord.ENDED) return null;
         String work = Prefs.Coach.REVIEW.on() ? workOn(r) : null;
         r.workOn = work;
@@ -1687,6 +1714,8 @@ public final class Coach {
                 out.add("adapting to their jump resets (" + oppJumpResets + "/" + oppResetChances + "): delay your hits until they land");
             if (aimMisses >= 4) out.add("aim tracking (" + aimMisses + " misses while they were in range)");
             if (knockOutOfRange >= 2) out.add("sprint cuts (your knockback sent them out of range " + knockOutOfRange + " times)");
+            String skipped = Adapt.ignoredLine();
+            if (skipped != null) out.add(skipped);
             if (autopilotSwings >= 3) out.add("reading momentum (" + autopilotSwings + " autopilot swings after their hit knocked you out of range)");
             if (behindHitAgain >= 3 && behindHitAgain > behindHitBack) out.add("hitting after their hit (" + behindHitAgain + " times they hit you twice in a row): swing right after theirs lands");
             if (r.taken >= 4 && r.damageTaken / r.taken > 3.0) out.add(String.format("taking big hits (%.1f \u2764 a hit): don't trade into crits, space and deflect", r.damageTaken / 2.0 / r.taken));

@@ -30,6 +30,8 @@ public final class Profile {
         public int comboSum, firstWon, firstTotal, deflects, oppCrits;
         public double reachW, damage;
         public final int[] aim = new int[4], heat = new int[40], reachHist = new int[5];
+        public final int[] angleHits = new int[3], angleSwings = new int[3];
+        public final List<short[]> dots = new ArrayList<>();      // u*100, v*100, hit; newest fights first, up to 300
 
         public void add(FightRecord f) {
             fights++;
@@ -53,6 +55,11 @@ public final class Profile {
             damage += f.damageTaken;
             if (f.aim != null) for (int i = 0; i < 4 && i < f.aim.length; i++) aim[i] += f.aim[i];
             if (f.heat != null) for (int i = 0; i < heat.length && i < f.heat.length; i++) heat[i] += f.heat[i];
+            for (int i = 0; i < 3; i++) {
+                if (f.angleHits != null && i < f.angleHits.length) angleHits[i] += f.angleHits[i];
+                if (f.angleSwings != null && i < f.angleSwings.length) angleSwings[i] += f.angleSwings[i];
+            }
+            if (f.dots != null) for (int i = f.dots.length - 3; i >= 0 && dots.size() < 300; i -= 3) dots.add(new short[]{f.dots[i], f.dots[i + 1], f.dots[i + 2]});
             if (f.reachHist != null) for (int i = 0; i < reachHist.length && i < f.reachHist.length; i++) reachHist[i] += f.reachHist[i];
         }
 

@@ -253,6 +253,8 @@ public final class Prefs {
                 "A piece of your armour below this durability counts as worn", 15, 5, 50, 5, v -> v + "%");
         public static final IntOption THIRD_RANGE = new IntOption("coach.thirdRange", "Third player range",
                 "How close another player must be to count as joining your fight", 20, 8, 40, 2, v -> v + " blocks");
+        public static final BoolOption ADAPT = new BoolOption("coach.adapt", "Adapt to me",
+                "Learns which tips you follow and which help: tips you've got show less, ones you skip and ones for your weakest skills show sooner", true);
         public static final BoolOption SOUND = new BoolOption("coach.sound", "Warning sound",
                 "A short sound with red warnings (edge, void, third player, back off)", true);
     }
