@@ -19,7 +19,7 @@ public final class CoachPage extends Page {
 
     @Override public void build(MenuScreen s, Layout l) {
         CoachMode[] modes = CoachMode.values();
-        l.card("Gamemode", "pick one: everything for it turns on");
+        l.card("Gamemode", "pick what you're playing");
         // a few chips per row so every mode fits at any menu size
         int per = 4;
         for (int start = 0; start < modes.length; start += per) {
@@ -32,29 +32,96 @@ public final class CoachPage extends Page {
         }
         CoachMode m = CoachMode.current();
         l.add(new Widgets.Note(() -> m.summary));
-        for (String tip : m.tips) l.add(new Widgets.Note(() -> "• " + tip));
+        l.add(new Widgets.Note(() -> "Live coaching for " + m.label + ": " + covered(m) + "."));
         l.end();
 
-        l.card("Prompts", "only what you could see or hear");
-        l.add(Widgets.option(Prefs.Coach.READS));
-        l.add(Widgets.option(Prefs.Coach.ENGAGE));
-        l.add(Widgets.option(Prefs.Coach.EDGES));
-        l.add(Widgets.option(Prefs.Coach.THIRD));
-        l.add(Widgets.option(Prefs.Coach.DISENGAGE));
+        // techniques, grouped ("Group|text")
+        l.card("Techniques", m.label);
+        String group = null;
+        for (String t : m.techniques) {
+            int bar = t.indexOf('|');
+            String g = bar < 0 ? "" : t.substring(0, bar), text = bar < 0 ? t : t.substring(bar + 1);
+            if (!g.isEmpty() && !g.equals(group)) {
+                if (group != null) l.gap(4);
+                l.add(new Heading(g));
+                group = g;
+            }
+            l.add(new Bullet(text));
+        }
+        l.end();
+
+        l.card("Advice", "what the coach tells you in the moment");
+        for (String a : m.advice) l.add(new Bullet(a));
+        l.end();
+
+        l.card("Strategy", "how to approach the mode");
+        for (String a : m.strategy) l.add(new Bullet(a));
+        l.end();
+
+        // only the switches that matter in this mode
+        l.card("Live prompts", "only what you could see or hear");
+        if (m.covers(Coach.T_READS)) l.add(Widgets.option(Prefs.Coach.READS));
+        if (m.covers(Coach.T_ENGAGE)) l.add(Widgets.option(Prefs.Coach.ENGAGE));
+        if (m.covers(Coach.T_EDGE)) l.add(Widgets.option(Prefs.Coach.EDGES));
+        if (m.covers(Coach.T_THIRD)) l.add(Widgets.option(Prefs.Coach.THIRD));
+        if (m.covers(Coach.T_DISENGAGE)) l.add(Widgets.option(Prefs.Coach.DISENGAGE));
         l.add(Widgets.option(Prefs.Coach.REVIEW));
         l.add(Widgets.option(Prefs.Coach.SOUND));
-        l.end();
-
-        l.card("Thresholds");
-        l.add(Widgets.option(Prefs.Coach.LOW_HEALTH));
-        l.add(Widgets.option(Prefs.Coach.LOW_ARMOR));
-        l.add(Widgets.option(Prefs.Coach.THIRD_RANGE));
+        if (m.covers(Coach.T_ENGAGE) || m.covers(Coach.T_DISENGAGE)) l.add(Widgets.option(Prefs.Coach.LOW_HEALTH));
+        if (m.covers(Coach.T_ENGAGE)) l.add(Widgets.option(Prefs.Coach.LOW_ARMOR));
+        if (m.covers(Coach.T_THIRD)) l.add(Widgets.option(Prefs.Coach.THIRD_RANGE));
         l.end();
 
         l.card("Fair play");
         l.add(new Widgets.Note(() -> "The coach never reads anything hidden: no inventories, no other players' health. "
-                + "It counts heals, pops and pearls you saw them use, players in view or close enough to hear, "
+                + "It uses what you see them do, players in view or close enough to hear, "
                 + "the blocks around you and the tab list, plus your own health, armour and items."));
         l.end();
+    }
+
+    private static String covered(CoachMode m) {
+        java.util.List<String> on = new java.util.ArrayList<>();
+        if (m.covers(Coach.T_MECH)) on.add("combos, crits, resets, spacing, strafing and aim");
+        if (m.covers(Coach.T_READS)) on.add("what they use");
+        if (m.covers(Coach.T_ENGAGE)) on.add("whether a fight is in your favour");
+        if (m.covers(Coach.T_EDGE)) on.add("edges and void");
+        if (m.covers(Coach.T_THIRD)) on.add("third players");
+        if (m.covers(Coach.T_DISENGAGE)) on.add("when to back off");
+        on.add("why you lost");
+        return String.join(", ", on);
+    }
+
+    /** A group name above its techniques. */
+    static final class Heading extends vantage.ui.Widget {
+        final String text;
+
+        Heading(String text) {
+            super(13);
+            this.text = text;
+        }
+
+        @Override public void render(Ctx c) {
+            Theme.text(c.g, c.font, text, x + 2, y + 3, Theme.accentSoft());
+        }
+    }
+
+    /** One wrapped bullet line. */
+    static final class Bullet extends vantage.ui.Widget {
+        final String text;
+
+        Bullet(String text) {
+            super(12);
+            this.text = text;
+        }
+
+        @Override public void measure(net.minecraft.client.gui.Font f) {
+            h = Math.max(1, Theme.wrap(f, text, w - 14).size()) * 10 + 2;
+        }
+
+        @Override public void render(Ctx c) {
+            java.util.List<String> lines = Theme.wrap(c.font, text, w - 14);
+            Theme.text(c.g, c.font, "\u2022", x + 3, y + 1, Theme.DIM);
+            for (int i = 0; i < lines.size(); i++) Theme.text(c.g, c.font, lines.get(i), x + 12, y + 1 + i * 10, Theme.LABEL);
+        }
     }
 }

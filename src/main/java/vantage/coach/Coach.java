@@ -183,8 +183,8 @@ public final class Coach {
 
     // ------------------------------------------------------------------ prompts
 
-    /** Every kind of advice the gamemode supports is on; the gamemode alone decides what you get. */
-    private static boolean topicOn(int topic) { return true; }
+    /** Only the coaching that fits the gamemode you picked. */
+    private static boolean topicOn(int topic) { return mode().covers(topic); }
 
     /**
      * Shows a prompt, without spamming: a cooldown of 0 means once per key; otherwise the key's family (the key
