@@ -35,28 +35,9 @@ public final class CoachPage extends Page {
         l.add(new Widgets.Note(() -> "Live coaching for " + m.label + ": " + covered(m) + "."));
         l.end();
 
-        // techniques, grouped ("Group|text")
-        l.card("Techniques", m.label);
-        String group = null;
-        for (String t : m.techniques) {
-            int bar = t.indexOf('|');
-            String g = bar < 0 ? "" : t.substring(0, bar), text = bar < 0 ? t : t.substring(bar + 1);
-            if (!g.isEmpty() && !g.equals(group)) {
-                if (group != null) l.gap(4);
-                l.add(new Heading(g));
-                group = g;
-            }
-            l.add(new Bullet(text));
-        }
-        l.end();
-
-        l.card("Advice", "what the coach tells you in the moment");
-        for (String a : m.advice) l.add(new Bullet(a));
-        l.end();
-
-        l.card("Strategy", "how to approach the mode");
-        for (String a : m.strategy) l.add(new Bullet(a));
-        l.end();
+        grouped(l, "Techniques", m.label, m.techniques);
+        grouped(l, "Advice", m.advice.length + " situations the coach calls out live", m.advice);
+        grouped(l, "Strategy", "how to approach the mode", m.strategy);
 
         // only the switches that matter in this mode
         l.card("Live prompts", "only what you could see or hear");
@@ -76,6 +57,23 @@ public final class CoachPage extends Page {
         l.add(new Widgets.Note(() -> "The coach never reads anything hidden: no inventories, no other players' health. "
                 + "It uses what you see them do, players in view or close enough to hear, "
                 + "the blocks around you and the tab list, plus your own health, armour and items."));
+        l.end();
+    }
+
+    /** A card of "Group|text" entries, each group under its own heading. */
+    private static void grouped(Layout l, String title, String right, String[] entries) {
+        l.card(title, right);
+        String group = null;
+        for (String t : entries) {
+            int bar = t.indexOf('|');
+            String g = bar < 0 ? "" : t.substring(0, bar), text = bar < 0 ? t : t.substring(bar + 1);
+            if (!g.isEmpty() && !g.equals(group)) {
+                if (group != null) l.gap(4);
+                l.add(new Heading(g));
+                group = g;
+            }
+            l.add(new Bullet(text));
+        }
         l.end();
     }
 

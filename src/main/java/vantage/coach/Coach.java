@@ -124,6 +124,11 @@ public final class Coach {
     private static int seenMisses, seenOverReach, aimMisses, comboSwingBack;
     private static int seenSprints, seenThreeBlock;
     private static int newHits, newTaken;
+    // more reads for the sword situations
+    private static boolean prevOppSwinging2, meWasAirborne, ledMomentum;
+    private static final ArrayDeque<Long> OPP_SWINGS = new ArrayDeque<>();
+    private static int seenCrits, airHitsTaken, knockOutOfRange, prevOverReach2;
+    private static long prevMyHitAt;
     private static boolean comboTimedOut;
     public static final double SPACE_CLOSE = 2.2, SPACE_FAR = 3.2;
 
@@ -682,6 +687,11 @@ public final class Coach {
         oppLeftTicks = oppRightTicks = 0;
         seenMisses = seenOverReach = aimMisses = comboSwingBack = 0;
         seenSprints = seenThreeBlock = 0;
+        prevOppSwinging2 = meWasAirborne = ledMomentum = false;
+        OPP_SWINGS.clear();
+        seenCrits = airHitsTaken = knockOutOfRange = 0;
+        prevOverReach2 = FightTracker.overReach;
+        prevMyHitAt = 0;
         comboTimedOut = false;
         thirdName = null;
         thirdAt = 0;
@@ -857,8 +867,12 @@ public final class Coach {
                 what = "Stop swinging back into it. Hit select: hold S, let them step in, then time one hit.";
             } else if (!resetting) {
                 what = "Jump reset each hit to cut the knockback, then strafe out of their line.";
+            } else if (edgeKind != E_NONE) {
+                what = "You're near an edge: don't flyout. Jump reset and strafe away from the drop.";
             } else if (spacing >= 0 && spacing < SPACE_CLOSE) {
                 what = "Hold S and strafe hard to one side, or flyout (S + jump as you're hit) to buy spacing.";
+            } else if (straightTicks >= 20) {
+                what = "You're taking them head-on: hit deflect by strafing across their swing so it lands badly.";
             } else {
                 what = "Resets aren't breaking it: switch strafe direction and hold S to make them over-run you.";
             }
@@ -951,6 +965,94 @@ public final class Coach {
         if (hits >= 8 && FightTracker.threeBlock == 0 && goodTicks > closeTicks) {
             say("3block", 30000, T_MECH, "No 3-block hits yet. Hit right at the edge of reach as they step in; they can't hit back from there.",
                     Theme.INFO, false);
+        }
+
+
+        // ================= more situations =================
+        float hp = me.getHealth();
+        boolean meAir = !me.onGround();
+
+        // their swings: a whiff is a swing that didn't hurt you
+        if (oppOk) {
+            boolean sw = opp.swinging;
+            if (sw && !prevOppSwinging2) {
+                OPP_SWINGS.addLast(now);
+                if (newTaken == 0 && spacing > 2.9 && spacing < 4.2) {
+                    say("pick:whiff", 8000, T_MECH, "They whiffed. Step in now and take the free hit (pick hits).", Theme.GOOD, false);
+                }
+            }
+            prevOppSwinging2 = sw;
+            while (!OPP_SWINGS.isEmpty() && now - OPP_SWINGS.peekFirst() > 2000) OPP_SWINGS.pollFirst();
+            if (OPP_SWINGS.size() >= 14 && mom <= 0) {
+                say("read:spam", 15000, T_MECH, "They're spamming. Sit at the edge of range, let them whiff, then hit select your hit.", Theme.INFO, false);
+            }
+        }
+
+        // they jump at you: get ahead of the crit
+        if (oppOk && !opp.onGround() && spacing >= 0 && spacing < 4.5 && FightTracker.direction == FightTracker.Direction.FORWARD && oppDy > 0.05) {
+            say("air:in", 8000, T_MECH, "They're jumping in. Uppercut them on the way up, or s-tap so their crit lands short.", Theme.WARN, false);
+        }
+
+        // they back off or wait at range
+        if (oppOk && FightTracker.direction == FightTracker.Direction.BACKWARD && spacing > SPACE_FAR && now - FightTracker.lastHitAt < 1500) {
+            say("chase:crit", 12000, T_MECH, "They're backing off. Chase with a jump so you land a crit as you reach them.", Theme.INFO, false);
+        }
+        if (oppOk && FightTracker.direction == FightTracker.Direction.IDLE && spacing > 3.0 && spacing < 4.5
+                && now - FightTracker.lastHitAt > 1500 && now - lastTakenAt > 1500) {
+            say("read:wait", 15000, T_MECH, "They're waiting at range. Bait: step in and s-tap out to draw their swing, then hit.", Theme.INFO, false);
+        }
+
+        // you got hit in the air (jumping into them, not a jump reset)
+        if (newTaken > 0 && meWasAirborne) {
+            airHitsTaken++;
+            if (airHitsTaken >= 2) {
+                say("air:hit", 15000, T_MECH, "You're getting hit while you're in the air. Only jump for crits when they can't hit back.", Theme.WARN, false);
+            }
+        }
+        meWasAirborne = meAir;
+
+        // your crits: use them to start combos
+        int newCrits = FightTracker.crits - seenCrits;
+        seenCrits = FightTracker.crits;
+        if (newCrits > 0 && FightTracker.combo >= 2) {
+            say("crit:combo", 15000, T_MECH, "Crit landed mid-combo. Go for a no-KB crit next (no sprint) so they stay in range, or a double crit.",
+                    Theme.GOOD, false);
+        }
+        if (newCrits > 0 && spacing >= 0 && spacing < 1.5) {
+            say("crit:standing", 20000, T_MECH, "They're right on you: a standing crit (jump in place, hit on the way down) beats walking back.", Theme.INFO, false);
+        }
+
+        // knockback sends them out of range: sprint cut
+        if (newHits > 0) prevMyHitAt = now;
+        int over = FightTracker.overReach;
+        if (over > prevOverReach2 && prevMyHitAt > 0 && now - prevMyHitAt < 800) knockOutOfRange++;
+        prevOverReach2 = over;
+        if (knockOutOfRange >= 2) {
+            say("sprintcut", 20000, T_MECH, "Your knockback sends them out of range. Sprint cut on the follow-up so they stay close.", Theme.INFO, false);
+        }
+
+        // slow follow-ups: double hits
+        int iv = FightTracker.intervalAvg();
+        if (hits >= 6 && iv > 750 && FightTracker.combo >= 2) {
+            say("doublehit", 20000, T_MECH, "Your hits are " + iv + " ms apart. Follow up faster while they're still in range (double hits).", Theme.INFO, false);
+        }
+
+        // spamming with poor accuracy
+        if (vantage.hud.HudEvents.cps() >= 12 && FightTracker.swings >= 10 && FightTracker.hits * 100 / FightTracker.swings < 50) {
+            say("hitselect", 15000, T_MECH, "You're spamming and missing half. Hit select: fewer, timed swings land more.", Theme.WARN, false);
+        }
+
+        // momentum flips
+        if (mom >= 2) ledMomentum = true;
+        if (ledMomentum && mom <= -2) {
+            ledMomentum = false;
+            say("mom:flip", 10000, T_MECH, "Momentum just flipped to them. Reset spacing with S before trading again.", Theme.WARN, false);
+        }
+
+        // low and behind
+        if (hp <= 6 && mom < 0) {
+            say("urgent:low", 10000, T_MECH, String.format("%.1f ❤ and behind. Play for spacing: flyout or hold S, make them come to you, then hit select.", hp / 2.0),
+                    Theme.BAD, true);
         }
 
         prevOppYs = oppOk ? opp.getY() : Double.NaN;
