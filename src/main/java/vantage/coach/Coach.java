@@ -113,6 +113,17 @@ public final class Coach {
     private static long lastTakenAt, resetCheckFor;
     private static int momentumLow;                       // lowest momentum this fight
     private static int prevCombo, combosStarted, combosBroken, combosDropped;
+    // what the opponent does to you, read from what you see
+    private static int oppCombo, maxOppCombo, oppCrits, oppCritRun, oppJumpResets, oppResetChances;
+    private static int oppCritsSinceReset;
+    private static int watchOppReset;                    // ticks left to see them jump after your hit
+    private static boolean oppWasGrounded;
+    private static double prevOppYs = Double.NaN, prevMeX = Double.NaN, prevMeZ, prevOppX = Double.NaN, prevOppZ;
+    private static int straightTicks, strafeLeftTicks, strafeRightTicks, sameSideTicks, lastSide;
+    private static int oppLeftTicks, oppRightTicks;
+    private static int seenMisses, seenOverReach, aimMisses, comboSwingBack;
+    private static int seenSprints, seenThreeBlock;
+    private static int newHits, newTaken;
     private static boolean comboTimedOut;
     public static final double SPACE_CLOSE = 2.2, SPACE_FAR = 3.2;
 
@@ -188,8 +199,11 @@ public final class Coach {
         long now = System.currentTimeMillis();
         String family = key.replaceAll(":\\d+$", "");
         boolean counted = !family.equals(key);
+        boolean urgent = key.startsWith("urgent:");
         if (topic == T_MECH) {
-            cooldownMs = Math.max(cooldownMs, 10000);
+            cooldownMs = Math.max(cooldownMs, urgent ? 6000 : 10000);
+        }
+        if (topic == T_MECH && !urgent) {
             if (now - lastMechAt < 3000) return;
             int onScreen = 0;
             for (Prompt p : PROMPTS) if (p.topic() == T_MECH && !p.family().equals(family)) onScreen++;
@@ -661,6 +675,15 @@ public final class Coach {
         lastTakenAt = resetCheckFor = 0;
         momentumLow = 0;
         prevCombo = combosStarted = combosBroken = combosDropped = 0;
+        oppCombo = maxOppCombo = oppCrits = oppCritRun = oppJumpResets = oppResetChances = oppCritsSinceReset = 0;
+        watchOppReset = 0;
+        prevOppYs = Double.NaN;
+        prevMeX = Double.NaN;
+        prevOppX = Double.NaN;
+        straightTicks = strafeLeftTicks = strafeRightTicks = sameSideTicks = lastSide = 0;
+        oppLeftTicks = oppRightTicks = 0;
+        seenMisses = seenOverReach = aimMisses = comboSwingBack = 0;
+        seenSprints = seenThreeBlock = 0;
         comboTimedOut = false;
         thirdName = null;
         thirdAt = 0;
@@ -712,6 +735,8 @@ public final class Coach {
 
         // momentum: new hits and hits taken since last tick
         int hits = FightTracker.hits, taken = FightTracker.taken;
+        newHits = hits - seenHits;
+        newTaken = taken - seenTaken;
         for (int i = seenHits; i < hits; i++) MOMENTUM.addLast(new long[]{now, 1});
         for (int i = seenTaken; i < taken; i++) MOMENTUM.addLast(new long[]{now, -1});
         if (taken > seenTaken) { lastTakenAt = now; resetCheckFor = now; }
@@ -793,11 +818,148 @@ public final class Coach {
         }
 
         // momentum
-        if (mom <= -3) {
-            say("mom:them", 5000, T_MECH, "They have the momentum (" + (-mom) + " hits in a row). Strafe out and reset; don't trade back late.", Theme.BAD, true);
-        } else if (mom >= 3) {
+        situations(me, opp, now, hits, taken, mom);
+        if (mom >= 3) {
             say("mom:you", 5000, T_MECH, "Your momentum: " + mom + " hits. Keep w-tapping and stay on them.", Theme.GOOD, false);
         }
+    }
+
+
+    /**
+     * Situations in a sword fight and what to do about them, from what you can see: their hits on you (and
+     * whether they came from the air), their jumps after your hits, both players' strafing, your swings.
+     */
+    private static void situations(Player me, Player opp, long now, int hits, int taken, int mom) {
+        boolean oppOk = opp != null && !opp.isRemoved();
+        double oppDy = oppOk && !Double.isNaN(prevOppYs) ? opp.getY() - prevOppYs : 0;
+
+        // --- their combo on you, and whether their hits are crits (they hit you on the way down)
+        if (newHits > 0) {
+            oppCombo = 0;
+            oppCritRun = 0;
+            comboSwingBack = 0;
+        }
+        if (newTaken > 0) {
+            oppCombo += newTaken;
+            maxOppCombo = Math.max(maxOppCombo, oppCombo);
+            boolean crit = oppOk && !opp.onGround() && oppDy < -0.01;
+            if (crit) { oppCrits++; oppCritRun++; oppCritsSinceReset++; } else oppCritRun = 0;
+            // swinging back while they combo you (more swings than hits since their combo started)
+        }
+        int newMisses = FightTracker.misses - seenMisses, newOver = FightTracker.overReach - seenOverReach;
+        seenMisses = FightTracker.misses;
+        seenOverReach = FightTracker.overReach;
+        if (newMisses > newOver) aimMisses += newMisses - newOver;
+        if (oppCombo >= 2 && newMisses > 0) comboSwingBack += newMisses;
+
+        if (oppCombo >= 3) {
+            boolean resetting = FightTracker.lastReset != null && now - vantage.hud.HudEvents.lastResetAt < 1500;
+            String what;
+            if (comboSwingBack >= 3 || vantage.hud.HudEvents.cps() >= 12) {
+                what = "Stop swinging back into it. Hit select: hold S, let them step in, then time one hit.";
+            } else if (!resetting) {
+                what = "Jump reset each hit to cut the knockback, then strafe out of their line.";
+            } else if (spacing >= 0 && spacing < SPACE_CLOSE) {
+                what = "Hold S and strafe hard to one side, or flyout (S + jump as you're hit) to buy spacing.";
+            } else {
+                what = "Resets aren't breaking it: switch strafe direction and hold S to make them over-run you.";
+            }
+            say("urgent:comboed", 6000, T_MECH, "They're comboing you (" + oppCombo + " hits). " + what, Theme.BAD, true);
+        }
+
+        // --- crit out: their hits keep landing from the air
+        if (oppCritRun >= 2 || oppCrits >= 3 && oppCrits * 2 >= Math.max(1, taken)) {
+            String what = spacing >= 0 && spacing < SPACE_CLOSE
+                    ? "Back out with S as they jump so the crit lands short, then hit them as they land."
+                    : "Hit them first while they're in the air (uppercut), or s-tap as they jump so their crit whiffs.";
+            say("urgent:critout", 8000, T_MECH, "You're getting crit (" + oppCrits + " of their hits were crits). " + what, Theme.BAD, true);
+        }
+
+        // --- do they jump reset your hits? Watch a few ticks after each of your hits
+        if (newHits > 0 && oppOk) {
+            watchOppReset = 5;
+            oppWasGrounded = opp.onGround();
+            oppResetChances++;
+        } else if (watchOppReset > 0 && oppOk) {
+            watchOppReset--;
+            if (oppWasGrounded && !opp.onGround() && oppDy > 0.2) {
+                oppJumpResets++;
+                watchOppReset = 0;
+            }
+            oppWasGrounded = opp.onGround();
+        }
+        if (oppResetChances >= 5 && oppJumpResets * 100 / oppResetChances >= 40) {
+            say("reset:theirs", 20000, T_MECH, "They jump reset " + oppJumpResets + " of your " + oppResetChances
+                    + " hits. Delay your hits: let them jump, then hit as they come down (pick your hits).", Theme.INFO, false);
+        }
+
+        // --- strafing: yours (sideways movement around them) and theirs
+        if (oppOk && !Double.isNaN(prevMeX) && spacing >= 0 && spacing < 4) {
+            double lx = opp.getX() - me.getX(), lz = opp.getZ() - me.getZ();
+            double len = Math.hypot(lx, lz);
+            if (len > 1e-3) {
+                double sx = -lz / len, sz = lx / len;                         // sideways, relative to the line between you
+                double mine = (me.getX() - prevMeX) * sx + (me.getZ() - prevMeZ) * sz;
+                int side = mine > 0.04 ? 1 : mine < -0.04 ? -1 : 0;
+                if (side == 0) straightTicks++; else straightTicks = 0;
+                if (side != 0 && side == lastSide) sameSideTicks++; else if (side != 0) sameSideTicks = 0;
+                if (side != 0) lastSide = side;
+                if (!Double.isNaN(prevOppX)) {
+                    double theirs = (opp.getX() - prevOppX) * sx + (opp.getZ() - prevOppZ) * sz;
+                    if (theirs > 0.04) oppRightTicks++; else if (theirs < -0.04) oppLeftTicks++;
+                }
+            }
+            if (straightTicks >= 40 && mom < 0) {
+                say("strafe:none", 15000, T_MECH, "You're walking straight at them and getting hit. Strafe, and switch sides so it isn't predictable.",
+                        Theme.WARN, false);
+            }
+            if (sameSideTicks >= 100) {
+                sameSideTicks = 0;
+                say("strafe:same", 15000, T_MECH, "You've strafed the same way for 5 s. Switch it up; one-way strafing is easy to track.", Theme.INFO, false);
+            }
+            int ot = oppLeftTicks + oppRightTicks;
+            if (ot >= 120) {
+                int pct = Math.max(oppLeftTicks, oppRightTicks) * 100 / ot;
+                if (pct >= 72) {
+                    // positive "theirs" moves them to your right as you face them
+                    String side = oppRightTicks > oppLeftTicks ? "right" : "left";
+                    say("read:strafe", 60000, T_MECH, "Read: they strafe to your " + side + " " + pct + "% of the time. Lead your aim to your "
+                            + side + " and strafe the other way.", Theme.accent(), false);
+                }
+            }
+        }
+
+        // --- aim: misses while they were in range
+        if (aimMisses >= 4 && FightTracker.swings >= 8 && FightTracker.hits * 100 / FightTracker.swings < 60) {
+            say("aim:track", 15000, T_MECH, aimMisses + " swings missed while they were in range. Track their chest as they strafe instead of flicking.",
+                    Theme.WARN, false);
+        }
+        int[] aim = FightTracker.aim;
+        if (hits >= 8 && aim[1] * 100 / Math.max(1, hits) >= 50) {
+            say("aim:edge", 20000, T_MECH, "Half your hits land on the edge of their hitbox. Aim at the centre so strafes don't make you miss.", Theme.INFO, false);
+        }
+
+        // --- w-tapping: are your hits sprint hits?
+        if (hits >= 8 && FightTracker.sprints * 100 / hits < 40) {
+            say("wtap", 20000, T_MECH, "Only " + FightTracker.sprints + " of " + hits
+                    + " hits were sprint hits. W-tap (let go of W for a moment) between hits so each one knocks back.", Theme.WARN, false);
+        }
+        // --- they rush in after your hit: s-tap to keep spacing
+        if (oppOk && FightTracker.direction == FightTracker.Direction.FORWARD && spacing >= 0 && spacing < SPACE_CLOSE
+                && now - FightTracker.lastHitAt < 600 && mom <= 0) {
+            say("stap", 15000, T_MECH, "They rush in right after your hit. S-tap after hitting so they walk into your next one.", Theme.INFO, false);
+        }
+        // --- 3-block hits: in range but always hitting close
+        if (hits >= 8 && FightTracker.threeBlock == 0 && goodTicks > closeTicks) {
+            say("3block", 30000, T_MECH, "No 3-block hits yet. Hit right at the edge of reach as they step in; they can't hit back from there.",
+                    Theme.INFO, false);
+        }
+
+        prevOppYs = oppOk ? opp.getY() : Double.NaN;
+        prevMeX = me.getX();
+        prevMeZ = me.getZ();
+        prevOppX = oppOk ? opp.getX() : Double.NaN;
+        prevOppZ = oppOk ? opp.getZ() : 0;
     }
 
     /**
@@ -909,8 +1071,14 @@ public final class Coach {
                 reasons.add("you lost " + (combosBroken + combosDropped) + " combos (" + combosBroken + " broken by their hit, " + combosDropped
                         + " let go). Keep w-tapping and stay in range to hold them.");
             }
+            if (oppCrits >= 4 && oppCrits * 2 >= r.taken) {
+                reasons.add(oppCrits + " of their " + r.taken + " hits were crits. Back out with S as they jump in, or hit them first while they're in the air.");
+            }
+            if (oppResetChances >= 5 && oppJumpResets * 100 / oppResetChances >= 40) {
+                reasons.add("they jump reset " + oppJumpResets + " of your hits. Delay your hits until they've jumped.");
+            }
             if (momentumLow <= -4) {
-                reasons.add("they strung " + (-momentumLow) + " hits together on you. Strafe out of a combo instead of trading into it.");
+                reasons.add("they strung " + Math.max(-momentumLow, maxOppCombo) + " hits together on you. Jump reset, hold S and strafe out of a combo instead of swinging back into it.");
             }
         }
 
@@ -952,6 +1120,12 @@ public final class Coach {
     /** Demo prompts for the HUD editor and menu previews. */
     public static List<Prompt> demoPrompts() {
         long now = System.currentTimeMillis();
+        if (mode() == CoachMode.SWORD) {
+            return List.of(new Prompt("They're comboing you (3 hits). Jump reset each hit to cut the knockback, then strafe out of their line.",
+                            Theme.BAD, now - 1000, T_MECH, 600000, "demo1"),
+                    new Prompt("They jump reset 4 of your 7 hits. Delay your hits: let them jump, then hit as they come down.",
+                            Theme.INFO, now - 1000, T_MECH, 600000, "demo2"));
+        }
         return List.of(new Prompt("Opponent pearled away. That pearl is spent.", Theme.INFO, now - 1000, T_READS, 600000, "demo1"),
                 new Prompt("Void behind you (1 block). Move the fight away from it.", Theme.BAD, now - 1000, T_EDGE, 600000, "demo2"));
     }

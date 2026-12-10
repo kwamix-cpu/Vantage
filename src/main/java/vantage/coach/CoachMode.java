@@ -7,10 +7,11 @@ import vantage.config.Prefs;
  * totems, pearls, mace drops...) and carries a few tips for the Coach page and the panel.
  */
 public enum CoachMode {
-    SWORD("Sword", 0, "Sword: tracks your spacing, jump resets, reach, crits, combos and momentum, and coaches each live.",
-            "Take the first hit or the first trade, never both.",
-            "If they start a combo, strafe out and reset instead of trading back late.",
-            "Don't fight at the edge of the map; knockback ends rounds."),
+    SWORD("Sword", 0, "Sword: reads combos, crits, resets, spacing, strafing and aim on both sides, and tells you what to do.",
+            "Getting comboed: jump reset, hold S and strafe out, or flyout; don't swing back into it.",
+            "Getting crit: back out with S as they jump, or hit them first in the air.",
+            "They jump reset a lot: delay your hits and pick them as they land.",
+            "W-tap between hits, s-tap when they rush in, strafe both ways so you're hard to track."),
     AXE("Axe", Flag.SHIELD, "Axe and shield: watch their shield and punish it.",
             "When they raise a shield, hit it with your axe to disable it.",
             "Keep your own shield up while they charge; drop it to swing.",
