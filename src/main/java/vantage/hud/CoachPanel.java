@@ -72,7 +72,6 @@ public final class CoachPanel extends HudModule {
         panel(g, w, h, true);
         text(g, f, "Coach", 6, 5, Theme.TEXT);
         String mode = Coach.mode().label;
-        if (Prefs.Coach.FOCUS.i() != 0) mode += " · " + Coach.focusName();
         right(g, f, Theme.fit(f, mode, w - 50), w - 6, 5, Theme.DIM);
         g.fill(1, 16, w - 1, 17, Theme.LINE);
         int y = 20;

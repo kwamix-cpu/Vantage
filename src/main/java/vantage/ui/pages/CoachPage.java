@@ -19,7 +19,7 @@ public final class CoachPage extends Page {
 
     @Override public void build(MenuScreen s, Layout l) {
         CoachMode[] modes = CoachMode.values();
-        l.card("Gamemode", CoachMode.current().label);
+        l.card("Gamemode", "pick one: everything for it turns on");
         // a few chips per row so every mode fits at any menu size
         int per = 4;
         for (int start = 0; start < modes.length; start += per) {
@@ -33,20 +33,6 @@ public final class CoachPage extends Page {
         CoachMode m = CoachMode.current();
         l.add(new Widgets.Note(() -> m.summary));
         for (String tip : m.tips) l.add(new Widgets.Note(() -> "• " + tip));
-        l.end();
-
-        l.card("Focus this session", Coach.focusTally());
-        String[] focus = Prefs.Coach.FOCUS_NAMES;
-        for (int start = 0; start < focus.length; start += 3) {
-            int from = start, n = Math.min(3, focus.length - start);
-            String[] names = new String[n];
-            System.arraycopy(focus, from, names, 0, n);
-            l.add(new Widgets.Chips(names, () -> Prefs.Coach.FOCUS.i() - from,
-                    i -> { Prefs.Coach.FOCUS.set(from + i); s.requestRebuild(); }));
-            l.gap(3);
-        }
-        l.add(new Widgets.Note(() -> "Fixing everything at once fixes nothing. Pick one habit: only its prompts show, "
-                + "and the panel keeps a tally for this session."));
         l.end();
 
         l.card("Prompts", "only what you could see or hear");
