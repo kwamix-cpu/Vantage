@@ -1,7 +1,7 @@
 # Publishes the mod jar as a GitHub release. Runs only when started by hand
 # (Actions > release > Run workflow); pushes to main never release.
 # - A new mod_version in gradle.properties makes a new release, tagged v<version>, with notes
-#   listing the merged changes.
+#   listing the merged changes (just the changes, no "by @user in #PR").
 # - Every Minecraft version under versions/ is built and its jar attached to the same release
 #   (or only the ones named in the "mc" input, e.g. to add one version's jar to an existing release).
 # - Running it again with the same version replaces the jars on that version's release.
@@ -66,9 +66,15 @@ jobs:
             gh release upload "$TAG" dist/*.jar --clobber
             echo "Updated the jars on $TAG"
           else
+            # GitHub's generated notes, without "by @user in <PR link>" on each line
+            # and without the New Contributors section
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" --jq .body \
+              | sed -E -e 's# by @[^ ]+ in https://github\.com/[^ ]+/pull/[0-9]+[[:space:]]*$##' \
+                       -e '/^## New Contributors/,/^[[:space:]]*$/d' > notes.md
             gh release create "$TAG" dist/*.jar \
               --target "$GITHUB_SHA" \
               --title "Vantage $VERSION for Minecraft $MCS" \
-              --generate-notes
+              --notes-file notes.md
             echo "Released $TAG"
           fi

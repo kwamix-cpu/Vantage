@@ -1,0 +1,26 @@
+# Removes "by @user in <PR link>" from every line of every release's notes, and the
+# New Contributors section. Runs only when started by hand (Actions > clean release notes >
+# Run workflow). Safe to run more than once.
+name: clean release notes
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  clean:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Clean every release's notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].id'); do
+            gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq .body > old.md
+            sed -E -e 's# by @[^ ]+ in https://github\.com/[^ ]+/pull/[0-9]+[[:space:]]*$##' \
+                   -e '/^## New Contributors/,/^[[:space:]]*$/d' old.md > new.md
+            if cmp -s old.md new.md; then echo "Release $id: nothing to change"; continue; fi
+            jq -n --rawfile b new.md '{body: $b}' \
+              | gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" --input - --jq '"Cleaned \(.tag_name)"'
+          done
