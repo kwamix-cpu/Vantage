@@ -59,6 +59,7 @@ public final class Combat {
         HitSounds.play(q);
         if (target instanceof Player p && p != self) {
             FightTracker.onHit(p, q, reach, zone);
+            vantage.coach.Coach.onMyHit(p, q);
             perHitChat(q, reach);
         }
     }

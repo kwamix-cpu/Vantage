@@ -127,6 +127,17 @@ public final class Coach {
     // more reads for the sword situations
     private static boolean prevOppSwinging2, meWasAirborne, ledMomentum;
     private static final ArrayDeque<Long> OPP_SWINGS = new ArrayDeque<>();
+    // 1.3.2-beta.5: hit timing, delay combos, exchanges, rhythm, ping, height
+    private static int weakHits, weakRun, groundedComboHits, airComboHits, earlyComboHits, delayedComboHits;
+    private static int exchangesWon, exchangesLost, exchangeIdx, heightUp, heightDown, oppOpenCrit;
+    private static boolean exchangeOpen;
+    private static long lastExchangeAt, lastOppSwingAt, prevComboHitAt;
+    private static final int[] OPP_GAPS = new int[8];
+    private static int oppGapN, oppGapHead;
+    // 1.3.2-beta.6: deflections, punish crits, knockback read, momentum when hit, flyouts
+    private static int deflects, punishCrits, kbWatch, kbN, flyouts, slowHitsTaken, strafeHitsTaken, risingHitsTaken;
+    private static int fallingSprintHits, sprintHitsSeen;
+    private static double kbStart, kbSum, vrPrevX = Double.NaN, vrPrevZ, vrPrevY, vrMx, vrMz, vrDy;
     private static int seenCrits, airHitsTaken, knockOutOfRange, prevOverReach2;
     private static long prevMyHitAt;
     private static int zone = -1, zoneCandidate = -1, zoneTicks;
@@ -238,7 +249,8 @@ public final class Coach {
      */
     private static boolean liveTip(String key) {
         return key.equals("zone") || key.startsWith("urgent:") || key.startsWith("air:in") || key.startsWith("read:")
-                || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs") || key.startsWith("reset:land") || key.startsWith("jr:") || key.startsWith("plan:");
+                || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs") || key.startsWith("reset:land") || key.startsWith("jr:") || key.startsWith("plan:")
+                || key.startsWith("delay:") || key.startsWith("ping:");
     }
 
     /** Prompts still on screen, newest first. */
@@ -704,6 +716,15 @@ public final class Coach {
         seenMisses = seenOverReach = aimMisses = comboSwingBack = 0;
         seenSprints = seenThreeBlock = 0;
         prevOppSwinging2 = meWasAirborne = ledMomentum = false;
+        weakHits = weakRun = groundedComboHits = airComboHits = earlyComboHits = delayedComboHits = 0;
+        exchangesWon = exchangesLost = exchangeIdx = heightUp = heightDown = oppOpenCrit = 0;
+        exchangeOpen = false;
+        lastExchangeAt = lastOppSwingAt = prevComboHitAt = 0;
+        oppGapN = oppGapHead = 0;
+        fallingSprintHits = sprintHitsSeen = 0;
+        deflects = punishCrits = kbWatch = kbN = flyouts = slowHitsTaken = strafeHitsTaken = risingHitsTaken = 0;
+        kbStart = kbSum = 0;
+        vrPrevX = Double.NaN;
         OPP_SWINGS.clear();
         seenCrits = airHitsTaken = knockOutOfRange = 0;
         prevOverReach2 = FightTracker.overReach;
@@ -885,11 +906,244 @@ public final class Coach {
 
         // momentum
         situations(me, opp, now, hits, taken, mom);
+        timingAndReads(me, opp, now, hits, taken, mom);
+        videoReads(me, opp, now, mom);
         if (mom >= 3) {
             say("mom:you", 5000, T_MECH, "Your momentum: " + mom + " hits. Keep w-tapping and stay on them.", Theme.GOOD, false);
         }
     }
 
+
+
+    /**
+     * One of your hits on a player, as you swung it: whether the sword was charged, and whether they were on
+     * the ground (able to jump reset) when it landed. Called from Combat after FightTracker has counted it.
+     */
+    public static void onMyHit(Player target, vantage.combat.HitQuality q) {
+        if (!FightTracker.active()) return;
+        long now = System.currentTimeMillis();
+        if (q == vantage.combat.HitQuality.WEAK) { weakHits++; weakRun++; } else weakRun = 0;
+        if (FightTracker.combo >= 2 && prevComboHitAt > 0) {
+            if (target.onGround()) groundedComboHits++; else airComboHits++;
+            long gap = now - prevComboHitAt;
+            if (gap < 560) earlyComboHits++; else if (gap >= 650 && gap <= 1000) delayedComboHits++;
+        }
+        prevComboHitAt = now;
+        // Theobald's rule: a sprint hit on a falling player keeps them on their downward path, with little knockback
+        if (q.sprint()) {
+            sprintHitsSeen++;
+            if (!target.onGround() && target.getY() - target.yo < -0.05) fallingSprintHits++;
+        }
+        // deflection: a sprint hit right after they hit you; punish crit: a crit off the knockback they gave you
+        if (lastTakenAt > 0 && now - lastTakenAt < 600 && q.sprint()) deflects++;
+        if (lastTakenAt > 0 && now - lastTakenAt < 900 && q.crit()) punishCrits++;
+        // how far this hit pushes them: measured 8 ticks later
+        if ((q.sprint() || q.crit()) && spacing >= 0) { kbWatch = 8; kbStart = spacing; }
+    }
+
+    /**
+     * Hit timing and delay combos, who wins the first hit of each exchange, their swing rhythm, ping from the
+     * tab list, height, and how they open. Everything here comes from what you can see on screen.
+     */
+    private static void timingAndReads(Player me, Player opp, long now, int hits, int taken, int mom) {
+        boolean oppOk = opp != null && !opp.isRemoved();
+
+        // --- hit timing: swinging before the sword recharges
+        boolean retreating = FightTracker.direction == FightTracker.Direction.BACKWARD && spacing > 3;
+        if (weakRun >= 2 && !retreating) {
+            weakRun = 0;
+            say("delay:weak", 12000, T_MECH, "You're hitting before your sword recharges (" + weakHits
+                    + " weak hits). Let the cooldown fill; save quick weak hits for catching someone running away.", Theme.WARN, false);
+        }
+
+        // --- delay combos: against resetters, hit them in the air instead of on the ground
+        int resetPct = oppResetChances == 0 ? 0 : oppJumpResets * 100 / oppResetChances;
+        if (oppResetChances >= 4 && resetPct >= 40 && groundedComboHits >= 3 && groundedComboHits > airComboHits * 2) {
+            say("delay:combo", 15000, T_MECH, "They jump reset your combo. Delayed sprint hit: after 2 to 4 hits, pause slightly so their jump is mistimed and they get launched.",
+                    Theme.INFO, false);
+        }
+        if (FightTracker.combo >= 3 && delayedComboHits >= 2 && airComboHits >= 2 && resetPct >= 30) {
+            say("delay:good", 30000, T_MECH, "Delayed sprint hits are working: they jump early and get launched. Keep that rhythm.", Theme.GOOD, false);
+        }
+        if (FightTracker.combo >= 2 && earlyComboHits >= 4 && resetPct >= 40) {
+            earlyComboHits = 0;
+            say("delay:rush", 15000, T_MECH, "You're rushing combo hits into their resets. Count a beat after the cooldown fills, then hit.", Theme.WARN, false);
+        }
+
+        // --- exchanges: a burst of hits after a quiet spell. Who lands the first one?
+        boolean act = newHits > 0 || newTaken > 0;
+        if (act) {
+            if (!exchangeOpen || now - lastExchangeAt > 1500) {
+                exchangeOpen = true;
+                exchangeIdx++;
+                if (newHits > 0 && newTaken == 0) exchangesWon++;
+                else if (newTaken > 0 && newHits == 0) {
+                    exchangesLost++;
+                    // how they open: a crit from the air
+                    if (oppCritRun > 0) oppOpenCrit++;
+                }
+            }
+            lastExchangeAt = now;
+        } else if (exchangeOpen && now - lastExchangeAt > 1500) {
+            exchangeOpen = false;
+        }
+        int ex = exchangesWon + exchangesLost;
+        if (ex >= 4 && exchangesLost * 100 / ex >= 70) {
+            say("plan:first", 20000, T_MECH, "They land the first hit in " + exchangesLost + " of " + ex
+                    + " exchanges. Stop walking in: sit at 3.2 and let them step into your hit.", Theme.WARN, false);
+        } else if (ex >= 4 && exchangesWon * 100 / ex >= 75 && mom <= 0) {
+            say("plan:firstwon", 20000, T_MECH, "You win the first hit (" + exchangesWon + "/" + ex
+                    + ") but lose the trade after. W-tap right after the opener so they can't hit back.", Theme.INFO, false);
+        }
+        if (oppOpenCrit >= 2) {
+            say("read:opener", 30000, T_MECH, "Read: they open exchanges with a jump crit (" + oppOpenCrit
+                    + " times). When they jump, s-tap back, then hit them as they land.", Theme.accent(), false);
+        }
+
+        // --- their swing rhythm: steady gaps between swings can be timed
+        if (oppGapN >= 6 && FightTracker.elapsed() > 6000) {
+            int sum = 0, min = Integer.MAX_VALUE, max = 0;
+            for (int i = 0; i < oppGapN; i++) { sum += OPP_GAPS[i]; min = Math.min(min, OPP_GAPS[i]); max = Math.max(max, OPP_GAPS[i]); }
+            int avg = sum / oppGapN;
+            if (avg >= 450 && max - min <= 160) {
+                say("read:rhythm", 30000, T_MECH, "Read: they swing on a steady beat (about every " + avg
+                        + " ms). Step back just before their swing, then step in and hit while they recharge.", Theme.accent(), false);
+            }
+        }
+
+        // --- ping from the tab list (both bars are visible to everyone)
+        if (oppOk && FightTracker.elapsed() > 1500) {
+            int mine = latency(me), theirs = latency(opp);
+            if (mine > 0 && theirs > 0) {
+                if (mine - theirs >= 50) {
+                    say("ping:worse", 0, T_MECH, "Your ping is " + mine + " vs their " + theirs
+                            + " ms. Give yourself extra space to rebuild momentum, and swing faster in trades: on high ping your hits stack before knockback lands.", Theme.WARN, false);
+                } else if (theirs - mine >= 50) {
+                    say("ping:better", 0, T_MECH, "Ping edge: " + mine + " vs their " + theirs
+                            + " ms. You land first hits, but you also take knockback instantly: back out early instead of getting locked in combos. Ping is only a rough guide, so watch how they take knockback.", Theme.GOOD, false);
+                } else if (mine <= 15 && theirs <= 15) {
+                    say("ping:low", 0, T_MECH, "Both on very low ping: these fights come down to 3-block hits. Back out early when pressured and stun their rush with a timed hit.", Theme.INFO, false);
+                }
+            }
+        }
+
+        // --- height: who has the higher ground in range
+        if (oppOk && spacing >= 0 && spacing < 4 && me.onGround() && opp.onGround()) {
+            double dy = me.getY() - opp.getY();
+            if (dy >= 0.9) { heightUp++; heightDown = 0; }
+            else if (dy <= -0.9) { heightDown++; heightUp = 0; }
+            else { heightUp = heightDown = 0; }
+            if (heightUp == 30) say("plan:high", 20000, T_MECH, "You have the high ground. Stay on it: your hits come down on them and theirs land short.", Theme.GOOD, false);
+            if (heightDown == 30) say("plan:low", 20000, T_MECH, "They're above you. Get off the low ground: strafe around to their level before trading.", Theme.WARN, false);
+        }
+
+        // --- they're out of range after your combo: re-engage on your terms
+        if (FightTracker.combo >= 4 && spacing > 4 && now - FightTracker.lastHitAt > 700 && now - FightTracker.lastHitAt < 1500) {
+            say("plan:recombo", 15000, T_MECH, "Combo ran them out of range. Don't sprint straight in: strafe, let them come to you, and start a new one with the first hit.",
+                    Theme.INFO, false);
+        }
+    }
+
+    /**
+     * From Intel, Verniq and edgin: deflections and punish crits, how much knockback they take (knockback or
+     * crits?), flyouts out of your combos, and your momentum when you get hit.
+     */
+    private static void videoReads(Player me, Player opp, long now, int mom) {
+        boolean oppOk = opp != null && !opp.isRemoved();
+
+        // --- knockback read (Verniq): how far do your hits push them?
+        if (kbWatch > 0 && oppOk && spacing >= 0) {
+            if (--kbWatch == 0) {
+                double gain = spacing - kbStart;
+                kbSum += gain;
+                kbN++;
+                if (gain >= 3.0 && !opp.onGround()) flyouts++;
+                double avg = kbSum / kbN;
+                if (kbN >= 4 && avg < 1.0) {
+                    say("read:kb:low", 30000, T_MECH, String.format("Read: they take little knockback (about %.1f blocks a hit). Lean on crits, backed up by sprint hits.", Math.max(0, avg)),
+                            Theme.accent(), false);
+                } else if (kbN >= 4 && avg >= 2.0) {
+                    say("read:kb:high", 30000, T_MECH, String.format("Read: they take big knockback (about %.1f blocks a hit). Go for sprint hits and combos.", avg),
+                            Theme.accent(), false);
+                }
+            }
+        }
+        if (flyouts >= 2) {
+            flyouts = 0;
+            say("plan:flyout", 15000, T_MECH, "They fly out of your combo. Sprint sweep: skip the sprint reset on the next hit so the low knockback keeps them close, or lunge after them.",
+                    Theme.INFO, false);
+        }
+
+        // --- your momentum as you get hit (edgin): moving in at speed cuts the knockback
+        if (newTaken > 0 && oppOk && !Double.isNaN(vrPrevX)) {
+            double lx = opp.getX() - me.getX(), lz = opp.getZ() - me.getZ(), len = Math.hypot(lx, lz);
+            if (len > 1e-3) {
+                double mx = vrMx, mz = vrMz;          // your movement the tick before the hit, before knockback
+                double fwd = (mx * lx + mz * lz) / len, side = Math.abs((mx * -lz + mz * lx) / len);
+                boolean reset = now - vantage.hud.HudEvents.lastResetAt < 300;
+                if (!reset && fwd < 0.08 && side < 0.08) slowHitsTaken++;
+                if (!reset && side > 0.12 && fwd < 0.05) strafeHitsTaken++;
+                if (!reset && vrDy > 0.05) risingHitsTaken++;
+            }
+            if (slowHitsTaken >= 3) {
+                slowHitsTaken = 0;
+                say("plan:momentum", 15000, T_MECH, "You're getting hit while standing still. Keep moving in at full speed: forward momentum cuts the knockback you take.",
+                        Theme.WARN, false);
+            }
+            if (strafeHitsTaken >= 3) {
+                strafeHitsTaken = 0;
+                say("plan:strafekb", 15000, T_MECH, "You get hit mid-strafe with no forward speed and fly further. Strafe less aimlessly: keep W and press them.",
+                        Theme.WARN, false);
+            }
+            if (risingHitsTaken >= 2) {
+                risingHitsTaken = 0;
+                say("plan:rising", 15000, T_MECH, "Hits while you're rising launch you up and slow your recovery. Jump so you're already falling when they swing.",
+                        Theme.WARN, false);
+            }
+        }
+
+        // --- sprint hits on falling players (Theobald)
+        if (fallingSprintHits >= 3 && fallingSprintHits * 100 / Math.max(1, sprintHitsSeen) >= 40) {
+            fallingSprintHits = 0;
+            say("plan:falling", 20000, T_MECH, "Your sprint hits land while they're falling, which sticks them to the floor. Wait until they land or rise, then sprint-hit.",
+                    Theme.WARN, false);
+        }
+
+        // --- jump reset spam (Intel, edgin): early jumps take full knockback
+        if (earlyResets >= 3 && earlyResets > lateResets) {
+            say("jr:spam", 20000, T_MECH, "Your resets are early (" + earlyResets + "). Don't spam jump: watch their swing and jump on impact.", Theme.WARN, false);
+        }
+
+        // --- they out-space you (Verniq): change the fight
+        int ex = exchangesWon + exchangesLost;
+        if (FightTracker.oppReachN >= 3 && FightTracker.oppReachAvg() - FightTracker.reachAvg() > 0.2 && ex >= 3 && exchangesLost > exchangesWon) {
+            say("read:spacer", 30000, T_MECH, "They out-space you on 3-block hits. Hit select after a jump reset, or make them aim: unpredictable strafes and shift timing.",
+                    Theme.accent(), false);
+        }
+
+        // --- crit spam on you and you never deflect
+        if (oppCrits >= 2 && deflects == 0 && FightTracker.taken >= 4) {
+            say("plan:deflect", 20000, T_MECH, "Deflect their crits: sprint-hit them the moment their hit lands. You recover first, so it stuns them.",
+                    Theme.INFO, false);
+        }
+        if (deflects >= 3 && mom > 0) {
+            say("plan:deflectgood", 40000, T_MECH, "Your deflections are working (" + deflects + "). If they start resetting them, hop crit instead.", Theme.GOOD, false);
+        }
+        if (!Double.isNaN(vrPrevX)) { vrMx = me.getX() - vrPrevX; vrMz = me.getZ() - vrPrevZ; vrDy = me.getY() - vrPrevY; }
+        vrPrevX = me.getX();
+        vrPrevY = me.getY();
+        vrPrevZ = me.getZ();
+    }
+
+    private static int latency(Player p) {
+        try {
+            var c = Minecraft.getInstance().getConnection();
+            var info = c == null ? null : c.getPlayerInfo(p.getUUID());
+            return info == null ? -1 : info.getLatency();
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
 
     private static int watchTicks, comboAtHit, oppResetTimingSum, oppComboResets, oppComboChances, oppResetStreak, oppMissStreak;
     private static long lastOppResetAt;
@@ -919,7 +1173,7 @@ public final class Coach {
         for (int i = 0; i < oppRingN; i++) if (OPP_RESET_RING[i]) recent++;
 
         if (oppResetStreak >= 3) {
-            say("reset:theirs:every", 15000, T_MECH, "They've jump reset " + oppResetStreak + " hits in a row. Delay your next hit until they land, or crit them on the way down.",
+            say("reset:theirs:every", 15000, T_MECH, "They've jump reset " + oppResetStreak + " hits in a row. Counter: a delayed sprint hit to make them jump early, or a standing crit.",
                     Theme.INFO, false);
         } else if (oppResetChances >= 5 && pct >= 40) {
             double avg = oppResetTimingSum / (double) Math.max(1, oppJumpResets);
@@ -1045,7 +1299,7 @@ public final class Coach {
             } else if (spacing >= 0 && spacing < SPACE_CLOSE) {
                 what = "Hold S and strafe hard to one side, or flyout (S + jump as you're hit) to buy spacing.";
             } else if (straightTicks >= 20) {
-                what = "You're taking them head-on: hit deflect by strafing across their swing so it lands badly.";
+                what = "Deflect: sprint-hit them the moment their next hit lands, or s-tap deflect if you're too close.";
             } else {
                 what = "Resets aren't breaking it: switch strafe direction and hold S to make them over-run you.";
             }
@@ -1056,7 +1310,7 @@ public final class Coach {
         if (oppCritRun >= 2 || oppCrits >= 3 && oppCrits * 2 >= Math.max(1, taken)) {
             String what = spacing >= 0 && spacing < SPACE_CLOSE
                     ? "Back out with S as they jump so the crit lands short, then hit them as they land."
-                    : "Hit them first while they're in the air (uppercut), or s-tap as they jump so their crit whiffs.";
+                    : "Deflect: sprint-hit them right after their crit lands. You recover first, so it stuns them.";
             say("urgent:critout", 8000, T_MECH, "You're getting crit (" + oppCrits + " of their hits were crits). " + what, Theme.BAD, true);
         }
 
@@ -1080,7 +1334,7 @@ public final class Coach {
         }
         // they're coming down from a reset: the moment to hit
         if (oppOk && lastOppResetAt > 0 && now - lastOppResetAt > 250 && now - lastOppResetAt < 500 && oppDy < 0 && spacing >= 0 && spacing <= 3.2) {
-            say("reset:land", 8000, T_MECH, "They're coming down from their reset. Hit now as they land (or crit them on the way down).", Theme.GOOD, false);
+            say("reset:land", 8000, T_MECH, "They're coming down from their reset. Wait until they touch the ground, then sprint-hit: a hit on a falling player barely moves them.", Theme.GOOD, false);
         }
 
         // --- strafing: yours (sideways movement around them) and theirs
@@ -1155,8 +1409,14 @@ public final class Coach {
             boolean sw = opp.swinging;
             if (sw && !prevOppSwinging2) {
                 OPP_SWINGS.addLast(now);
+                if (lastOppSwingAt > 0 && now - lastOppSwingAt < 1500) {
+                    OPP_GAPS[oppGapHead] = (int) (now - lastOppSwingAt);
+                    oppGapHead = (oppGapHead + 1) % OPP_GAPS.length;
+                    oppGapN = Math.min(oppGapN + 1, OPP_GAPS.length);
+                }
+                lastOppSwingAt = now;
                 if (newTaken == 0 && spacing > 2.9 && spacing < 4.2) {
-                    say("pick:whiff", 8000, T_MECH, "They whiffed. Step in now and take the free hit (pick hits).", Theme.GOOD, false);
+                    say("plan:whiff", 8000, T_MECH, "They whiffed. Punish it: step in and sprint-hit to stun them and start a combo.", Theme.GOOD, false);
                 }
             }
             prevOppSwinging2 = sw;
@@ -1173,7 +1433,7 @@ public final class Coach {
 
         // they back off or wait at range
         if (oppOk && FightTracker.direction == FightTracker.Direction.BACKWARD && spacing > SPACE_FAR && now - FightTracker.lastHitAt < 1500) {
-            say("chase:crit", 12000, T_MECH, "They're backing off. Chase with a jump so you land a crit as you reach them.", Theme.INFO, false);
+            say("chase:crit", 12000, T_MECH, "They're backing off. Lunge: build full sprint for a moment, then sprint-jump after them.", Theme.INFO, false);
         }
         if (oppOk && FightTracker.direction == FightTracker.Direction.IDLE && spacing > 3.0 && spacing < 4.5
                 && now - FightTracker.lastHitAt > 1500 && now - lastTakenAt > 1500) {
@@ -1187,7 +1447,7 @@ public final class Coach {
         if (newTaken > 0 && meWasAirborne) {
             airHitsTaken++;
             if (airHitsTaken >= 2) {
-                say("air:hit", 15000, T_MECH, "You're getting hit while you're in the air. Only jump for crits when they can't hit back.", Theme.WARN, false);
+                say("air:hit", 15000, T_MECH, "You're getting swatted out of the air. Jump only when the timing is yours: a mistimed jump loses the exchange.", Theme.WARN, false);
             }
         }
         meWasAirborne = meAir;
@@ -1200,7 +1460,7 @@ public final class Coach {
                     Theme.GOOD, false);
         }
         if (newCrits > 0 && spacing >= 0 && spacing < 1.5) {
-            say("crit:standing", 20000, T_MECH, "They're right on you: a standing crit (jump in place, hit on the way down) beats walking back.", Theme.INFO, false);
+            say("crit:standing", 20000, T_MECH, "They're right on you: standing crit. Sprint hit, jump straight up, crit on the way down.", Theme.INFO, false);
         }
 
         // knockback sends them out of range: sprint cut
@@ -1314,6 +1574,11 @@ public final class Coach {
                 out.add("adapting to their jump resets (" + oppJumpResets + "/" + oppResetChances + "): delay your hits until they land");
             if (aimMisses >= 4) out.add("aim tracking (" + aimMisses + " misses while they were in range)");
             if (knockOutOfRange >= 2) out.add("sprint cuts (your knockback sent them out of range " + knockOutOfRange + " times)");
+            if (weakHits >= 3) out.add("hit timing (" + weakHits + " hits before your sword recharged): let the cooldown fill");
+            int ex = exchangesWon + exchangesLost;
+            if (ex >= 4 && exchangesLost * 100 / ex >= 60) out.add("first hits (they won " + exchangesLost + " of " + ex + " exchanges): wait at 3.2 and let them step in");
+            if (oppResetChances >= 4 && oppJumpResets * 100 / oppResetChances >= 40 && groundedComboHits > airComboHits * 2 && groundedComboHits >= 3)
+                out.add("delay combos (" + groundedComboHits + " combo hits landed on the ground, where they could reset)");
             if (r.intervalAvg > 750 && hits >= 6) out.add("faster follow-ups (" + r.intervalAvg + " ms between hits): double hits");
         } else {
             Reads rd = reads(FightTracker.target());
