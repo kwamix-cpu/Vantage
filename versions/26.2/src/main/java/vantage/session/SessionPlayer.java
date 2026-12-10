@@ -90,6 +90,12 @@ public final class SessionPlayer {
     /** The camera while watching a session: always a spectator (read by the game-mode mixin). */
     public static boolean cameraIsSpectator() { return active != null; }
 
+    /** Paused (or at the end): recorded players hold still too (read by the remote player mixin). */
+    public static boolean frozen() {
+        SessionPlayer p = active;
+        return p != null && p.paused && p.target < 0 && p.loggedIn;
+    }
+
     /** Opens a recording. Returns why it can't, or null. Leaves the current world first if you're in one. */
     public static String open(SessionInfo info, long startAt) {
         if (info == null) return "Recording not found.";
@@ -99,6 +105,7 @@ public final class SessionPlayer {
         }
         if (SessionRecorder.recording()) SessionRecorder.stop();
         Minecraft mc = Minecraft.getInstance();
+        SessionCamera.reset(info);
         pendingInfo = info;
         pendingAt = startAt;
         if (active != null) {
@@ -165,6 +172,10 @@ public final class SessionPlayer {
                 p.finish();
             } else {
                 p.step(mc);
+                // the replay's controls, back whenever nothing else is open (after loading, the moments list...)
+                if (active == p && p.loggedIn && mc.level != null && mc.player != null && Mc.screen() == null) {
+                    Mc.setScreen(new SessionReplayScreen(p));
+                }
             }
         }
         if (active == null && pendingInfo != null && mc.level == null) {
@@ -181,6 +192,7 @@ public final class SessionPlayer {
         if (fresh != null) info = fresh;
         SessionPlayer p = new SessionPlayer(info, at);
         active = p;
+        SessionCamera.restart();
         try {
             CommonListenerCookie cookie = new CommonListenerCookie(new LevelLoadTracker(),
                     new com.mojang.authlib.GameProfile(UUID.randomUUID(), "Replay"),
@@ -365,33 +377,10 @@ public final class SessionPlayer {
         return out;
     }
 
-    /** Watches through the next player's eyes (cycles), or back to the free camera after the last. */
-    public void nextPlayer() {
-        Minecraft mc = Minecraft.getInstance();
-        List<Player> ps = players();
-        if (ps.isEmpty()) { say("No players in view"); return; }
-        ps.sort((a, b) -> a.getName().getString().compareToIgnoreCase(b.getName().getString()));
-        Entity cam = mc.getCameraEntity();
-        int i = cam instanceof Player pl ? ps.indexOf(pl) : -1;
-        if (i + 1 >= ps.size()) { freeCamera(); return; }
-        Player next = ps.get(i + 1);
-        mc.setCameraEntity(next);
-        say("Watching " + next.getName().getString());
-    }
+    /** Follows the next player. */
+    public void nextPlayer() { SessionCamera.nextTarget(); }
 
-    public void freeCamera() {
-        Minecraft mc = Minecraft.getInstance();
-        Entity cam = mc.getCameraEntity();
-        if (mc.player != null && cam != null && cam != mc.player) {
-            mc.player.snapTo(cam.getX(), cam.getEyeY() - mc.player.getEyeHeight(), cam.getZ(), cam.getYRot(), cam.getXRot());
-        }
-        if (mc.player != null) mc.setCameraEntity(mc.player);
-        say("Free camera");
-    }
+    public void freeCamera() { SessionCamera.setMode(SessionCamera.Mode.FREE); }
 
-    public String watching() {
-        Minecraft mc = Minecraft.getInstance();
-        Entity cam = mc.getCameraEntity();
-        return cam != null && cam != mc.player ? cam.getName().getString() : null;
-    }
+    public String watching() { return SessionCamera.targetName(); }
 }
