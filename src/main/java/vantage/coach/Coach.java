@@ -129,6 +129,7 @@ public final class Coach {
     private static final ArrayDeque<Long> OPP_SWINGS = new ArrayDeque<>();
     private static int seenCrits, airHitsTaken, knockOutOfRange, prevOverReach2;
     private static long prevMyHitAt;
+    private static int zone = -1, zoneCandidate = -1, zoneTicks;
     private static boolean comboTimedOut;
     public static final double SPACE_CLOSE = 2.2, SPACE_FAR = 3.2;
 
@@ -203,10 +204,12 @@ public final class Coach {
         String family = key.replaceAll(":\\d+$", "");
         boolean counted = !family.equals(key);
         boolean urgent = key.startsWith("urgent:");
-        if (topic == T_MECH) {
+        boolean zoneTip = key.equals("zone");
+        if (topic == T_MECH && !liveTip(key)) return;   // per-hit stat tips go to the after-fight "work on" instead
+        if (topic == T_MECH && !zoneTip) {
             cooldownMs = Math.max(cooldownMs, urgent ? 6000 : 10000);
         }
-        if (topic == T_MECH && !urgent) {
+        if (topic == T_MECH && !urgent && !zoneTip) {
             if (now - lastMechAt < 3000) return;
             int onScreen = 0;
             for (Prompt p : PROMPTS) if (p.topic() == T_MECH && !p.family().equals(family)) onScreen++;
@@ -226,6 +229,16 @@ public final class Coach {
         if (topic == T_MECH) lastMechAt = now;
         while (PROMPTS.size() > 4) PROMPTS.removeLast();
         if (danger && Prefs.Coach.SOUND.on()) HitSounds.play(7, 0.6f);
+    }
+
+    /**
+     * Live sword coaching follows the moment, not each hit: what to do at the distance you're at, plus the
+     * situations that need an answer now (comboed, crit out, they jump in, back off, spam or wait, momentum
+     * flips, low and behind). Numbers about your hits are saved for the "work on" after the fight.
+     */
+    private static boolean liveTip(String key) {
+        return key.equals("zone") || key.startsWith("urgent:") || key.startsWith("air:in") || key.startsWith("read:")
+                || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs") || key.startsWith("jr:");
     }
 
     /** Prompts still on screen, newest first. */
@@ -692,6 +705,8 @@ public final class Coach {
         seenCrits = airHitsTaken = knockOutOfRange = 0;
         prevOverReach2 = FightTracker.overReach;
         prevMyHitAt = 0;
+        zone = zoneCandidate = -1;
+        zoneTicks = 0;
         comboTimedOut = false;
         thirdName = null;
         thirdAt = 0;
@@ -800,9 +815,7 @@ public final class Coach {
         }
 
         // spacing prompts
-        if (spacing >= 0 && spacing < SPACE_CLOSE && mom < 0 && closeTicks > 30) {
-            say("space:close", 6000, T_MECH, String.format("Too close (%.1f). Back out to about 3 blocks and make them walk into your hit.", spacing), Theme.WARN, false);
-        }
+        distanceAdvice(opp, now, mom);
         if (FightTracker.overReach >= 3) {
             say("space:far", 20000, T_MECH, "Swinging out of range (" + FightTracker.overReach
                     + " misses past 3 blocks). Wait for them to step in, then hit.", Theme.WARN, false);
@@ -832,6 +845,63 @@ public final class Coach {
         }
     }
 
+
+    /**
+     * Whether to jump reset the hits coming in. Resetting keeps you close (good when you want to trade back);
+     * taking the knockback, or a flyout, buys distance (good when you're behind or low).
+     */
+    private static void jumpResetStrategy(Player me, long now, int mom, float hp, boolean critHit) {
+        if (edgeKind != E_NONE) {
+            say("jr:edge", 6000, T_MECH, "Jump reset every hit here: you're next to an edge and the knockback could carry you off.", Theme.BAD, true);
+        } else if (hp <= 6 && mom < 0) {
+            say("jr:low", 8000, T_MECH, "Don't jump reset now: let the knockback carry you out (or flyout), then rebuild your spacing.", Theme.WARN, false);
+        } else if (airHitsTaken >= 2 && FightTracker.resetsTried >= 3) {
+            say("jr:mix", 12000, T_MECH, "They're timing their hits around your resets. Mix it up: reset only every other hit.", Theme.WARN, false);
+        } else if (critHit) {
+            say("jr:crit", 8000, T_MECH, "Crits knock you further: reset these, then back out with S before their next jump.", Theme.WARN, false);
+        } else if (oppCombo == 2) {
+            say("jr:combo", 8000, T_MECH, "They're starting a combo. Reset the next hit to stop it before it builds.", Theme.WARN, false);
+        } else if (oppCombo == 1 && mom >= 0 && spacing >= 0 && spacing <= 3.0) {
+            say("jr:trade", 12000, T_MECH, "Even trade: reset their hit to stay in range and hit back first.", Theme.INFO, false);
+        }
+    }
+
+    /**
+     * What to do at the distance you're at right now. The zone has to hold for a third of a second before
+     * it counts, so walking through a zone doesn't trigger it.
+     */
+    private static void distanceAdvice(Player opp, long now, int mom) {
+        if (spacing < 0 || opp == null) return;
+        int z = spacing < SPACE_CLOSE ? 0 : spacing <= 3.0 ? 1 : spacing <= 3.6 ? 2 : spacing <= 6 ? 3 : 4;
+        if (z != zoneCandidate) { zoneCandidate = z; zoneTicks = 0; }
+        if (++zoneTicks < 7) return;
+        boolean changed = z != zone;
+        zone = z;
+        if (!changed && zoneTicks % 20 != 0) return;     // same zone: look again once a second for a new situation
+        FightTracker.Direction dir = FightTracker.direction;
+        String d = String.format("%.1f", spacing);
+        long cd = changed ? 1500 : 5000;
+        switch (z) {
+            case 0 -> say("zone", cd, T_MECH, oppCritRun >= 1
+                    ? "Too close (" + d + ") and they're critting. Back out with S so their next crit lands short."
+                    : mom < 0
+                    ? "Too close (" + d + ") and losing it. Back out with S or flyout to about 3 blocks."
+                    : "Too close (" + d + "). Standing crit or s-tap out; you can't 3-block from here.", Theme.WARN, false);
+            case 1 -> say("zone", cd, T_MECH, mom > 0
+                    ? "In range (" + d + ") and on top. W-tap each hit to keep them here."
+                    : mom < 0 ? "In range (" + d + ") but they're winning the trades. S-tap out to the edge of reach."
+                    : "In range (" + d + "). Hit first, then w-tap; strafe so their swing lands badly.", Theme.INFO, false);
+            case 2 -> say("zone", cd, T_MECH, dir == FightTracker.Direction.FORWARD
+                    ? "Edge of reach (" + d + ") and they're stepping in. Hit now for the 3-block hit."
+                    : "Edge of reach (" + d + "). Hold here and let them step in; don't walk into their hit.", Theme.INFO, false);
+            case 3 -> say("zone", cd, T_MECH, dir == FightTracker.Direction.FORWARD
+                    ? "Closing (" + d + " blocks). Strafe as you come in and be first into 3 blocks."
+                    : "Gap of " + d + " blocks. Sprint back in with a strafe, or jump so you land a crit as you arrive.", Theme.INFO, false);
+            default -> say("zone", cd, T_MECH, dir == FightTracker.Direction.BACKWARD
+                    ? "They're getting away (" + d + " blocks). Reset your spacing; don't chase into a bad spot."
+                    : "Out of range (" + d + " blocks). Reset: come back in strafing, not in a straight line.", Theme.INFO, false);
+        }
+    }
 
     /**
      * Situations in a sword fight and what to do about them, from what you can see: their hits on you (and
@@ -1002,6 +1072,9 @@ public final class Coach {
             say("read:wait", 15000, T_MECH, "They're waiting at range. Bait: step in and s-tap out to draw their swing, then hit.", Theme.INFO, false);
         }
 
+        // when to jump reset, judged on the hit you just took
+        if (newTaken > 0) jumpResetStrategy(me, now, mom, hp, oppCrits > 0 && oppCritRun > 0);
+
         // you got hit in the air (jumping into them, not a jump reset)
         if (newTaken > 0 && meWasAirborne) {
             airHitsTaken++;
@@ -1068,7 +1141,13 @@ public final class Coach {
      */
     public static String onFightEnd(FightRecord r) {
         lastFightEndAt = System.currentTimeMillis();
-        if (r.result != FightRecord.LOSS) return null;
+        if (r.result == FightRecord.ENDED) return null;
+        String work = Prefs.Coach.REVIEW.on() ? workOn(r) : null;
+        r.workOn = work;
+        if (r.result == FightRecord.WIN) {
+            if (work != null) deliverWorkOn(work, r);
+            return work == null ? null : "work on " + work;
+        }
         if (backOffAt > 0) tallyLate++;
         Minecraft mc = Minecraft.getInstance();
         String why = review(r, mc.player);
@@ -1076,7 +1155,59 @@ public final class Coach {
             r.review = why;
             deliverReview(why, r);
         }
+        if (work != null) deliverWorkOn(work, r);
         return why;
+    }
+
+    private static void deliverWorkOn(String work, FightRecord r) {
+        if (!Prefs.Coach.REVIEW.on()) return;
+        boolean won = r.result == FightRecord.WIN;
+        say("workon:" + System.currentTimeMillis(), 0, T_REVIEW, (won ? "Won. " : "") + "Work on: " + work, won ? Theme.GOOD : Theme.accent(), false);
+        Mc.chat(Component.literal("\u00a75[Vantage Coach] " + (won ? "\u00a7aWon vs \u00a7f" + r.opponent + "\u00a7a. " : "")
+                + "\u00a7bWork on: \u00a7f" + work));
+    }
+
+    /**
+     * What to practise after this fight, won or lost: the two weakest parts of it, with the numbers that show
+     * it. Mechanics first in Sword, resources and decisions in the other modes.
+     */
+    static String workOn(FightRecord r) {
+        List<String> out = new ArrayList<>();
+        CoachMode m = mode();
+        int hits = r.hitsDealt, swings = r.swings;
+        if (m == CoachMode.SWORD) {
+            if (maxOppCombo >= 4) out.add("escaping combos (they hit you " + maxOppCombo + " times in a row): jump reset, hold S, strafe out");
+            if (oppCrits >= 3) out.add("not getting crit (" + oppCrits + " of their hits were crits): s-tap or uppercut as they jump");
+            if (r.taken >= 4 && r.resetsTried == 0) out.add("jump resets (none in " + r.taken + " hits taken)");
+            else if (r.resetsTried >= 3 && r.resetsOk * 2 < r.resetsTried) out.add("jump reset timing (" + r.resetsOk + "/" + r.resetsTried + " on time)");
+            if (swings >= 8 && hits * 100 / swings < 55) out.add("accuracy (" + hits * 100 / swings + "%): hit select and track their chest");
+            if (r.overReach >= 3) out.add("waiting for range (" + r.overReach + " swings out of reach)");
+            if (hits >= 6 && r.reachAvg > 0 && r.reachAvg < 2.6) out.add(String.format("spacing: your hits landed at %.2f, aim for about 3", r.reachAvg));
+            if (hits >= 8 && r.bestCombo <= 2) out.add("starting combos (best was " + r.bestCombo + "): hit first, then w-tap");
+            else if (combosBroken + combosDropped >= 2) out.add("holding combos (" + (combosBroken + combosDropped) + " lost): w-tap each hit, sprint back in");
+            if (hits >= 8 && r.sprints * 100 / hits < 40) out.add("w-tapping (" + r.sprints + "/" + hits + " sprint hits)");
+            if (hits >= 8 && r.crits == 0) out.add("crits (none landed): jump-hit on free hits");
+            if (airHitsTaken >= 2) out.add("not jumping into hits (" + airHitsTaken + " taken in the air)");
+            if (hits >= 6 && r.threeBlock == 0) out.add("3-block hits (none): hit at the edge of reach as they step in");
+            if (aimMisses >= 4) out.add("aim tracking (" + aimMisses + " misses while they were in range)");
+            if (knockOutOfRange >= 2) out.add("sprint cuts (your knockback sent them out of range " + knockOutOfRange + " times)");
+            if (r.intervalAvg > 750 && hits >= 6) out.add("faster follow-ups (" + r.intervalAvg + " ms between hits): double hits");
+        } else {
+            Reads rd = reads(FightTracker.target());
+            if (m.heals() && rd != null && rd.fightHeals() >= 2 && myHealsUsed == 0) out.add("healing between exchanges (they healed " + rd.fightHeals() + "x, you didn't)");
+            if (m.has(CoachMode.Flag.TOTEM) && myPops >= 2) out.add("resetting after a totem pop (you popped " + myPops + ")");
+            if (startHealth > 0 && startHealth < Prefs.Coach.LOW_HEALTH.i()) out.add(String.format("only engaging healthy (started at %.1f \u2764)", startHealth / 2.0));
+            if (maxChase > 24) out.add("not over-chasing (" + Math.round(maxChase) + " blocks)");
+            if (thirdName != null) out.add("watching for third players (" + thirdName + " joined)");
+            if (edgeWarnedThisFight) out.add("keeping fights off edges");
+            if (swings >= 8 && hits * 100 / swings < 55) out.add("accuracy (" + hits * 100 / swings + "%)");
+            if (r.taken >= 4 && r.resetsTried == 0) out.add("jump resets (none in " + r.taken + " hits taken)");
+        }
+        if (out.isEmpty()) {
+            if (r.result != FightRecord.WIN) return null;
+            return "nothing stood out. Keep it up" + (r.bestCombo >= 4 ? ": your " + r.bestCombo + "-hit combo was the difference." : ".");
+        }
+        return out.size() == 1 ? out.get(0) + "." : out.get(0) + "; and " + out.get(1) + ".";
     }
 
     private static void deliverReview(String why, FightRecord r) {

@@ -36,7 +36,7 @@ public final class CoachPage extends Page {
         l.end();
 
         grouped(l, "Techniques", m.label, m.techniques);
-        grouped(l, "Advice", m.advice.length + " situations the coach calls out live", m.advice);
+        grouped(l, "Advice", m.covers(Coach.T_MECH) ? "live by distance and situation; hit stats come after the fight" : "what the coach tells you in the moment", m.advice);
         grouped(l, "Strategy", "how to approach the mode", m.strategy);
 
         // only the switches that matter in this mode
