@@ -8,7 +8,10 @@
     "CrosshairMixin",
     "FovMixin",
     "LivingEntityMixin",
-    "MinecraftAttackMixin"
+    "MinecraftAttackMixin",
+    "SessionConnectionMixin",
+    "SessionMinecraftAccessor",
+    "SessionSpectatorMixin"
   ],
   "injectors": {
     "defaultRequire": 1

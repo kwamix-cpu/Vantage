@@ -414,6 +414,7 @@ public final class FightTracker {
         targetEntity = target;
         beginTrack(target);
         remind(o);
+        vantage.session.SessionRecorder.marker(vantage.session.SessionInfo.M_FIGHT, "Fight vs " + o.name);
     }
 
     /** Opponent's own speed toward (+) or away from (-) you over the last 5 ticks. */
@@ -620,6 +621,9 @@ public final class FightTracker {
         r.opponentUuid = opponent.uuid != null && !opponent.uuid.startsWith("name:") ? opponent.uuid : null;
         ReplayActor.rememberSkin(r.opponentUuid);
         Store.addFight(r);
+        vantage.session.SessionRecorder.marker(result == FightRecord.WIN ? vantage.session.SessionInfo.M_WIN
+                : result == FightRecord.LOSS ? vantage.session.SessionInfo.M_LOSS : vantage.session.SessionInfo.M_FIGHT_END,
+                (result == FightRecord.WIN ? "Won vs " : result == FightRecord.LOSS ? "Lost vs " : "Fight ended vs ") + r.opponent);
 
         opponent.fights++;
         lastFiled = r;
