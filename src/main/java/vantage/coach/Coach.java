@@ -127,6 +127,13 @@ public final class Coach {
     // more reads for the sword situations
     private static boolean prevOppSwinging2, meWasAirborne, ledMomentum;
     private static final ArrayDeque<Long> OPP_SWINGS = new ArrayDeque<>();
+    // 1.3.2-beta.5: hit timing, delay combos, exchanges, rhythm, ping, height
+    private static int weakHits, weakRun, groundedComboHits, airComboHits, earlyComboHits, delayedComboHits;
+    private static int exchangesWon, exchangesLost, exchangeIdx, heightUp, heightDown, oppOpenCrit;
+    private static boolean exchangeOpen;
+    private static long lastExchangeAt, lastOppSwingAt, prevComboHitAt;
+    private static final int[] OPP_GAPS = new int[8];
+    private static int oppGapN, oppGapHead;
     private static int seenCrits, airHitsTaken, knockOutOfRange, prevOverReach2;
     private static long prevMyHitAt;
     private static int zone = -1, zoneCandidate = -1, zoneTicks;
@@ -238,7 +245,8 @@ public final class Coach {
      */
     private static boolean liveTip(String key) {
         return key.equals("zone") || key.startsWith("urgent:") || key.startsWith("air:in") || key.startsWith("read:")
-                || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs") || key.startsWith("reset:land") || key.startsWith("jr:") || key.startsWith("plan:");
+                || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs") || key.startsWith("reset:land") || key.startsWith("jr:") || key.startsWith("plan:")
+                || key.startsWith("delay:") || key.startsWith("ping:");
     }
 
     /** Prompts still on screen, newest first. */
@@ -704,6 +712,11 @@ public final class Coach {
         seenMisses = seenOverReach = aimMisses = comboSwingBack = 0;
         seenSprints = seenThreeBlock = 0;
         prevOppSwinging2 = meWasAirborne = ledMomentum = false;
+        weakHits = weakRun = groundedComboHits = airComboHits = earlyComboHits = delayedComboHits = 0;
+        exchangesWon = exchangesLost = exchangeIdx = heightUp = heightDown = oppOpenCrit = 0;
+        exchangeOpen = false;
+        lastExchangeAt = lastOppSwingAt = prevComboHitAt = 0;
+        oppGapN = oppGapHead = 0;
         OPP_SWINGS.clear();
         seenCrits = airHitsTaken = knockOutOfRange = 0;
         prevOverReach2 = FightTracker.overReach;
@@ -885,11 +898,141 @@ public final class Coach {
 
         // momentum
         situations(me, opp, now, hits, taken, mom);
+        timingAndReads(me, opp, now, hits, taken, mom);
         if (mom >= 3) {
             say("mom:you", 5000, T_MECH, "Your momentum: " + mom + " hits. Keep w-tapping and stay on them.", Theme.GOOD, false);
         }
     }
 
+
+
+    /**
+     * One of your hits on a player, as you swung it: whether the sword was charged, and whether they were on
+     * the ground (able to jump reset) when it landed. Called from Combat after FightTracker has counted it.
+     */
+    public static void onMyHit(Player target, vantage.combat.HitQuality q) {
+        if (!FightTracker.active()) return;
+        long now = System.currentTimeMillis();
+        if (q == vantage.combat.HitQuality.WEAK) { weakHits++; weakRun++; } else weakRun = 0;
+        if (FightTracker.combo >= 2 && prevComboHitAt > 0) {
+            if (target.onGround()) groundedComboHits++; else airComboHits++;
+            long gap = now - prevComboHitAt;
+            if (gap < 560) earlyComboHits++; else if (gap >= 650 && gap <= 1000) delayedComboHits++;
+        }
+        prevComboHitAt = now;
+    }
+
+    /**
+     * Hit timing and delay combos, who wins the first hit of each exchange, their swing rhythm, ping from the
+     * tab list, height, and how they open. Everything here comes from what you can see on screen.
+     */
+    private static void timingAndReads(Player me, Player opp, long now, int hits, int taken, int mom) {
+        boolean oppOk = opp != null && !opp.isRemoved();
+
+        // --- hit timing: swinging before the sword recharges
+        if (weakRun >= 2) {
+            weakRun = 0;
+            say("delay:weak", 12000, T_MECH, "You're hitting before your sword recharges (" + weakHits
+                    + " weak hits). Let the cooldown fill: one full hit beats two early ones.", Theme.WARN, false);
+        }
+
+        // --- delay combos: against resetters, hit them in the air instead of on the ground
+        int resetPct = oppResetChances == 0 ? 0 : oppJumpResets * 100 / oppResetChances;
+        if (oppResetChances >= 4 && resetPct >= 40 && groundedComboHits >= 3 && groundedComboHits > airComboHits * 2) {
+            say("delay:combo", 15000, T_MECH, "They reset your combo hits because you hit them on the ground. Delay combo: wait a beat, let them jump, hit as they come down.",
+                    Theme.INFO, false);
+        }
+        if (FightTracker.combo >= 3 && delayedComboHits >= 2 && airComboHits >= 2 && resetPct >= 30) {
+            say("delay:good", 30000, T_MECH, "Delay combo is working: your late hits are catching them in the air. Keep that rhythm.", Theme.GOOD, false);
+        }
+        if (FightTracker.combo >= 2 && earlyComboHits >= 4 && resetPct >= 40) {
+            earlyComboHits = 0;
+            say("delay:rush", 15000, T_MECH, "You're rushing combo hits into their resets. Count a beat after the cooldown fills, then hit.", Theme.WARN, false);
+        }
+
+        // --- exchanges: a burst of hits after a quiet spell. Who lands the first one?
+        boolean act = newHits > 0 || newTaken > 0;
+        if (act) {
+            if (!exchangeOpen || now - lastExchangeAt > 1500) {
+                exchangeOpen = true;
+                exchangeIdx++;
+                if (newHits > 0 && newTaken == 0) exchangesWon++;
+                else if (newTaken > 0 && newHits == 0) {
+                    exchangesLost++;
+                    // how they open: a crit from the air
+                    if (oppCritRun > 0) oppOpenCrit++;
+                }
+            }
+            lastExchangeAt = now;
+        } else if (exchangeOpen && now - lastExchangeAt > 1500) {
+            exchangeOpen = false;
+        }
+        int ex = exchangesWon + exchangesLost;
+        if (ex >= 4 && exchangesLost * 100 / ex >= 70) {
+            say("plan:first", 20000, T_MECH, "They land the first hit in " + exchangesLost + " of " + ex
+                    + " exchanges. Stop walking in: sit at 3.2 and let them step into your hit.", Theme.WARN, false);
+        } else if (ex >= 4 && exchangesWon * 100 / ex >= 75 && mom <= 0) {
+            say("plan:firstwon", 20000, T_MECH, "You win the first hit (" + exchangesWon + "/" + ex
+                    + ") but lose the trade after. W-tap right after the opener so they can't hit back.", Theme.INFO, false);
+        }
+        if (oppOpenCrit >= 2) {
+            say("read:opener", 30000, T_MECH, "Read: they open exchanges with a jump crit (" + oppOpenCrit
+                    + " times). When they jump, s-tap back, then hit them as they land.", Theme.accent(), false);
+        }
+
+        // --- their swing rhythm: steady gaps between swings can be timed
+        if (oppGapN >= 6 && FightTracker.elapsed() > 6000) {
+            int sum = 0, min = Integer.MAX_VALUE, max = 0;
+            for (int i = 0; i < oppGapN; i++) { sum += OPP_GAPS[i]; min = Math.min(min, OPP_GAPS[i]); max = Math.max(max, OPP_GAPS[i]); }
+            int avg = sum / oppGapN;
+            if (avg >= 450 && max - min <= 160) {
+                say("read:rhythm", 30000, T_MECH, "Read: they swing on a steady beat (about every " + avg
+                        + " ms). Step back just before their swing, then step in and hit while they recharge.", Theme.accent(), false);
+            }
+        }
+
+        // --- ping from the tab list (both bars are visible to everyone)
+        if (oppOk && FightTracker.elapsed() > 1500) {
+            int mine = latency(me), theirs = latency(opp);
+            if (mine > 0 && theirs > 0) {
+                if (mine - theirs >= 50) {
+                    say("ping:worse", 0, T_MECH, "Your ping is " + mine + " vs their " + theirs
+                            + " ms. Their hits land first up close: fight at the edge of reach and swing a touch early.", Theme.WARN, false);
+                } else if (theirs - mine >= 50) {
+                    say("ping:better", 0, T_MECH, "Ping edge: " + mine + " vs their " + theirs
+                            + " ms. Up close your hits land first, so trade aggressively and keep them in combos.", Theme.GOOD, false);
+                } else if (mine <= 15 && theirs <= 15) {
+                    say("ping:low", 0, T_MECH, "Both under 15 ms: hit registration is even. It comes down to spacing and first hits.", Theme.INFO, false);
+                }
+            }
+        }
+
+        // --- height: who has the higher ground in range
+        if (oppOk && spacing >= 0 && spacing < 4 && me.onGround() && opp.onGround()) {
+            double dy = me.getY() - opp.getY();
+            if (dy >= 0.9) { heightUp++; heightDown = 0; }
+            else if (dy <= -0.9) { heightDown++; heightUp = 0; }
+            else { heightUp = heightDown = 0; }
+            if (heightUp == 30) say("plan:high", 20000, T_MECH, "You have the high ground. Stay on it: your hits come down on them and theirs land short.", Theme.GOOD, false);
+            if (heightDown == 30) say("plan:low", 20000, T_MECH, "They're above you. Get off the low ground: strafe around to their level before trading.", Theme.WARN, false);
+        }
+
+        // --- they're out of range after your combo: re-engage on your terms
+        if (FightTracker.combo >= 4 && spacing > 4 && now - FightTracker.lastHitAt > 700 && now - FightTracker.lastHitAt < 1500) {
+            say("plan:recombo", 15000, T_MECH, "Combo ran them out of range. Don't sprint straight in: strafe, let them come to you, and start a new one with the first hit.",
+                    Theme.INFO, false);
+        }
+    }
+
+    private static int latency(Player p) {
+        try {
+            var c = Minecraft.getInstance().getConnection();
+            var info = c == null ? null : c.getPlayerInfo(p.getUUID());
+            return info == null ? -1 : info.getLatency();
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
 
     private static int watchTicks, comboAtHit, oppResetTimingSum, oppComboResets, oppComboChances, oppResetStreak, oppMissStreak;
     private static long lastOppResetAt;
@@ -1155,6 +1298,12 @@ public final class Coach {
             boolean sw = opp.swinging;
             if (sw && !prevOppSwinging2) {
                 OPP_SWINGS.addLast(now);
+                if (lastOppSwingAt > 0 && now - lastOppSwingAt < 1500) {
+                    OPP_GAPS[oppGapHead] = (int) (now - lastOppSwingAt);
+                    oppGapHead = (oppGapHead + 1) % OPP_GAPS.length;
+                    oppGapN = Math.min(oppGapN + 1, OPP_GAPS.length);
+                }
+                lastOppSwingAt = now;
                 if (newTaken == 0 && spacing > 2.9 && spacing < 4.2) {
                     say("pick:whiff", 8000, T_MECH, "They whiffed. Step in now and take the free hit (pick hits).", Theme.GOOD, false);
                 }
@@ -1314,6 +1463,11 @@ public final class Coach {
                 out.add("adapting to their jump resets (" + oppJumpResets + "/" + oppResetChances + "): delay your hits until they land");
             if (aimMisses >= 4) out.add("aim tracking (" + aimMisses + " misses while they were in range)");
             if (knockOutOfRange >= 2) out.add("sprint cuts (your knockback sent them out of range " + knockOutOfRange + " times)");
+            if (weakHits >= 3) out.add("hit timing (" + weakHits + " hits before your sword recharged): let the cooldown fill");
+            int ex = exchangesWon + exchangesLost;
+            if (ex >= 4 && exchangesLost * 100 / ex >= 60) out.add("first hits (they won " + exchangesLost + " of " + ex + " exchanges): wait at 3.2 and let them step in");
+            if (oppResetChances >= 4 && oppJumpResets * 100 / oppResetChances >= 40 && groundedComboHits > airComboHits * 2 && groundedComboHits >= 3)
+                out.add("delay combos (" + groundedComboHits + " combo hits landed on the ground, where they could reset)");
             if (r.intervalAvg > 750 && hits >= 6) out.add("faster follow-ups (" + r.intervalAvg + " ms between hits): double hits");
         } else {
             Reads rd = reads(FightTracker.target());
