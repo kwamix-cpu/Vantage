@@ -238,7 +238,7 @@ public final class Coach {
      */
     private static boolean liveTip(String key) {
         return key.equals("zone") || key.startsWith("urgent:") || key.startsWith("air:in") || key.startsWith("read:")
-                || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs") || key.startsWith("jr:");
+                || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs") || key.startsWith("jr:") || key.startsWith("plan:");
     }
 
     /** Prompts still on screen, newest first. */
@@ -725,6 +725,7 @@ public final class Coach {
         maxChase = Math.max(maxChase, chase);
         if (mode() == CoachMode.SWORD) swordTick(me, opp, now);
 
+        generalTick(me, opp, now);
         if (!Prefs.Coach.DISENGAGE.on()) return;
         float hp = me.getHealth();
         boolean behind = FightTracker.taken > FightTracker.hits || FightTracker.advantage() < -0.2;
@@ -740,6 +741,47 @@ public final class Coach {
             chaseWarned = true;
             say("chase", 0, T_DISENGAGE, "You've chased " + Math.round(chase) + " blocks. Let them go or reset; chasing runs you into others.",
                     Theme.WARN, false);
+        }
+    }
+
+    private static boolean oppWasEating;
+
+    /** Advice for every mode with heals, totems or maces: punish their heal, heal yourself, use your height. */
+    private static void generalTick(Player me, Player opp, long now) {
+        CoachMode m = mode();
+        boolean oppOk = opp != null && !opp.isRemoved();
+        double d = oppOk ? opp.distanceTo(me) : 99;
+
+        // they're eating or drinking: slowed and not swinging
+        boolean eating = oppOk && opp.isUsingItem() && isHeal(opp.getUseItem());
+        if (eating && !oppWasEating && m.heals() && d <= 10) {
+            say("plan:eat", 6000, T_READS, d <= 4 ? "They're healing in your range. Hit now: they're slowed and can't swing."
+                    : "They're healing " + Math.round(d) + " blocks away. Rush in now, before they finish.", Theme.GOOD, false);
+        }
+        oppWasEating = eating;
+
+        // you're low and still have heals
+        float hp = me.getHealth();
+        if (m.heals() && hp < Prefs.Coach.LOW_HEALTH.i() && (myGaps + mySplashes + myPots) > 0 && !me.isUsingItem()) {
+            String what = m.has(CoachMode.Flag.SPLASH) && mySplashes > 0 ? mySplashes + " pots" : myGaps > 0 ? myGaps + " gaps" : myPots + " drinks";
+            say("plan:heal", 10000, T_DISENGAGE, String.format("%.1f \u2764 with %s left. Make space, break line of sight, then heal.", hp / 2.0, what), Theme.WARN, false);
+        }
+
+        // you popped a totem
+        if (m.has(CoachMode.Flag.TOTEM) && myPops > 0 && !holdsTotem(me) && myTotems > 0) {
+            say("plan:retotem:" + myPops, 0, T_READS, "You popped. Re-totem now and back off before trading again (" + myTotems + " left).", Theme.BAD, true);
+        }
+
+        // you have height with a mace
+        if (m.has(CoachMode.Flag.MACE) && oppOk && me.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.MACE)
+                && me.getY() - opp.getY() >= 3 && Math.hypot(me.getX() - opp.getX(), me.getZ() - opp.getZ()) <= 5) {
+            say("plan:smash", 5000, T_READS, "You have the height and a mace. Line up over them and drop.", Theme.GOOD, false);
+        }
+
+        // they pearled away and are far: probably low
+        Reads r = reads(opp);
+        if (oppOk && r != null && r.lastPearlAt > 0 && now - r.lastPearlAt < 4000 && d > 15) {
+            say("plan:pearled", 15000, T_READS, "They pearled out, probably to heal. Follow only if it's safe; otherwise heal and regear too.", Theme.INFO, false);
         }
     }
 
@@ -912,6 +954,9 @@ public final class Coach {
         double oppDy = oppOk && !Double.isNaN(prevOppYs) ? opp.getY() - prevOppYs : 0;
 
         // --- their combo on you, and whether their hits are crits (they hit you on the way down)
+        if (newHits > 0 && oppCombo >= 2) {
+            say("plan:broke", 10000, T_MECH, "You broke their combo. Now w-tap and keep them in range before they reset.", Theme.GOOD, false);
+        }
         if (newHits > 0) {
             oppCombo = 0;
             oppCritRun = 0;
@@ -1120,6 +1165,19 @@ public final class Coach {
         if (ledMomentum && mom <= -2) {
             ledMomentum = false;
             say("mom:flip", 10000, T_MECH, "Momentum just flipped to them. Reset spacing with S before trading again.", Theme.WARN, false);
+        }
+
+        // the shape of the fight: opening, ahead, behind, long and even
+        long el = FightTracker.elapsed();
+        int lead = FightTracker.hits - FightTracker.taken;
+        if (el < 2500 && spacing > 3.6) {
+            say("plan:open", 30000, T_MECH, "Opening: come in strafing and take the first hit at the edge of reach.", Theme.INFO, false);
+        } else if (lead >= 5 && hp > 10) {
+            say("plan:ahead", 20000, T_MECH, "You're " + lead + " hits ahead. Play safe at the edge of reach; don't give them a free combo back.", Theme.GOOD, false);
+        } else if (lead <= -5) {
+            say("plan:behind", 20000, T_MECH, (-lead) + " hits behind. Change something: switch strafe, delay your hits, and fight for the first hit of each exchange.", Theme.WARN, false);
+        } else if (el > 30000 && Math.abs(lead) <= 2) {
+            say("plan:long", 30000, T_MECH, "Long, even fight. Break their timing: switch strafe direction and delay a hit or two.", Theme.INFO, false);
         }
 
         // low and behind
