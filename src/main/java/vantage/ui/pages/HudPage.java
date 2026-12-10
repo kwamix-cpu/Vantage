@@ -28,6 +28,7 @@ public final class HudPage extends Page {
 
     private static final List<HudModule> FIGHT = List.of(Hud.PANEL, Hud.SUMMARY, Hud.DIRECTION, Hud.COMBO);
     private static final List<HudModule> HITS = List.of(Hud.HIT, Hud.REACH, Hud.HITREG, Hud.CPS);
+    private static final List<HudModule> COACHING = List.of(Hud.COACH);
 
     @Override public void build(MenuScreen s, Layout l) {
         int on = 0;
@@ -35,11 +36,13 @@ public final class HudPage extends Page {
         // Edit layout and Reset layout sit at the bottom of the sidebar, on every page
         section(s, l, "During a fight", on + " of " + Hud.MODULES.size() + " shown", FIGHT);
         section(s, l, "Hits and input", null, HITS);
+        section(s, l, "Coaching", null, COACHING);
 
         // anything not in a group above (a module added later) still gets a card
         List<HudModule> rest = new ArrayList<>(Hud.MODULES);
         rest.removeAll(FIGHT);
         rest.removeAll(HITS);
+        rest.removeAll(COACHING);
         if (!rest.isEmpty()) section(s, l, "More", null, rest);
     }
 

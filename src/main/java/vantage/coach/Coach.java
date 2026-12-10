@@ -1,0 +1,759 @@
+package vantage.coach;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import vantage.combat.FightTracker;
+import vantage.combat.HitSounds;
+import vantage.compat.Mc;
+import vantage.config.Prefs;
+import vantage.data.FightRecord;
+import vantage.replay.ReplayActor;
+import vantage.ui.Theme;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Live gamesense coaching. Reads only what you could see or hear yourself: players in view (or close
+ * enough to hear their footsteps), what they hold and use, projectiles they throw, the blocks around you,
+ * the tab list, and your own health, armour and inventory. Nothing hidden (inventories, other players'
+ * health) is ever read, so nothing here gives information a player couldn't already have.
+ *
+ * Prompts go to the Coach panel. After a lost fight it names the decision that most likely led to it.
+ */
+public final class Coach {
+    private Coach() {}
+
+    // topics, matching the focus choices (0 = everything)
+    public static final int T_READS = 1, T_EDGE = 2, T_ENGAGE = 3, T_THIRD = 4, T_DISENGAGE = 5, T_REVIEW = 9;
+
+    /** One line on the Coach panel. */
+    public record Prompt(String text, int color, long at, int topic, long lifeMs) {
+        public float alpha(long now) {
+            long age = now - at;
+            if (age < 0 || age > lifeMs) return 0;
+            if (age < 150) return age / 150f;
+            if (age > lifeMs - 600) return (lifeMs - age) / 600f;
+            return 1;
+        }
+    }
+
+    private static final ArrayDeque<Prompt> PROMPTS = new ArrayDeque<>();
+    private static final Map<String, Long> COOLDOWN = new HashMap<>();
+
+    // ------------------------------------------------------------------ what you've seen others do
+
+    /** What you've seen one player use: heals and pearls, counted this session and in the current fight. */
+    public static final class Reads {
+        public int gaps, pots, splashes, pearls, pops;          // this session
+        public int fGaps, fPots, fSplashes, fPearls, fPops;     // this fight
+        boolean hadTotem;
+        public long lastPearlAt, lastHealAt;
+        boolean wasUsing;
+        int useTicks;
+        boolean useCounted;
+
+        public int fightHeals() { return fGaps + fPots + fSplashes; }
+
+        void fightReset() { fGaps = fPots = fSplashes = fPearls = fPops = 0; }
+    }
+
+    private static final Map<UUID, Reads> READS = new HashMap<>();
+    private static final Set<Integer> SEEN_PROJECTILES = new HashSet<>();
+
+    public static Reads reads(Player p) { return p == null ? null : READS.get(p.getUUID()); }
+
+    // ------------------------------------------------------------------ live state for the panel
+
+    public static int myGaps, myPots, mySplashes, myPearls, myTotems;   // in your own inventory
+    private static int myPops;                               // this fight
+    private static boolean myHadTotem;
+    public static int myArmorPct = -1;                        // worst piece, -1 when no armour
+    public static int myArmorPieces;
+    public static int allies, tabCount;
+    public static Player nearestEnemy;
+    public static double nearestEnemyDist;
+    private static int myHealsUsed;                          // this fight
+    private static boolean myWasUsing;
+    private static int myUseTicks;
+
+    // session tallies for the focus mode
+    public static int tallyHeals, tallyEdgeFights, tallyUnfavoured, tallyThird, tallyLate;
+
+    // ------------------------------------------------------------------ fight state for the review
+
+    private static double fightX, fightZ;
+    private static float startHealth;
+    private static int startArmorPct;
+    private static boolean edgeWarnedThisFight, backOffWarned, chaseWarned, habitWarned;
+    private static long backOffAt;
+    private static float backOffHealth;
+    private static double maxChase;
+    private static int healAfterPressure;
+    private static int higherTicks, fightTicks;
+    private static long lastUnfavouredAt;
+    private static String thirdName;
+    private static long thirdAt;
+    private static double thirdClosest;
+
+    // the last 30 s, one entry per tick: your health, Y, and whether you were by an edge / void / lava
+    private static final int HIST = 600;
+    private static final float[] hHealth = new float[HIST];
+    private static final double[] hY = new double[HIST];
+    private static final byte[] hEdge = new byte[HIST];
+    private static final long[] hTime = new long[HIST];
+    private static int hHead, hCount;
+
+    private static final int E_NONE = 0, E_DROP = 1, E_VOID = 2, E_LAVA = 3;
+    private static int edgeKind;
+    private static String edgeDir = "";
+    private static int edgeDist;
+    private static int tick;
+    private static boolean wasDead;
+    private static long lastFightEndAt;
+
+    /** Distances to players a second ago, to tell who is coming toward you. */
+    private static final Map<UUID, double[]> DIST = new HashMap<>();
+    /** Last time each player was perceivable (seen, or close enough to hear). */
+
+    public static String lastReview;
+    public static long lastReviewAt;
+
+    // ------------------------------------------------------------------ prompts
+
+    private static boolean topicOn(int topic) {
+        int focus = Prefs.Coach.FOCUS.i();
+        return focus == 0 || topic == T_REVIEW || focus == topic;
+    }
+
+    /** Shows a prompt unless the same key was shown within cooldownMs. */
+    private static void say(String key, long cooldownMs, int topic, String text, int color, boolean danger) {
+        if (!topicOn(topic)) return;
+        long now = System.currentTimeMillis();
+        Long last = COOLDOWN.get(key);
+        if (last != null && now - last < cooldownMs) return;
+        COOLDOWN.put(key, now);
+        PROMPTS.addFirst(new Prompt(text, color, now, topic, topic == T_REVIEW ? 12000 : 5500));
+        while (PROMPTS.size() > 4) PROMPTS.removeLast();
+        if (danger && Prefs.Coach.SOUND.on()) HitSounds.play(7, 0.6f);
+    }
+
+    /** Prompts still on screen, newest first. */
+    public static List<Prompt> prompts() {
+        long now = System.currentTimeMillis();
+        PROMPTS.removeIf(p -> now - p.at() > p.lifeMs());
+        return new ArrayList<>(PROMPTS);
+    }
+
+    public static boolean busy() {
+        return !prompts().isEmpty() || FightTracker.active() || nearestEnemy != null;
+    }
+
+    // ------------------------------------------------------------------ tick
+
+    public static void tick(Minecraft mc) {
+        if (mc.player == null || mc.level == null) {
+            PROMPTS.clear();
+            nearestEnemy = null;
+            READS.clear();
+            DIST.clear();
+            SEEN_PROJECTILES.clear();
+            hCount = 0;
+            return;
+        }
+        if (vantage.session.SessionPlayer.active() != null) return;
+        tick++;
+        Player me = mc.player;
+        long now = System.currentTimeMillis();
+
+        readSelf(me);
+        if (tick % 10 == 0) readInventory(me);
+        readPlayers(mc, me, now);
+        readProjectiles(mc, me, now);
+        if (tick % 4 == 0) readEdges(mc, me);
+        if (tick % 1200 == 0) COOLDOWN.values().removeIf(t -> now - t > 120000);
+
+        // history
+        hHealth[hHead] = me.getHealth();
+        hY[hHead] = me.getY();
+        hEdge[hHead] = (byte) edgeKind;
+        hTime[hHead] = now;
+        hHead = (hHead + 1) % HIST;
+        hCount = Math.min(hCount + 1, HIST);
+
+        if (FightTracker.active()) fightTick(me, now);
+
+        boolean dead = me.isDeadOrDying() || me.getHealth() <= 0;
+        if (dead && !wasDead && !FightTracker.active() && now - lastFightEndAt > 3000) {
+            // killed without a fight being tracked (you never hit back): still worth a review
+            String why = review(null, me);
+            if (why != null) deliverReview(why, null);
+        }
+        wasDead = dead;
+    }
+
+    private static void readSelf(Player me) {
+        boolean using = me.isUsingItem();
+        if (using && isHeal(me.getUseItem())) {
+            if (!myWasUsing) myUseTicks = 0;
+            if (++myUseTicks == 20 && FightTracker.active()) myHealsUsed++;
+        }
+        myWasUsing = using;
+        boolean totem = holdsTotem(me);
+        if (myHadTotem && !totem && FightTracker.active()) myPops++;
+        myHadTotem = totem;
+    }
+
+    private static boolean holdsTotem(Player p) {
+        return p.getItemBySlot(EquipmentSlot.OFFHAND).is(Items.TOTEM_OF_UNDYING) || p.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.TOTEM_OF_UNDYING);
+    }
+
+    public static CoachMode mode() { return CoachMode.current(); }
+
+    private static void readInventory(Player me) {
+        int g = 0, p = 0, s = 0, e = 0, tot = 0;
+        try {
+            var inv = me.getInventory();
+            for (int i = 0; i < inv.getContainerSize(); i++) {
+                ItemStack st = inv.getItem(i);
+                if (st.isEmpty()) continue;
+                if (st.is(Items.GOLDEN_APPLE) || st.is(Items.ENCHANTED_GOLDEN_APPLE)) g += st.getCount();
+                else if (st.is(Items.POTION)) p += st.getCount();
+                else if (st.is(Items.SPLASH_POTION)) s += st.getCount();
+                else if (st.is(Items.ENDER_PEARL)) e += st.getCount();
+                else if (st.is(Items.TOTEM_OF_UNDYING)) tot += st.getCount();
+            }
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("coach inventory read failed", t);
+        }
+        myGaps = g;
+        myPots = p;
+        mySplashes = s;
+        myPearls = e;
+        myTotems = tot;
+
+        int worst = 101, pieces = 0;
+        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            ItemStack st = me.getItemBySlot(slot);
+            if (st.isEmpty()) continue;
+            pieces++;
+            if (st.isDamageableItem() && st.getMaxDamage() > 0) {
+                worst = Math.min(worst, 100 - st.getDamageValue() * 100 / st.getMaxDamage());
+            }
+        }
+        myArmorPieces = pieces;
+        myArmorPct = pieces == 0 ? -1 : worst > 100 ? 100 : worst;
+        try {
+            var conn = Minecraft.getInstance().getConnection();
+            tabCount = conn == null ? 0 : conn.getOnlinePlayers().size();
+        } catch (Throwable t) {
+            tabCount = 0;
+        }
+    }
+
+    private static boolean isHeal(ItemStack s) {
+        return s.is(Items.GOLDEN_APPLE) || s.is(Items.ENCHANTED_GOLDEN_APPLE) || s.is(Items.POTION);
+    }
+
+    private static boolean ignored(Player p, Player me) {
+        return p == me || p.isRemoved() || p.isSpectator() || p instanceof ReplayActor;
+    }
+
+    /** Could you see or hear this player right now? */
+    private static boolean perceivable(Player me, Player p, double d) {
+        if (p.isInvisible()) return d <= 6 && !p.isCrouching();
+        if (me.hasLineOfSight(p)) return true;
+        // footsteps carry about a dozen blocks; sneaking is silent
+        return d <= 12 && !p.isCrouching() && (p.getDeltaMovement().horizontalDistanceSqr() > 1e-4 || !p.onGround());
+    }
+
+    private static void readPlayers(Minecraft mc, Player me, long now) {
+        Player opp = FightTracker.active() ? FightTracker.target() : null;
+        Player nearest = null;
+        double nearestD = Double.MAX_VALUE;
+        int allyCount = 0;
+        for (Player p : mc.level.players()) {
+            if (ignored(p, me)) continue;
+            double d = p.distanceTo(me);
+            boolean ally = p.isAlliedTo(me);
+            if (ally) {
+                if (d <= 24) allyCount++;
+                continue;
+            }
+            boolean sense = perceivable(me, p, d);
+            double[] prev = DIST.computeIfAbsent(p.getUUID(), u -> new double[]{d, now});
+            boolean coming = false;
+            if (now - (long) prev[1] >= 1000) {
+                coming = prev[0] - d >= 1.5;
+                prev[0] = d;
+                prev[1] = now;
+            } else {
+                coming = prev[0] - d >= 1.5;
+            }
+
+            if (sense && d <= 48) watchUse(p, me, now, p == opp, d);
+            if (!sense) continue;
+
+            if (d < nearestD && d <= 16) { nearest = p; nearestD = d; }
+
+            if (opp != null && p != opp && d <= Prefs.Coach.THIRD_RANGE.i() && Prefs.Coach.THIRD.on() && (coming || d <= 10)) {
+                if (thirdName == null || !thirdName.equals(p.getName().getString())) {
+                    thirdName = p.getName().getString();
+                    thirdAt = now;
+                    thirdClosest = d;
+                }
+                thirdClosest = Math.min(thirdClosest, d);
+                String where = direction(me, p.getX(), p.getZ());
+                say("third:" + p.getUUID(), 12000, T_THIRD, "Third player: " + p.getName().getString() + ", "
+                        + Math.round(d) + " blocks " + where + (coming ? ", coming in" : "") + ". Reposition or finish fast.", Theme.BAD, true);
+                if (COOLDOWN.getOrDefault("third:" + p.getUUID(), 0L) == now) tallyThird++;
+            }
+
+            if (opp == null && Prefs.Coach.ENGAGE.on() && (d <= 5 || coming && d <= 12) && armed(p)) engageCheck(me, p, d, now);
+        }
+        allies = allyCount;
+        nearestEnemy = nearest;
+        nearestEnemyDist = nearestD;
+        if (tick % 200 == 0) DIST.keySet().removeIf(u -> mc.level.getPlayerByUUID(u) == null);
+    }
+
+    /** Holding something to fight with (so players walking past in a lobby don't count). */
+    private static boolean armed(Player p) {
+        String id = vantage.replay.ReplayItems.mainHandId(p);
+        if (id == null) return false;
+        for (String w : new String[]{"sword", "axe", "mace", "spear", "bow", "trident", "end_crystal", "splash_potion", "golden_apple"}) {
+            if (id.contains(w)) return !id.contains("pickaxe");
+        }
+        return false;
+    }
+
+    /** Is a fight with this player in your favour? Says why not, if it isn't. */
+    private static void engageCheck(Player me, Player p, double d, long now) {
+        List<String> why = new ArrayList<>();
+        float hp = me.getHealth();
+        if (hp < Prefs.Coach.LOW_HEALTH.i()) why.add(String.format("%.1f ❤", hp / 2.0));
+        if (myArmorPct >= 0 && myArmorPct < Prefs.Coach.LOW_ARMOR.i()) why.add("worn armour");
+        int theirPieces = 0;
+        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            if (!p.getItemBySlot(slot).isEmpty()) theirPieces++;
+        }
+        if (theirPieces > myArmorPieces) why.add("less armour than them");
+        if (p.getY() - me.getY() >= 2.5) why.add("they have high ground");
+        int others = 0;
+        for (Player o : Minecraft.getInstance().level.players()) {
+            if (o == p || ignored(o, me) || o.isAlliedTo(me)) continue;
+            double od = o.distanceTo(me);
+            if (od <= 16 && perceivable(me, o, od)) others++;
+        }
+        if (others > 0) why.add(others == 1 ? "another player close" : others + " other players close");
+        if (why.isEmpty()) return;
+        lastUnfavouredAt = now;
+        say("engage:" + p.getUUID(), 15000, T_ENGAGE, "Not in your favour vs " + p.getName().getString() + ": "
+                + String.join(", ", why) + ". Heal, regear or reposition first.", Theme.WARN, false);
+    }
+
+    /** Eating and drinking you can see (the item in their hand and the animation). */
+    private static void watchUse(Player p, Player me, long now, boolean isOpp, double d) {
+        Reads r = READS.computeIfAbsent(p.getUUID(), u -> new Reads());
+        CoachMode m = mode();
+        boolean using = p.isUsingItem();
+        ItemStack use = using ? p.getUseItem() : ItemStack.EMPTY;
+        boolean gapUse = use.is(Items.GOLDEN_APPLE) || use.is(Items.ENCHANTED_GOLDEN_APPLE);
+        boolean counts = gapUse ? m.has(CoachMode.Flag.GAP) : use.is(Items.POTION) && m.has(CoachMode.Flag.DRINK);
+        if (using && counts) {
+            if (!r.wasUsing) { r.useTicks = 0; r.useCounted = false; }
+            r.useTicks++;
+            // count it once they've eaten or drunk long enough that it wasn't a feint
+            if (!r.useCounted && r.useTicks >= 24) {
+                r.useCounted = true;
+                boolean gap = use.is(Items.GOLDEN_APPLE) || use.is(Items.ENCHANTED_GOLDEN_APPLE);
+                if (gap) { r.gaps++; r.fGaps++; } else { r.pots++; r.fPots++; }
+                r.lastHealAt = now;
+                onHealSeen(p, r, isOpp, gap ? (use.is(Items.ENCHANTED_GOLDEN_APPLE) ? "an enchanted golden apple" : "a golden apple") : "a potion", now);
+            }
+        }
+        r.wasUsing = using;
+
+        // totem pops: the totem you saw in their hand is gone
+        boolean totem = holdsTotem(p);
+        if (m.has(CoachMode.Flag.TOTEM)) {
+            if (r.hadTotem && !totem && isOpp) {
+                r.pops++;
+                r.fPops++;
+                if (Prefs.Coach.READS.on()) {
+                    tallyHeals++;
+                    say("pop:" + p.getUUID() + ":" + r.fPops, 0, T_READS, p.getName().getString() + " popped a totem (" + r.fPops
+                            + " this fight). Pressure now, while they re-totem.", Theme.GOOD, false);
+                }
+            }
+        }
+        r.hadTotem = totem;
+        if (!isOpp || !Prefs.Coach.READS.on()) return;
+
+        if (m.has(CoachMode.Flag.SHIELD) && p.isBlocking()) {
+            say("shield:" + p.getUUID(), 6000, T_READS, p.getName().getString()
+                    + " is shielding. Hit the shield with an axe to disable it, or wait it out.", Theme.INFO, false);
+        }
+        String held = vantage.replay.ReplayItems.mainHandId(p);
+        if (m.has(CoachMode.Flag.MACE) && p.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.MACE)
+                && p.getY() - me.getY() >= 3 && Math.hypot(p.getX() - me.getX(), p.getZ() - me.getZ()) <= 6) {
+            say("mace:" + p.getUUID(), 3000, T_READS, "Mace drop: " + p.getName().getString()
+                    + " is above you with a mace. Move sideways now.", Theme.BAD, true);
+        }
+        if (m.has(CoachMode.Flag.SPEAR) && held != null && held.contains("spear")) {
+            say("spear:" + p.getUUID() + ":" + FightTracker.start, 600000, T_READS, p.getName().getString()
+                    + " has a spear out. It out-reaches you: close in fast or stay out of its line.", Theme.INFO, false);
+        }
+    }
+
+    private static void onHealSeen(Player p, Reads r, boolean isOpp, String what, long now) {
+        if (!isOpp || !Prefs.Coach.READS.on()) return;
+        tallyHeals++;
+        int n = r.fightHeals();
+        say("heal:" + p.getUUID() + ":" + n, 0, T_READS, p.getName().getString() + " used " + what
+                + " (" + n + (n == 1 ? " heal" : " heals") + " seen this fight). One fewer left.", Theme.INFO, false);
+        // habit: healing right after you pressure them
+        if (now - FightTracker.lastHitAt < 2500) {
+            if (++healAfterPressure >= 2 && !habitWarned) {
+                habitWarned = true;
+                say("habit:" + p.getUUID(), 0, T_READS, "Habit: they heal right after you pressure them. Expect it and keep the pressure on.", Theme.accent(), false);
+            }
+        }
+    }
+
+    /** Splash potions and pearls, from the projectiles you can see leave a player's hand. */
+    private static void readProjectiles(Minecraft mc, Player me, long now) {
+        AABB box = me.getBoundingBox().inflate(40);
+        List<Entity> seen;
+        try {
+            seen = mc.level.getEntitiesOfClass(Entity.class, box, e -> e instanceof Projectile);
+        } catch (Throwable t) {
+            return;
+        }
+        Set<Integer> live = new HashSet<>();
+        Player opp = FightTracker.active() ? FightTracker.target() : null;
+        for (Entity e : seen) {
+            live.add(e.getId());
+            if (!SEEN_PROJECTILES.add(e.getId())) continue;
+            String type = typeId(e);
+            CoachMode m = mode();
+            boolean pearl = type.equals("minecraft:ender_pearl") && m.has(CoachMode.Flag.PEARL);
+            boolean splash = (type.equals("minecraft:splash_potion") || type.equals("minecraft:lingering_potion") || type.equals("minecraft:potion")) && m.has(CoachMode.Flag.SPLASH);
+            boolean wind = type.equals("minecraft:wind_charge") && m.has(CoachMode.Flag.WIND);
+            if (!pearl && !splash && !wind) continue;
+            if (!(((Projectile) e).getOwner() instanceof Player owner)) continue;
+            // a potion thrown down at your own feet is a heal
+            boolean selfPot = splash && owner.getXRot() >= 50;
+            if (owner == me) {
+                if (selfPot && FightTracker.active()) myHealsUsed++;
+                continue;
+            }
+            if (ignored(owner, me) || owner.isAlliedTo(me)) continue;
+            double d = owner.distanceTo(me);
+            if (!perceivable(me, owner, d) && !me.hasLineOfSight(e)) continue;
+            Reads r = READS.computeIfAbsent(owner.getUUID(), u -> new Reads());
+            boolean isOpp = owner == opp;
+            if (wind) {
+                if (isOpp && Prefs.Coach.READS.on()) say("wind:" + owner.getUUID(), 2000, T_READS, owner.getName().getString()
+                        + " used a wind charge. A mace smash may follow: don't stand under them.", Theme.WARN, false);
+                continue;
+            }
+            if (pearl) {
+                r.pearls++;
+                r.fPearls++;
+                r.lastPearlAt = now;
+                if (isOpp && Prefs.Coach.READS.on()) {
+                    // toward you or away?
+                    var v = e.getDeltaMovement();
+                    double tx = me.getX() - owner.getX(), tz = me.getZ() - owner.getZ();
+                    boolean toward = v.x * tx + v.z * tz > 0;
+                    say("pearl:" + owner.getUUID() + ":" + r.fPearls, 0, T_READS, toward
+                            ? owner.getName().getString() + " pearled in. Be ready where it lands."
+                            : owner.getName().getString() + " pearled away. That pearl is spent: they can't escape that way again right away.",
+                            Theme.INFO, false);
+                }
+            } else {
+                // only count splashes thrown at their own feet (a heal), not ones thrown at you
+                if (!selfPot) continue;
+                r.splashes++;
+                r.fSplashes++;
+                r.lastHealAt = now;
+                onHealSeen(owner, r, isOpp, "a splash potion", now);
+            }
+        }
+        SEEN_PROJECTILES.retainAll(live);
+    }
+
+    /** "minecraft:ender_pearl" and so on; the field names of entity types differ between versions, ids don't. */
+    private static String typeId(Entity e) {
+        try {
+            return String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()));
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    // ------------------------------------------------------------------ terrain
+
+    private static final int[][] DIRS = {{1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}};
+
+    private static void readEdges(Minecraft mc, Player me) {
+        var level = mc.level;
+        int fx = (int) Math.floor(me.getX()), fy = (int) Math.floor(me.getY() + 0.01), fz = (int) Math.floor(me.getZ());
+        int minY = level.getMinY();
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        int worst = E_NONE, worstDist = 0;
+        int[] worstDir = null;
+        for (int[] dir : DIRS) {
+            for (int dist = 1; dist <= 2; dist++) {
+                int x = fx + dir[0] * dist, z = fz + dir[1] * dist;
+                int kind = E_NONE;
+                // lava at your level or just below
+                for (int dy = -1; dy <= 0; dy++) {
+                    if (level.getFluidState(pos.set(x, fy + dy, z)).is(FluidTags.LAVA)) kind = E_LAVA;
+                }
+                if (kind == E_NONE && !solid(level, pos.set(x, fy, z)) && !solid(level, pos.set(x, fy - 1, z))) {
+                    int drop = 0;
+                    boolean landed = false;
+                    for (int y = fy - 1; y >= Math.max(minY, fy - 64); y--) {
+                        BlockState st = level.getBlockState(pos.set(x, y, z));
+                        if (st.getFluidState().is(FluidTags.LAVA)) { kind = E_LAVA; landed = true; break; }
+                        if (solid(level, pos) || !st.getFluidState().isEmpty()) { landed = true; break; }
+                        drop++;
+                    }
+                    if (!landed) kind = E_VOID;
+                    else if (kind == E_NONE && drop >= 5) kind = E_DROP;
+                }
+                if (kind > worst || kind == worst && kind != E_NONE && dist < worstDist) {
+                    worst = kind;
+                    worstDist = dist;
+                    worstDir = dir;
+                }
+                if (kind != E_NONE) break;   // the nearer block in this direction already says it
+            }
+        }
+        edgeKind = worst;
+        edgeDist = worstDist;
+        edgeDir = worstDir == null ? "" : direction(me, fx + 0.5 + worstDir[0] * 2, fz + 0.5 + worstDir[1] * 2);
+        if (worst == E_NONE || !Prefs.Coach.EDGES.on()) return;
+        boolean danger = FightTracker.active() || nearestEnemy != null && nearestEnemyDist <= 8;
+        if (!danger) return;
+        String what = worst == E_VOID ? "Void" : worst == E_LAVA ? "Lava" : "Big drop";
+        say("edge:" + worst, 6000, T_EDGE, what + " " + edgeDir + " (" + worstDist + (worstDist == 1 ? " block" : " blocks")
+                + "). Move the fight away from it before trading.", worst == E_DROP ? Theme.WARN : Theme.BAD, true);
+        if (FightTracker.active() && !edgeWarnedThisFight) {
+            edgeWarnedThisFight = true;
+            tallyEdgeFights++;
+        }
+    }
+
+    private static boolean solid(net.minecraft.world.level.Level level, BlockPos pos) {
+        return !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
+    }
+
+    /** "ahead", "behind you", "to your left", "to your right", from where you're facing. */
+    static String direction(Player me, double x, double z) {
+        double dx = x - me.getX(), dz = z - me.getZ();
+        double yaw = Math.toRadians(me.getYRot());
+        double fx = -Math.sin(yaw), fz = Math.cos(yaw);        // forward
+        double ahead = dx * fx + dz * fz;
+        double right = dx * -fz + dz * fx;                     // right = forward rotated 90 degrees clockwise
+        if (Math.abs(ahead) >= Math.abs(right)) return ahead >= 0 ? "ahead" : "behind you";
+        return right >= 0 ? "to your right" : "to your left";
+    }
+
+    // ------------------------------------------------------------------ during a fight
+
+    /** Called by FightTracker when a fight opens. */
+    public static void onFightStart(Player target) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        fightX = mc.player.getX();
+        fightZ = mc.player.getZ();
+        startHealth = mc.player.getHealth();
+        startArmorPct = myArmorPct;
+        edgeWarnedThisFight = backOffWarned = chaseWarned = habitWarned = false;
+        backOffAt = 0;
+        maxChase = 0;
+        healAfterPressure = 0;
+        higherTicks = fightTicks = 0;
+        myHealsUsed = 0;
+        myPops = 0;
+        thirdName = null;
+        thirdAt = 0;
+        if (System.currentTimeMillis() - lastUnfavouredAt < 10000) tallyUnfavoured++;
+        Reads r = reads(target);
+        if (r != null) r.fightReset();
+        else if (target != null) READS.put(target.getUUID(), new Reads());
+    }
+
+    private static void fightTick(Player me, long now) {
+        Player opp = FightTracker.target();
+        fightTicks++;
+        if (opp != null && !opp.isRemoved() && opp.getY() - me.getY() >= 1.5) higherTicks++;
+        double chase = Math.hypot(me.getX() - fightX, me.getZ() - fightZ);
+        maxChase = Math.max(maxChase, chase);
+
+        if (!Prefs.Coach.DISENGAGE.on()) return;
+        float hp = me.getHealth();
+        boolean behind = FightTracker.taken > FightTracker.hits || FightTracker.advantage() < -0.2;
+        if (!backOffWarned && hp < Prefs.Coach.LOW_HEALTH.i() && behind && FightTracker.taken >= 3) {
+            backOffWarned = true;
+            backOffAt = now;
+            backOffHealth = hp;
+            say("backoff", 0, T_DISENGAGE, String.format("Back off now: %.1f ❤ and losing the trade. Break line of sight, heal, come back.", hp / 2.0),
+                    Theme.BAD, true);
+        }
+        if (backOffWarned && hp >= Prefs.Coach.LOW_HEALTH.i() + 4) backOffWarned = false;  // healed up: may warn again
+        if (!chaseWarned && chase > 24 && FightTracker.direction == FightTracker.Direction.BACKWARD) {
+            chaseWarned = true;
+            say("chase", 0, T_DISENGAGE, "You've chased " + Math.round(chase) + " blocks. Let them go or reset; chasing runs you into others.",
+                    Theme.WARN, false);
+        }
+    }
+
+    /**
+     * Called by FightTracker when a fight is filed. For a loss, works out the decision that most likely led
+     * to it and returns it (also shown in chat and on the panel), or null.
+     */
+    public static String onFightEnd(FightRecord r) {
+        lastFightEndAt = System.currentTimeMillis();
+        if (r.result != FightRecord.LOSS) return null;
+        if (backOffAt > 0) tallyLate++;
+        Minecraft mc = Minecraft.getInstance();
+        String why = review(r, mc.player);
+        if (why != null) {
+            r.review = why;
+            deliverReview(why, r);
+        }
+        return why;
+    }
+
+    private static void deliverReview(String why, FightRecord r) {
+        lastReview = why;
+        lastReviewAt = System.currentTimeMillis();
+        if (!Prefs.Coach.REVIEW.on()) return;
+        say("review:" + lastReviewAt, 0, T_REVIEW, "Why you lost: " + why, Theme.WARN, false);
+        Mc.chat(Component.literal("§5[Vantage Coach] §eWhy you lost" + (r != null ? " vs §f" + r.opponent + "§e" : "")
+                + ": §f" + why + (r != null && r.has3d() ? " §8(watch it back in Fight Logs)" : "")));
+    }
+
+    /** Seconds before now of the oldest history entry matching, or -1. */
+    private static int secondsAgo(long at) { return (int) Math.max(0, (System.currentTimeMillis() - at) / 1000); }
+
+    /**
+     * Names the decision, usually 5-20 seconds before the end, that most likely cost the fight. The first
+     * reason that applies wins; a second one is added when it also clearly applies.
+     */
+    static String review(FightRecord r, Player me) {
+        if (!Prefs.Coach.REVIEW.on() || me == null) return null;
+        long now = System.currentTimeMillis();
+        List<String> reasons = new ArrayList<>();
+
+        // 1. knocked off an edge or into the void / lava
+        int nearEdgeTicks = 0, last5 = Math.min(hCount, 100), voidish = E_NONE;
+        double maxY = -1e9, minY = 1e9;
+        for (int i = 0; i < Math.min(hCount, 200); i++) {
+            int idx = Math.floorMod(hHead - 1 - i, HIST);
+            if (i < last5) {
+                if (hEdge[idx] != E_NONE) { nearEdgeTicks++; voidish = Math.max(voidish, hEdge[idx]); }
+                maxY = Math.max(maxY, hY[idx]);
+                minY = Math.min(minY, hY[idx]);
+            }
+        }
+        boolean fell = maxY - minY >= 6;
+        if (nearEdgeTicks > 0 && fell) {
+            reasons.add((voidish == E_VOID ? "you fought next to the void" : voidish == E_LAVA ? "you fought next to lava" : "you fought on an edge")
+                    + " and got knocked off. Take the fight to open, flat ground first.");
+        }
+
+        // 2. a third player joined
+        if (thirdName != null && r != null && thirdAt >= r.start && thirdClosest <= 10) {
+            reasons.add(thirdName + " joined " + secondsAgo(thirdAt) + " s before the end. When a third player shows up, back off and let them fight each other.");
+        }
+
+        // 3. took the fight while behind
+        if (r != null && startHealth > 0 && startHealth < Prefs.Coach.LOW_HEALTH.i()) {
+            reasons.add(String.format("you took this fight at %.1f ❤. Heal or reset before engaging.", startHealth / 2.0));
+        } else if (r != null && startArmorPct >= 0 && startArmorPct < Prefs.Coach.LOW_ARMOR.i()) {
+            reasons.add("you took this fight with worn armour (" + startArmorPct + "%). Regear before engaging.");
+        }
+
+        // 4. stayed in after the moment to leave
+        if (r != null && backOffAt > 0 && now - backOffAt >= 2000) {
+            reasons.add(String.format("%d s before the end you were at %.1f ❤ and losing the trade. That was the moment to back off.",
+                    secondsAgo(backOffAt), backOffHealth / 2.0));
+        }
+
+        // 5. chased too far
+        if (r != null && maxChase > 24) {
+            reasons.add("you chased " + Math.round(maxChase) + " blocks from where it started. Long chases pull you into bad spots.");
+        }
+
+        // 6. out-healed
+        Reads rd = r != null ? reads(FightTracker.target()) : null;
+        if (rd != null && mode().heals() && rd.fightHeals() >= 2 && myHealsUsed == 0) {
+            reasons.add("they healed " + rd.fightHeals() + " times and you never did. Heal between exchanges, not after.");
+        }
+
+        // 6b. totems
+        if (r != null && mode().has(CoachMode.Flag.TOTEM) && myPops >= 2 && (rd == null || rd.fPops == 0)) {
+            reasons.add("you popped " + myPops + " totems and they popped none. Reset after your first pop instead of trading on.");
+        }
+
+        // 7. high ground
+        if (r != null && fightTicks > 40 && higherTicks * 2 > fightTicks) {
+            reasons.add("they held the high ground most of the fight. Get level or higher before trading.");
+        }
+
+        if (reasons.isEmpty()) {
+            if (r == null) return "no clear decision stood out. Check where the hits came from in your recording.";
+            return "no decision stood out: you landed " + r.hitsDealt + " hits and took " + r.taken
+                    + ". This one came down to mechanics.";
+        }
+        String out = cap(reasons.get(0));
+        if (reasons.size() > 1) out += " Also: " + reasons.get(1);
+        return out;
+    }
+
+    private static String cap(String s) { return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1); }
+
+    // ------------------------------------------------------------------ for the panel
+
+    public static String focusName() { return Prefs.Coach.FOCUS_NAMES[Prefs.Coach.FOCUS.i()]; }
+
+    /** The session tally for the current focus, or null when focusing on everything. */
+    public static String focusTally() {
+        return switch (Prefs.Coach.FOCUS.i()) {
+            case T_READS -> tallyHeals + " heals counted";
+            case T_EDGE -> tallyEdgeFights + (tallyEdgeFights == 1 ? " fight" : " fights") + " by an edge";
+            case T_ENGAGE -> tallyUnfavoured + " unfavoured " + (tallyUnfavoured == 1 ? "fight" : "fights") + " taken";
+            case T_THIRD -> tallyThird + " third " + (tallyThird == 1 ? "player" : "players") + " spotted";
+            case T_DISENGAGE -> tallyLate + " late " + (tallyLate == 1 ? "exit" : "exits");
+            default -> null;
+        };
+    }
+
+    /** Demo prompts for the HUD editor and menu previews. */
+    public static List<Prompt> demoPrompts() {
+        long now = System.currentTimeMillis();
+        return List.of(new Prompt("Opponent pearled away. That pearl is spent.", Theme.INFO, now - 1000, T_READS, 600000),
+                new Prompt("Void behind you (1 block). Move the fight away from it.", Theme.BAD, now - 1000, T_EDGE, 600000));
+    }
+}

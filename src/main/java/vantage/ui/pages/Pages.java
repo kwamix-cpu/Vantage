@@ -12,6 +12,7 @@ public final class Pages {
     public static final Page CROSSHAIR = new CrosshairPage();
     public static final Page COMBAT = new CombatPage();
     public static final Page HITREG = new HitRegPage();
+    public static final Page COACH = new CoachPage();
     // after the fight
     public static final Page FIGHT_LOGS = new FightLogsPage();
     public static final Page REPLAY = new ReplayPage();
@@ -25,7 +26,7 @@ public final class Pages {
 
     private Pages() {}
 
-    public static List<Page> main() { return List.of(OVERVIEW, HUD, CROSSHAIR, COMBAT, HITREG, FIGHT_LOGS, REPLAY, APPEARANCE, GENERAL); }
+    public static List<Page> main() { return List.of(OVERVIEW, HUD, CROSSHAIR, COMBAT, HITREG, COACH, FIGHT_LOGS, REPLAY, APPEARANCE, GENERAL); }
 
     public static boolean startsGroup(Page p) { return GROUP_LABELS.containsKey(p); }
 

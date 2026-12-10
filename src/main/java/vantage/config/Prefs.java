@@ -17,6 +17,7 @@ public final class Prefs {
         Opponents.REMINDERS.get();
         Replay.CAPTURE_CHUNKS.get();
         Share.PAGE_URL.get();
+        Coach.FOCUS.get();
     }
 
     private static String pct(int v) { return v + "%"; }
@@ -223,5 +224,36 @@ public final class Prefs {
     public static final class Share {
         public static final TextOption PAGE_URL = new TextOption("share.pageUrl", "Stats page address",
                 "Where shared links open. Empty: Vantage's own stats page. Set with /vantage site <address>.", "");
+    }
+
+    /** Live coaching (Coach page). Only reads what you could see or hear yourself. */
+    public static final class Coach {
+        public static final String[] FOCUS_NAMES = {"Everything", "Count their heals", "Never fight on an edge",
+                "Only favoured fights", "Watch for third players", "Disengage early"};
+        public static final ChoiceOption MODE = new ChoiceOption("coach.mode", "Gamemode",
+                "What you're playing. Picks which reads and tips the coach gives (heals, totems, pearls, mace drops...)",
+                0, vantage.coach.CoachMode.labels());
+        public static final ChoiceOption FOCUS = new ChoiceOption("coach.focus", "Focus this session",
+                "Train one habit at a time: only that kind of prompt shows, with a tally for the session", 0, FOCUS_NAMES);
+        public static final BoolOption READS = new BoolOption("coach.reads", "Opponent reads",
+                "Prompts when you see the opponent eat, drink, splash a potion or throw a pearl, with a running count", true);
+        public static final BoolOption ENGAGE = new BoolOption("coach.engage", "Check before fighting",
+                "Warns when a player comes at you while your health or armour is low, or they hold the high ground", true);
+        public static final BoolOption EDGES = new BoolOption("coach.edges", "Edges, void and lava",
+                "Warns when a fight drifts next to a big drop, the void or lava", true);
+        public static final BoolOption THIRD = new BoolOption("coach.third", "Third players",
+                "Warns when another player you can see or hear comes toward your fight", true);
+        public static final BoolOption DISENGAGE = new BoolOption("coach.disengage", "Back off early",
+                "Tells you to reset while it's still possible: losing the trade at low health, or chasing too far", true);
+        public static final BoolOption REVIEW = new BoolOption("coach.review", "Review after a loss",
+                "After a lost fight, names the decision that most likely led to it, in chat, on the panel and in Fight Logs", true);
+        public static final IntOption LOW_HEALTH = new IntOption("coach.lowHealth", "Low health",
+                "Below this much health a fight is not in your favour", 12, 4, 18, 1, v -> String.format("%.1f \u2764", v / 2.0));
+        public static final IntOption LOW_ARMOR = new IntOption("coach.lowArmor", "Worn armour",
+                "A piece of your armour below this durability counts as worn", 15, 5, 50, 5, v -> v + "%");
+        public static final IntOption THIRD_RANGE = new IntOption("coach.thirdRange", "Third player range",
+                "How close another player must be to count as joining your fight", 20, 8, 40, 2, v -> v + " blocks");
+        public static final BoolOption SOUND = new BoolOption("coach.sound", "Warning sound",
+                "A short sound with red warnings (edge, void, third player, back off)", true);
     }
 }
