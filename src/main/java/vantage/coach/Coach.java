@@ -238,7 +238,7 @@ public final class Coach {
      */
     private static boolean liveTip(String key) {
         return key.equals("zone") || key.startsWith("urgent:") || key.startsWith("air:in") || key.startsWith("read:")
-                || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs");
+                || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs") || key.startsWith("jr:");
     }
 
     /** Prompts still on screen, newest first. */
@@ -847,6 +847,26 @@ public final class Coach {
 
 
     /**
+     * Whether to jump reset the hits coming in. Resetting keeps you close (good when you want to trade back);
+     * taking the knockback, or a flyout, buys distance (good when you're behind or low).
+     */
+    private static void jumpResetStrategy(Player me, long now, int mom, float hp, boolean critHit) {
+        if (edgeKind != E_NONE) {
+            say("jr:edge", 6000, T_MECH, "Jump reset every hit here: you're next to an edge and the knockback could carry you off.", Theme.BAD, true);
+        } else if (hp <= 6 && mom < 0) {
+            say("jr:low", 8000, T_MECH, "Don't jump reset now: let the knockback carry you out (or flyout), then rebuild your spacing.", Theme.WARN, false);
+        } else if (airHitsTaken >= 2 && FightTracker.resetsTried >= 3) {
+            say("jr:mix", 12000, T_MECH, "They're timing their hits around your resets. Mix it up: reset only every other hit.", Theme.WARN, false);
+        } else if (critHit) {
+            say("jr:crit", 8000, T_MECH, "Crits knock you further: reset these, then back out with S before their next jump.", Theme.WARN, false);
+        } else if (oppCombo == 2) {
+            say("jr:combo", 8000, T_MECH, "They're starting a combo. Reset the next hit to stop it before it builds.", Theme.WARN, false);
+        } else if (oppCombo == 1 && mom >= 0 && spacing >= 0 && spacing <= 3.0) {
+            say("jr:trade", 12000, T_MECH, "Even trade: reset their hit to stay in range and hit back first.", Theme.INFO, false);
+        }
+    }
+
+    /**
      * What to do at the distance you're at right now. The zone has to hold for a third of a second before
      * it counts, so walking through a zone doesn't trigger it.
      */
@@ -1051,6 +1071,9 @@ public final class Coach {
                 && now - FightTracker.lastHitAt > 1500 && now - lastTakenAt > 1500) {
             say("read:wait", 15000, T_MECH, "They're waiting at range. Bait: step in and s-tap out to draw their swing, then hit.", Theme.INFO, false);
         }
+
+        // when to jump reset, judged on the hit you just took
+        if (newTaken > 0) jumpResetStrategy(me, now, mom, hp, oppCrits > 0 && oppCritRun > 0);
 
         // you got hit in the air (jumping into them, not a jump reset)
         if (newTaken > 0 && meWasAirborne) {
