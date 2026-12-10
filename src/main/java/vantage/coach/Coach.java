@@ -183,10 +183,8 @@ public final class Coach {
 
     // ------------------------------------------------------------------ prompts
 
-    private static boolean topicOn(int topic) {
-        int focus = Prefs.Coach.FOCUS.i();
-        return focus == 0 || topic == T_REVIEW || focus == topic;
-    }
+    /** Only the coaching that fits the gamemode you picked. */
+    private static boolean topicOn(int topic) { return mode().covers(topic); }
 
     /**
      * Shows a prompt, without spamming: a cooldown of 0 means once per key; otherwise the key's family (the key
@@ -1103,19 +1101,8 @@ public final class Coach {
 
     public static String focusName() { return Prefs.Coach.FOCUS_NAMES[Prefs.Coach.FOCUS.i()]; }
 
-    /** The session tally for the current focus, or null when focusing on everything. */
-    public static String focusTally() {
-        return switch (Prefs.Coach.FOCUS.i()) {
-            case T_READS -> tallyHeals + " heals counted";
-            case T_EDGE -> tallyEdgeFights + (tallyEdgeFights == 1 ? " fight" : " fights") + " by an edge";
-            case T_ENGAGE -> tallyUnfavoured + " unfavoured " + (tallyUnfavoured == 1 ? "fight" : "fights") + " taken";
-            case T_THIRD -> tallyThird + " third " + (tallyThird == 1 ? "player" : "players") + " spotted";
-            case T_DISENGAGE -> tallyLate + " late " + (tallyLate == 1 ? "exit" : "exits");
-            case T_MECH -> FightTracker.active() ? "resets " + FightTracker.resetsOk + "/" + FightTracker.resetsTried
-                    + " · crits " + FightTracker.crits : "sword mechanics";
-            default -> null;
-        };
-    }
+    /** No separate focus any more: picking a gamemode turns on everything for it. */
+    public static String focusTally() { return null; }
 
     /** Demo prompts for the HUD editor and menu previews. */
     public static List<Prompt> demoPrompts() {

@@ -3,74 +3,174 @@ package vantage.coach;
 import vantage.config.Prefs;
 
 /**
- * The gamemode you're being coached for. Each one switches on the reads that matter there (heals,
- * totems, pearls, mace drops...) and carries a few tips for the Coach page and the panel.
+ * The gamemode you're being coached for. Each mode turns on only the coaching that fits it (the live
+ * reads of what you see, and which kinds of advice), and carries its own techniques, advice and
+ * strategy for the Coach page.
  */
 public enum CoachMode {
-    SWORD("Sword", 0, "Sword: reads combos, crits, resets, spacing, strafing and aim on both sides, and tells you what to do.",
-            "Getting comboed: jump reset, hold S and strafe out, or flyout; don't swing back into it.",
-            "Getting crit: back out with S as they jump, or hit them first in the air.",
-            "They jump reset a lot: delay your hits and pick them as they land.",
-            "W-tap between hits, s-tap when they rush in, strafe both ways so you're hard to track."),
-    AXE("Axe", Flag.SHIELD, "Axe and shield: watch their shield and punish it.",
-            "When they raise a shield, hit it with your axe to disable it.",
-            "Keep your own shield up while they charge; drop it to swing.",
-            "Back off after a disable is used on you: your shield is out for 5 s."),
-    NETH_POT("Neth Pot", Flag.SPLASH | Flag.PEARL | Flag.GAP, "Count their pots: a player out of pots loses the long fight.",
-            "Every splash you see is one fewer heal for them.",
-            "Pot when you have space, not mid-combo: run, break line of sight, then splash.",
-            "A pearl away means they can't escape that way again right away."),
-    DIA_POT("Dia Pot", Flag.SPLASH | Flag.PEARL | Flag.GAP, "Diamond pot: armour breaks slower, so heals and pearls decide it.",
-            "Count their pots and pearls; push when both are low.",
-            "Pot after you've made distance, never while they're hitting you.",
-            "Disengage at half health with pots left: you can reset, they can't punish."),
-    CRYSTAL("Crystal", Flag.TOTEM | Flag.GAP | Flag.PEARL, "Crystal: totem pops and positioning decide fights.",
-            "Count their totem pops. Pressure right after a pop, while they re-totem.",
-            "Never stand in the open next to their obsidian.",
-            "Watch your own armour: swap out before a piece breaks."),
-    SMP("SMP", Flag.GAP | Flag.PEARL | Flag.TOTEM | Flag.SHIELD | Flag.MACE | Flag.WIND, "SMP: third parties, totems and terrain matter as much as the fight.",
-            "Check who else is around before you engage.",
-            "Count their gaps and totem pops.",
-            "Fight near cover; never chase into unloaded or unknown terrain."),
-    DIA_SMP("Dia SMP", Flag.GAP | Flag.PEARL | Flag.TOTEM | Flag.SHIELD | Flag.SPLASH, "Diamond SMP: gear is even, so resources and timing win.",
-            "Track their gaps, pots and pearls.",
-            "Shield up when they charge; axe their shield when they turtle.",
-            "Leave a losing fight early: you keep your gear, they waste theirs."),
-    MACE("Mace", Flag.MACE | Flag.WIND | Flag.GAP | Flag.PEARL | Flag.TOTEM, "Mace: the drop is the fight. Watch who's above whom.",
-            "Never stand still under a player holding a mace.",
-            "A wind charge often means a smash is coming.",
-            "Get height first: the higher player controls the fight."),
-    SPEAR_MACE("Spear Mace", Flag.MACE | Flag.WIND | Flag.SPEAR | Flag.GAP | Flag.PEARL | Flag.TOTEM, "Spear and mace: watch range and height together.",
-            "Their spear out-reaches your sword: close in fast or stay out of its line.",
-            "Never stand still under a player holding a mace.",
-            "A wind charge often means a smash is coming."),
-    UHC("UHC", Flag.GAP | Flag.PEARL | Flag.SHIELD, "UHC: no natural regen, so every heart and golden apple counts.",
-            "Count their golden apples and heads.",
-            "Don't trade when you're lower; rod or bow them and reset.",
-            "Mind lava and water buckets, and third players at the edges of the border."),
-    BEDWARS("Bedwars / Skywars", Flag.GAP | Flag.PEARL, "Bridging modes: the void is the biggest killer.",
-            "Never fight on a one-block bridge if you can avoid it.",
-            "Watch for players crossing to you and third parties from other islands.",
-            "Take fights on your island, near blocks you can place.");
+    SWORD("Sword", 0, cover(Coach.T_MECH, Coach.T_EDGE),
+            "Duels with no heals: spacing, combos, crits and knockback decide it.",
+            techniques(
+                    "Spacing|3-block hit: hit at the very edge of reach as they step in; they can't hit back from there.",
+                    "Spacing|W-tap: let go of W for a moment between hits so every hit is a sprint hit.",
+                    "Spacing|S-tap: tap S after your hit when they rush in, so they walk into your next one.",
+                    "Spacing|Hold S: when you're being comboed or they rush you, hold S to make them over-run you.",
+                    "Spacing|Sprint cut: stop sprinting at the right moment to change your knockback and spacing.",
+                    "Knockback|Jump reset: jump the moment you're hit to cut the knockback.",
+                    "Knockback|Flyout: press S and jump as you're hit to fly far back for spacing.",
+                    "Crits|Crit: jump and hit on the way down when you get a free hit.",
+                    "Crits|Standing crit: crit from a standstill instead of running in.",
+                    "Crits|Double crit: land two crits back to back.",
+                    "Crits|No-KB crit: a crit without sprint knockback, so they stay close for your next hit.",
+                    "Crits|P-crit: a crit timed perfectly as they step into your range.",
+                    "Crits|S-crit: tap S to back off, then crit them as they come in.",
+                    "Hit timing|Hit select: choose when to hit instead of spamming; time one hit as they step in.",
+                    "Hit timing|Pick hits: only swing when they can't hit back.",
+                    "Hit timing|Double hits: two quick hits in a row when they're stuck in range.",
+                    "Hit timing|Delay hits: against a player who jump resets a lot, let them jump, then hit as they land.",
+                    "Combos|Uppercut: hit them upward as they jump in, to start a combo from below.",
+                    "Movement|Strafing: strafe to mess with their aim, and switch sides so it isn't predictable.",
+                    "Movement|Hit deflect: move or turn as they swing so their hit lands badly.",
+                    "Aim|Aiming: track their chest as they strafe so you don't miss hits."),
+            advice("Getting comboed: jump reset, hold S and strafe out, or flyout. Don't swing back into it.",
+                    "Getting crit: back out with S as they jump, or uppercut them while they're in the air.",
+                    "They jump reset a lot: delay your hits and pick them as they land.",
+                    "They rush in after your hit: s-tap.",
+                    "Missing in range: track their chest instead of flicking."),
+            strategy("Take the first hit, then hold the combo with w-taps.",
+                    "Keep about 3 blocks; make them walk into your range.",
+                    "Strafe both ways; one-way strafing is easy to read.",
+                    "Stay off the edge of the arena; knockback ends rounds.")),
+    AXE("Axe", Flag.SHIELD, cover(Coach.T_READS, Coach.T_EDGE),
+            "Axe and shield: punish their shield, protect yours.",
+            techniques("Shield|Shield disable: hit their raised shield with your axe.",
+                    "Shield|Shield timing: raise it as they charge, drop it to swing."),
+            advice("They're shielding: switch to your axe and disable it, or wait it out.",
+                    "Your shield got disabled: back off for 5 s until it's back."),
+            strategy("Bait their swing with your shield, then punish the cooldown.",
+                    "Don't swing into a raised shield with your sword.")),
+    NETH_POT("Neth Pot", Flag.SPLASH | Flag.PEARL | Flag.GAP, cover(Coach.T_READS, Coach.T_DISENGAGE, Coach.T_EDGE),
+            "Netherite pot: count their pots; a player out of pots loses the long fight.",
+            techniques("Healing|Pot with space: run, break line of sight, then splash at your feet.",
+                    "Movement|Pearl to reset, not as a last second escape."),
+            advice("Every splash you see is one fewer heal for them.",
+                    "A pearl away means they can't escape that way again right away.",
+                    "Back off early at half health while you still have pots."),
+            strategy("Win the pot count, then force the fight.",
+                    "Make them pot under pressure; it wastes their heals.")),
+    DIA_POT("Dia Pot", Flag.SPLASH | Flag.PEARL | Flag.GAP, cover(Coach.T_READS, Coach.T_DISENGAGE, Coach.T_EDGE),
+            "Diamond pot: armour breaks sooner, so heals, pearls and timing decide it.",
+            techniques("Healing|Pot with space: run, break line of sight, then splash at your feet.",
+                    "Movement|Pearl to reset, not to chase."),
+            advice("Count their pots and pearls; push when both are low.",
+                    "Back off at half health with pots left; you can reset, they can't punish."),
+            strategy("Trade efficiently: don't pot after every hit.",
+                    "Watch your armour; a broken piece loses the fight.")),
+    CRYSTAL("Crystal", Flag.TOTEM | Flag.GAP | Flag.PEARL, cover(Coach.T_READS, Coach.T_ENGAGE, Coach.T_DISENGAGE, Coach.T_EDGE),
+            "Crystal: totem pops and positioning decide fights.",
+            techniques("Totems|Re-totem straight after a pop.",
+                    "Movement|Pearl out of a bad position, not to chase."),
+            advice("Count their totem pops and pressure right after one.",
+                    "Never stand in the open next to their obsidian.",
+                    "Swap out before an armour piece breaks."),
+            strategy("Take fights from cover and height.",
+                    "Leave when you're down a totem and they aren't.")),
+    SMP("SMP", Flag.GAP | Flag.PEARL | Flag.TOTEM | Flag.SHIELD | Flag.MACE | Flag.WIND,
+            cover(Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
+            "SMP: third parties, totems and terrain matter as much as the fight.",
+            techniques("Shield|Shield up against charges; axe their shield.",
+                    "Movement|Pearl to reset; keep one for escaping."),
+            advice("Check who else is around before you engage.",
+                    "Count their gaps and totem pops.",
+                    "Back off when a third player shows up."),
+            strategy("Fight near cover; never chase into unknown terrain.",
+                    "Only take fights you're favoured in: health, gear, height, nobody else near.")),
+    DIA_SMP("Dia SMP", Flag.GAP | Flag.PEARL | Flag.TOTEM | Flag.SHIELD | Flag.SPLASH,
+            cover(Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
+            "Diamond SMP: gear is even, so resources and timing win.",
+            techniques("Shield|Shield up as they charge; axe their shield when they turtle.",
+                    "Healing|Pot or gap after making distance, not mid-trade."),
+            advice("Track their gaps, pots and pearls.",
+                    "Back off when a third player shows up."),
+            strategy("Leave a losing fight early: you keep your gear, they waste theirs.",
+                    "Fight near cover and your teammates.")),
+    MACE("Mace", Flag.MACE | Flag.WIND | Flag.GAP | Flag.PEARL | Flag.TOTEM,
+            cover(Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
+            "Mace: the drop is the fight. Watch who's above whom.",
+            techniques("Mace|Wind charge up, then drop with the mace.",
+                    "Movement|Sidestep a smash instead of standing still."),
+            advice("Never stand still under a player holding a mace.",
+                    "A wind charge often means a smash is coming."),
+            strategy("Get height first: the higher player controls the fight.",
+                    "Fight away from open sky where they can launch freely.")),
+    SPEAR_MACE("Spear Mace", Flag.MACE | Flag.WIND | Flag.SPEAR | Flag.GAP | Flag.PEARL | Flag.TOTEM,
+            cover(Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
+            "Spear and mace: watch range and height together.",
+            techniques("Spear|Close in fast on a spear; stay out of its line.",
+                    "Mace|Wind charge up, then drop with the mace."),
+            advice("Their spear out-reaches your sword.",
+                    "Never stand still under a player holding a mace.",
+                    "A wind charge often means a smash is coming."),
+            strategy("Control height and distance: spear at range, mace from above.")),
+    UHC("UHC", Flag.GAP | Flag.PEARL | Flag.SHIELD,
+            cover(Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
+            "UHC: no natural regen, so every heart and golden apple counts.",
+            techniques("Openers|Rod or bow to open, then sword.",
+                    "Escapes|Block up or bucket to break a bad fight."),
+            advice("Count their golden apples and heads.",
+                    "Don't trade when you're lower; reset instead.",
+                    "Mind lava and third players near the border."),
+            strategy("Take fights you're favoured in and let others fight first.",
+                    "Keep your gap count higher than theirs.")),
+    BEDWARS("Bedwars / Skywars", Flag.GAP | Flag.PEARL,
+            cover(Coach.T_EDGE, Coach.T_THIRD, Coach.T_ENGAGE, Coach.T_READS, Coach.T_DISENGAGE),
+            "Bridging modes: the void is the biggest killer.",
+            techniques("Void|Place a block under you when knocked toward the void.",
+                    "Void|Pearl back if you're knocked off with one."),
+            advice("Never fight on a one-block bridge if you can avoid it.",
+                    "Watch for players crossing to you and from other islands."),
+            strategy("Take fights on your island, near blocks you can place.",
+                    "Let other teams fight first, then clean up."));
 
-    /** What a mode cares about. */
+    /** What a mode reads: the items and actions that matter in it. */
     public static final class Flag {
         public static final int GAP = 1, DRINK = 2, SPLASH = 4, PEARL = 8, TOTEM = 16, SHIELD = 32, MACE = 64, WIND = 128, SPEAR = 256;
         private Flag() {}
     }
 
     public final String label, summary;
-    public final String[] tips;
+    /** "Group|text" entries, shown under their group on the Coach page. */
+    public final String[] techniques;
+    public final String[] advice, strategy;
     public final int flags;
+    private final int topics;
 
-    CoachMode(String label, int flags, String summary, String... tips) {
+    CoachMode(String label, int flags, int topics, String summary, String[][] techniques, String[][] advice, String[][] strategy) {
         this.label = label;
         this.flags = flags | (flags & Flag.GAP) / Flag.GAP * Flag.DRINK;  // gapple modes also count drunk potions
+        this.topics = topics;
         this.summary = summary;
-        this.tips = tips;
+        this.techniques = techniques[0];
+        this.advice = advice[0];
+        this.strategy = strategy[0];
     }
 
+    private static int cover(int... topics) {
+        int m = 0;
+        for (int t : topics) m |= 1 << t;
+        return m;
+    }
+
+    private static String[][] techniques(String... s) { return new String[][]{s}; }
+
+    private static String[][] advice(String... s) { return new String[][]{s}; }
+
+    private static String[][] strategy(String... s) { return new String[][]{s}; }
+
     public boolean has(int flag) { return (flags & flag) != 0; }
+
+    /** Does this mode get this kind of live coaching? The loss review always applies. */
+    public boolean covers(int topic) { return topic == Coach.T_REVIEW || (topics & 1 << topic) != 0; }
 
     public boolean heals() { return has(Flag.GAP) || has(Flag.SPLASH) || has(Flag.DRINK); }
 
