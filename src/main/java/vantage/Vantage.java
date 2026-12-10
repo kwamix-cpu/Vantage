@@ -70,7 +70,6 @@ public class Vantage implements ModInitializer {
         ClientTickEvents.START_CLIENT_TICK.register(mc -> {
             try {
                 vantage.session.SessionPlayer.tick(mc);
-                vantage.session.SessionHud.keys(mc);
             } catch (Throwable t) {
                 LOG.warn("Session replay tick failed", t);
             }

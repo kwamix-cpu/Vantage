@@ -9,9 +9,11 @@
     "FovMixin",
     "LivingEntityMixin",
     "MinecraftAttackMixin",
+    "SessionCameraMixin",
     "SessionConnectionMixin",
     "SessionMinecraftAccessor",
     "SessionPlayerInfoAccessor",
+    "SessionRemotePlayerMixin",
     "SessionSpectatorMixin"
   ],
   "injectors": {
