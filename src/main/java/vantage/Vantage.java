@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
@@ -39,6 +40,7 @@ public class Vantage implements ModInitializer {
 
     private static KeyMapping openKey;
     private static KeyMapping crosshairKey;
+    private static KeyMapping recordKey;
 
     /** What to open a few ticks from now: chat closes itself after a command, so screens wait for it. */
     private enum Pending { NONE, MENU, EDITOR, REPLAY }
@@ -59,6 +61,7 @@ public class Vantage implements ModInitializer {
 
         openKey = Hooks.key("Open Vantage", 260); // Insert
         crosshairKey = Hooks.key("Toggle custom crosshair", -1); // unbound until you pick a key
+        recordKey = Hooks.key("Start / stop recording", 298); // F9
 
         ClientTickEvents.END_CLIENT_TICK.register(Vantage::tick);
         // Before the world ticks, so the replay fighters move in step with real entities
@@ -117,6 +120,13 @@ public class Vantage implements ModInitializer {
             if (screen instanceof TitleScreen) {
                 Button button = Button.builder(Component.literal("Vantage"), b -> Mc.setScreen(new MenuScreen())).bounds(4, 4, 64, 20).build();
                 Hooks.addButton(screen, button);
+            } else if (screen instanceof PauseScreen && client.level != null && vantage.session.SessionPlayer.active() == null) {
+                // Record / Stop right where you'd look for it
+                Button button = Button.builder(recordLabel(), b -> {
+                    toggleRecording();
+                    b.setMessage(recordLabel());
+                }).bounds(4, 4, 110, 20).build();
+                Hooks.addButton(screen, button);
             }
         });
 
@@ -150,6 +160,19 @@ public class Vantage implements ModInitializer {
         worldReplayWait = 0;
     }
 
+    private static Component recordLabel() {
+        return Component.literal(vantage.session.SessionRecorder.recording()
+                ? "\u25a0 Stop recording" : "\u25cf Record");
+    }
+
+    /** Starts or stops a session recording and says what happened. */
+    public static void toggleRecording() {
+        boolean was = vantage.session.SessionRecorder.recording();
+        String msg = vantage.session.SessionRecorder.toggle();
+        boolean ok = was != vantage.session.SessionRecorder.recording();
+        Mc.chat(Component.literal((ok ? "\u00a7a" : "\u00a7c") + "[Vantage] " + msg));
+    }
+
     private static void say(Minecraft mc, String msg) {
         Mc.chat(Component.literal("§c[Vantage] " + msg));
     }
@@ -169,6 +192,9 @@ public class Vantage implements ModInitializer {
         Settings.saveIfDirty();
         if (pending != Pending.NONE && --pendingTicks <= 0 && Mc.screen() == null) openPending(mc);
         while (crosshairKey.consumeClick()) Prefs.Crosshair.ENABLED.toggle();
+        while (recordKey.consumeClick()) {
+            if (mc.level != null && vantage.session.SessionPlayer.active() == null) toggleRecording();
+        }
         while (openKey.consumeClick()) {
             if (Mc.screen() instanceof Replay3DScreen) continue;
             if (Mc.screen() == null) Mc.setScreen(new MenuScreen());

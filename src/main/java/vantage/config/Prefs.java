@@ -206,13 +206,10 @@ public final class Prefs {
                 "Draw both fighters' hitboxes in the 3D replay (B while watching)", true);
         public static final BoolOption REACH_LINES = new BoolOption("replay.reachLines", "Reach lines",
                 "On each hit, a line from the attacker's eyes to the closest point they could reach, with the distance", true);
-        public static final ChoiceOption RECORD_MODE = new ChoiceOption("replay.recordMode", "What to record",
-                "Each fight: a short 3D replay of every fight. Whole session: also records everything you see from joining a world or server until you leave, to watch back in its own replay world. Starts from your next join.",
-                0, "Each fight", "Whole session");
-        public static final IntOption SESSION_STORAGE = new IntOption("replay.sessionStorage", "Session storage",
-                "The most disk space whole-session recordings may use; the oldest are deleted past this", 10, 1, 100, 1, v -> v + " GB");
+        public static final IntOption SESSION_STORAGE = new IntOption("replay.sessionStorage", "Recording storage",
+                "The most disk space recordings may use; the oldest are deleted past this", 10, 1, 100, 1, v -> v + " GB");
         public static final BoolOption SESSION_BADGE = new BoolOption("replay.sessionBadge", "Recording badge",
-                "Show a small REC badge with the time while a whole session is being recorded", true);
+                "Show a small REC badge with the time while you are recording", true);
         public static final IntOption KEPT = new IntOption("replay.kept", "Replays kept",
                 "Older fights keep their stats but lose their replay", 30, 5, 150, 5, v -> v + " fights");
         public static final ChoiceOption VIDEO_FPS = new ChoiceOption("replay.videoFps", "Video frame rate",

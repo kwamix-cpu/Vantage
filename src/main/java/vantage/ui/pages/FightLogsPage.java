@@ -7,17 +7,19 @@ import vantage.ui.Page;
 import vantage.ui.Theme;
 import vantage.ui.Widgets;
 
-/** Everything you've logged: your saved fights, and the opponents you've met. */
+/** Everything you've logged: your saved fights, the opponents you've met, and your gameplay recordings. */
 public final class FightLogsPage extends Page {
-    static final int FIGHTS = 0, OPPONENTS = 1;
+    static final int FIGHTS = 0, OPPONENTS = 1, RECORDINGS = 2;
     private static int tab = FIGHTS;
-    private static final Page FIGHTS_TAB = new FightsPage(), OPPONENTS_TAB = new OpponentsPage();
+    private static final Page FIGHTS_TAB = new FightsPage(), OPPONENTS_TAB = new OpponentsPage(), RECORDINGS_TAB = new RecordingsPage();
+
+    private static Page current() { return tab == FIGHTS ? FIGHTS_TAB : tab == OPPONENTS ? OPPONENTS_TAB : RECORDINGS_TAB; }
 
     @Override public String title() { return "Fight Logs"; }
 
     @Override public Theme.Icon icon() { return Theme.Icon.FILM; }
 
-    @Override public String subtitle() { return (tab == FIGHTS ? FIGHTS_TAB : OPPONENTS_TAB).subtitle(); }
+    @Override public String subtitle() { return current().subtitle(); }
 
     /** Opens the page on a tab (from the overview's quick actions). */
     static void open(MenuScreen s, int t) {
@@ -26,9 +28,10 @@ public final class FightLogsPage extends Page {
     }
 
     @Override public void build(MenuScreen s, Layout l) {
-        String[] tabs = {"Fights (" + Store.fights().size() + ")", "Opponents (" + Store.opponentCount() + ")"};
+        String[] tabs = {"Fights (" + Store.fights().size() + ")", "Opponents (" + Store.opponentCount() + ")",
+                "Recordings (" + vantage.session.SessionFiles.list().size() + ")"};
         l.add(new Widgets.Chips(tabs, () -> tab, i -> { tab = i; s.requestRebuild(); }));
         l.gap(6);
-        (tab == FIGHTS ? FIGHTS_TAB : OPPONENTS_TAB).build(s, l);
+        current().build(s, l);
     }
 }

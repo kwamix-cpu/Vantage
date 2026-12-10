@@ -20,6 +20,10 @@ public final class SessionRecorder {
 
     public static void tick(Minecraft mc) {}
 
+    public static String toggle() { return start(); }
+
+    public static String start() { return "Recording needs the Minecraft 26.2 build of Vantage for now."; }
+
     public static void stop() {}
 
     public static void shutdown() {}

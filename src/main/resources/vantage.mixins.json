@@ -11,6 +11,7 @@
     "MinecraftAttackMixin",
     "SessionConnectionMixin",
     "SessionMinecraftAccessor",
+    "SessionPlayerInfoAccessor",
     "SessionSpectatorMixin"
   ],
   "injectors": {
