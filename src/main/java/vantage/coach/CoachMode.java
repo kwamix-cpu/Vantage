@@ -185,7 +185,7 @@ public enum CoachMode {
                     "Use your reaction time: the farther the approach, the earlier you need to be ready.",
                     "Watch your HP per hit: if theirs hurt more, stop trading and win on spacing and deflections.",
                     "Once you're ahead on HP, play safe and close it out; don't give back a combo.")),
-    AXE("Axe", Flag.SHIELD, cover(Coach.T_READS, Coach.T_EDGE),
+    AXE("Axe", Flag.SHIELD, cover(Coach.T_MECH, Coach.T_READS, Coach.T_EDGE),
             "Axe and shield: punish their shield, protect yours.",
             techniques("Shield|Shield disable: hit their raised shield with your axe.",
                     "Shield|Shield timing: raise it as they charge, drop it to swing."),
@@ -197,7 +197,7 @@ public enum CoachMode {
                     "Don't swing into a raised shield with your sword.",
                     "Keep your shield ready more than your sword.",
                     "Trade only when their shield is down or disabled.")),
-    NETH_POT("Neth Pot", Flag.SPLASH | Flag.PEARL | Flag.GAP, cover(Coach.T_READS, Coach.T_DISENGAGE, Coach.T_EDGE),
+    NETH_POT("Neth Pot", Flag.SPLASH | Flag.PEARL | Flag.GAP, cover(Coach.T_MECH, Coach.T_READS, Coach.T_DISENGAGE, Coach.T_EDGE),
             "Netherite pot: count their pots; a player out of pots loses the long fight.",
             techniques("Healing|Pot with space: run, break line of sight, then splash at your feet.",
                     "Movement|Pearl to reset, not as a last second escape."),
@@ -211,7 +211,7 @@ public enum CoachMode {
                     "Make them pot under pressure; it wastes their heals.",
                     "Count pots both ways: the player with more pots can afford to trade.",
                     "Fight near cover you can pot behind.")),
-    DIA_POT("Dia Pot", Flag.SPLASH | Flag.PEARL | Flag.GAP, cover(Coach.T_READS, Coach.T_DISENGAGE, Coach.T_EDGE),
+    DIA_POT("Dia Pot", Flag.SPLASH | Flag.PEARL | Flag.GAP, cover(Coach.T_MECH, Coach.T_READS, Coach.T_DISENGAGE, Coach.T_EDGE),
             "Diamond pot: armour breaks sooner, so heals, pearls and timing decide it.",
             techniques("Healing|Pot with space: run, break line of sight, then splash at your feet.",
                     "Movement|Pearl to reset, not to chase."),
@@ -239,7 +239,7 @@ public enum CoachMode {
                     "Keep a totem in your offhand at all times.",
                     "Reset after every pop instead of trading on.")),
     SMP("SMP", Flag.GAP | Flag.PEARL | Flag.TOTEM | Flag.SHIELD | Flag.MACE | Flag.WIND,
-            cover(Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
+            cover(Coach.T_MECH, Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
             "SMP: third parties, totems and terrain matter as much as the fight.",
             techniques("Shield|Shield up against charges; axe their shield.",
                     "Movement|Pearl to reset; keep one for escaping."),
@@ -255,7 +255,7 @@ public enum CoachMode {
                     "Keep a pearl for escaping, always.",
                     "Disengage early: you keep your loot, they waste theirs.")),
     DIA_SMP("Dia SMP", Flag.GAP | Flag.PEARL | Flag.TOTEM | Flag.SHIELD | Flag.SPLASH,
-            cover(Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
+            cover(Coach.T_MECH, Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
             "Diamond SMP: gear is even, so resources and timing win.",
             techniques("Shield|Shield up as they charge; axe their shield when they turtle.",
                     "Healing|Pot or gap after making distance, not mid-trade."),
@@ -269,7 +269,7 @@ public enum CoachMode {
                     "Keep a pearl for escaping, always.",
                     "Fight where your teammates can reach you.")),
     MACE("Mace", Flag.MACE | Flag.WIND | Flag.GAP | Flag.PEARL | Flag.TOTEM,
-            cover(Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
+            cover(Coach.T_MECH, Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
             "Mace: the drop is the fight. Watch who's above whom.",
             techniques("Mace|Wind charge up, then drop with the mace.",
                     "Movement|Sidestep a smash instead of standing still."),
@@ -283,7 +283,7 @@ public enum CoachMode {
                     "Keep wind charges for launching, not just escaping.",
                     "Don't fight in tunnels or under low roofs as the mace player.")),
     SPEAR_MACE("Spear Mace", Flag.MACE | Flag.WIND | Flag.SPEAR | Flag.GAP | Flag.PEARL | Flag.TOTEM,
-            cover(Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
+            cover(Coach.T_MECH, Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
             "Spear and mace: watch range and height together.",
             techniques("Spear|Close in fast on a spear; stay out of its line.",
                     "Mace|Wind charge up, then drop with the mace."),
@@ -297,7 +297,7 @@ public enum CoachMode {
                     "Keep wind charges for launching.",
                     "Switch spear to mace only when you have the height.")),
     UHC("UHC", Flag.GAP | Flag.PEARL | Flag.SHIELD,
-            cover(Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
+            cover(Coach.T_MECH, Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
             "UHC: no natural regen, so every heart and golden apple counts.",
             techniques("Openers|Rod or bow to open, then sword.",
                     "Escapes|Block up or bucket to break a bad fight."),
@@ -312,7 +312,7 @@ public enum CoachMode {
                     "Count your gaps against theirs before you commit.",
                     "Fight at the edge of other fights, not in the middle.")),
     BEDWARS("Bedwars / Skywars", Flag.GAP | Flag.PEARL,
-            cover(Coach.T_EDGE, Coach.T_THIRD, Coach.T_ENGAGE, Coach.T_READS, Coach.T_DISENGAGE),
+            cover(Coach.T_MECH, Coach.T_EDGE, Coach.T_THIRD, Coach.T_ENGAGE, Coach.T_READS, Coach.T_DISENGAGE),
             "Bridging modes: the void is the biggest killer.",
             techniques("Void|Place a block under you when knocked toward the void.",
                     "Void|Pearl back if you're knocked off with one."),
@@ -343,9 +343,9 @@ public enum CoachMode {
         this.flags = flags | (flags & Flag.GAP) / Flag.GAP * Flag.DRINK;  // gapple modes also count drunk potions
         this.topics = topics;
         this.summary = summary;
-        this.techniques = techniques[0];
-        this.advice = advice[0];
-        this.strategy = strategy[0];
+        this.techniques = ModeTips.join(techniques[0], ModeTips.techniques(name()));
+        this.advice = ModeTips.join(advice[0], ModeTips.advice(name()));
+        this.strategy = ModeTips.join(strategy[0], ModeTips.strategy(name()));
     }
 
     private static int cover(int... topics) {

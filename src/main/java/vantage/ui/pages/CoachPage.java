@@ -115,6 +115,7 @@ public final class CoachPage extends Page {
 
     private static void settings(MenuScreen s, Layout l, CoachMode m) {
         l.card("Live prompts", "only what you could see or hear");
+        l.add(Widgets.option(Prefs.Coach.AMOUNT));
         if (m.covers(Coach.T_READS)) l.add(Widgets.option(Prefs.Coach.READS));
         if (m.covers(Coach.T_ENGAGE)) l.add(Widgets.option(Prefs.Coach.ENGAGE));
         if (m.covers(Coach.T_EDGE)) l.add(Widgets.option(Prefs.Coach.EDGES));

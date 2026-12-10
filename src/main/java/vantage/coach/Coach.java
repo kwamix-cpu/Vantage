@@ -58,7 +58,7 @@ public final class Coach {
     private static final Map<String, Long> COOLDOWN = new HashMap<>();
     /** Keys said with no cooldown: each is shown once (until the next fight). */
     private static final Set<String> ONCE = new HashSet<>();
-    private static long lastMechAt;
+    private static long lastMechAt, lastTipAt;
 
     // ------------------------------------------------------------------ what you've seen others do
 
@@ -240,20 +240,24 @@ public final class Coach {
         boolean counted = !family.equals(key);
         boolean urgent = key.startsWith("urgent:");
         boolean zoneTip = key.equals("zone");
-        if (topic == T_MECH && !liveTip(key)) return;   // per-hit stat tips go to the after-fight "work on" instead
+        int amount = Prefs.Coach.AMOUNT.i();   // 0 few, 1 normal, 2 lots
+        if (topic == T_MECH && !liveTip(key, amount)) return;   // with Few, per-hit stat tips go to the after-fight "work on" instead
         if (!vantage.hud.Hud.COACH.allows(family)) return;   // switched off on the Coach panel
         if (topic == T_MECH && !zoneTip) {
-            cooldownMs = Math.max(cooldownMs, urgent ? 6000 : 10000);
+            long min = urgent ? (amount == 0 ? 6000 : amount == 1 ? 5000 : 4000) : (amount == 0 ? 10000 : amount == 1 ? 7000 : 4500);
+            cooldownMs = Math.max(cooldownMs, min);
+            if (amount == 2 && !counted && cooldownMs > 15000) cooldownMs = 15000;   // Lots: no tip waits more than 15 s to come back
         }
         if (topic == T_MECH && !urgent && !zoneTip) {
-            if (now - lastMechAt < 3000) return;
+            if (now - lastMechAt < (amount == 0 ? 3000 : amount == 1 ? 2000 : 1200)) return;
             int onScreen = 0;
             for (Prompt p : PROMPTS) if (p.topic() == T_MECH && !p.family().equals(family)) onScreen++;
-            if (onScreen >= 2) return;
+            if (onScreen >= (amount == 0 ? 2 : 3)) return;
         }
         if (topic == T_MECH && !zoneTip && !counted && cooldownMs > 0) {
-            cooldownMs = (long) (cooldownMs * Adapt.cooldownScale(family));
-            if (!urgent && Adapt.mastered(family) && (++masteredSkips % 3) != 0) return;   // you've got this one: only now and then
+            cooldownMs = (long) (cooldownMs * Math.min(Adapt.cooldownScale(family), amount == 2 ? 1.5 : 3));
+            // you've got this one: Few shows it 1 time in 3, Normal 1 in 2, Lots every time
+            if (!urgent && amount < 2 && Adapt.mastered(family) && (++masteredSkips % (amount == 0 ? 3 : 2)) != 0) return;
         }
         if (counted || cooldownMs <= 0) {
             // a count prompt (2nd heal, 3rd pop) shows once per count, replacing the last one rather than stacking
@@ -267,6 +271,7 @@ public final class Coach {
         PROMPTS.removeIf(p -> p.family().equals(family));
         long life = vantage.hud.Hud.COACH.tipMs();
         PROMPTS.addFirst(new Prompt(text, color, now, topic, topic == T_REVIEW ? Math.max(12000, life * 2) : life, family));
+        if ((topic == T_MECH || topic == T_READS) && !zoneTip) lastTipAt = now;
         if (topic == T_MECH) {
             lastMechAt = now;
             Adapt.shown(family, momentum());
@@ -280,7 +285,8 @@ public final class Coach {
      * situations that need an answer now (comboed, crit out, they jump in, back off, spam or wait, momentum
      * flips, low and behind). Numbers about your hits are saved for the "work on" after the fight.
      */
-    private static boolean liveTip(String key) {
+    private static boolean liveTip(String key, int amount) {
+        if (amount > 0) return true;   // Normal and Lots: every tip can show live, each on its own cooldown
         return key.equals("zone") || key.startsWith("urgent:") || key.startsWith("air:in") || key.startsWith("read:")
                 || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs") || key.startsWith("reset:land") || key.startsWith("jr:") || key.startsWith("plan:")
                 || key.startsWith("delay:") || key.startsWith("ping:");
@@ -769,6 +775,7 @@ public final class Coach {
         prevOverReach2 = FightTracker.overReach;
         prevMyHitAt = 0;
         zone = zoneCandidate = -1;
+        QUIET_SHOWN.clear();
         zoneTicks = 0;
         comboTimedOut = false;
         thirdName = null;
@@ -787,7 +794,7 @@ public final class Coach {
         if (opp != null && !opp.isRemoved() && opp.getY() - me.getY() >= 1.5) higherTicks++;
         double chase = Math.hypot(me.getX() - fightX, me.getZ() - fightZ);
         maxChase = Math.max(maxChase, chase);
-        if (mode() == CoachMode.SWORD) {
+        if (mode().covers(T_MECH)) {
             swordTick(me, opp, now);
             Adapt.tick(now, momentum());
             if (fightTicks == 30) {
@@ -797,6 +804,7 @@ public final class Coach {
         }
 
         generalTick(me, opp, now);
+        quietTip(me, now);
         if (!Prefs.Coach.DISENGAGE.on()) return;
         float hp = me.getHealth();
         boolean behind = FightTracker.taken > FightTracker.hits || FightTracker.advantage() < -0.2;
@@ -816,6 +824,53 @@ public final class Coach {
     }
 
     private static boolean oppWasEating;
+    /** Advice lines already shown as quiet-moment tips this fight. */
+    private static final java.util.Set<String> QUIET_SHOWN = new java.util.HashSet<>();
+
+    /**
+     * When the fight goes quiet (no tip for a few seconds), shows one line from your gamemode's advice, picked for
+     * the moment: behind, low, opening, ahead, or the distance you're at. Each line shows once per fight.
+     */
+    private static void quietTip(Player me, long now) {
+        int amount = Prefs.Coach.AMOUNT.i();
+        if (amount == 0 || fightTicks < 40) return;
+        if (now - Math.max(lastTipAt, FightTracker.start) < (amount == 1 ? 7000 : 4000)) return;
+        CoachMode m = mode();
+        int mom = momentum();
+        boolean low = me.getHealth() < Prefs.Coach.LOW_HEALTH.i();
+        boolean behind = mom < 0 || FightTracker.taken >= FightTracker.hits + 3;
+        boolean ahead = mom >= 2 || FightTracker.hits >= FightTracker.taken + 3;
+        String[] groups;
+        if (low) groups = new String[]{"When you're low", "Healing", "Escape", "Escapes", "Totems", "Defence"};
+        else if (FightTracker.elapsed() < 5000) groups = new String[]{"Opening", "Openers", "Fight plan", "Engaging"};
+        else if (behind) groups = new String[]{"When they're on top", "Momentum (Redisgreen)", "Momentum timing", "Jump reset strategy", "Defence", "Deflections"};
+        else if (ahead) groups = new String[]{"Finishing", "Combos", "Crits and combos", "Pressure", "Your hits"};
+        else if (zone == 0) groups = new String[]{"Distance", "Spacing", "Crits", "Crits and combos"};
+        else if (zone == 1) groups = new String[]{"Your hits", "Hit timing", "Hit timing and delay combos", "Delay combos", "Exchanges", "Deflections"};
+        else if (zone == 2 || zone == 3) groups = new String[]{"Distance", "Spacing", "Exchanges", "Reading them", "Reading", "Their jump resets", "Knockback"};
+        else groups = new String[]{"Mid fight", "Positioning", "Resources", "Fight plan", "Position and ping", "Mace", "Spear", "Axe", "Shield",
+                    "Crystals", "Pearls", "Void", "Blocks", "Utility", "Terrain", "Third players"};
+        String pick = pickAdvice(m, groups);
+        if (pick == null) pick = pickAdvice(m, new String[]{"Mid fight", "Melee", "Quick reminders", "From the videos", "Movement", "Advanced",
+                "Reading them", "Positioning", "Resources"});
+        if (pick == null) pick = pickAdvice(m, null);
+        if (pick == null) return;
+        String text = pick.substring(pick.indexOf('|') + 1);
+        lastTipAt = now;   // even if the panel filters it, wait before trying again
+        QUIET_SHOWN.add(pick);
+        say("plan:tip", 1, m.covers(T_MECH) ? T_MECH : T_READS, "Tip: " + text, Theme.accent(), false);
+    }
+
+    /** A random advice line from the first of these groups that still has one not shown this fight (any group if null). */
+    private static String pickAdvice(CoachMode m, String[] groups) {
+        List<String> fits = new ArrayList<>();
+        if (groups == null) {
+            for (String a : m.advice) if (!QUIET_SHOWN.contains(a)) fits.add(a);
+        } else {
+            for (String g : groups) for (String a : m.advice) if (a.startsWith(g + "|") && !QUIET_SHOWN.contains(a)) fits.add(a);
+        }
+        return fits.isEmpty() ? null : fits.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(fits.size()));
+    }
 
     /** Advice for every mode with heals, totems or maces: punish their heal, heal yourself, use your height. */
     private static void generalTick(Player me, Player opp, long now) {
@@ -1692,7 +1747,7 @@ public final class Coach {
         say("workon:" + System.currentTimeMillis(), 0, T_REVIEW, (won ? "Won. " : "") + "Work on: " + work, won ? Theme.GOOD : Theme.accent(), false);
         Mc.chat(Component.literal("\u00a75[Vantage Coach] " + (won ? "\u00a7aWon vs \u00a7f" + r.opponent + "\u00a7a. " : "")
                 + "\u00a7bWork on: \u00a7f" + work));
-        if (mode() == CoachMode.SWORD) Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a77" + breakdown(r)));
+        if (mode().covers(T_MECH)) Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a77" + breakdown(r)));
         String prof = Profile.afterFight(r);
         if (prof != null) Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a7d" + prof));
     }
@@ -1705,7 +1760,7 @@ public final class Coach {
         List<String> out = new ArrayList<>();
         CoachMode m = mode();
         int hits = r.hitsDealt, swings = r.swings;
-        if (m == CoachMode.SWORD) {
+        if (m.covers(T_MECH)) {
             if (maxOppCombo >= 4) out.add("escaping combos (they hit you " + maxOppCombo + " times in a row): jump reset, hold S, strafe out");
             if (oppCrits >= 3) out.add("not getting crit (" + oppCrits + " of their hits were crits): s-tap or uppercut as they jump");
             if (r.taken >= 4 && r.resetsTried == 0) out.add("jump resets (none in " + r.taken + " hits taken)");
@@ -1758,7 +1813,7 @@ public final class Coach {
             if (r.result != FightRecord.WIN) return null;
             return "nothing stood out. Keep it up" + (r.bestCombo >= 4 ? ": your " + r.bestCombo + "-hit combo was the difference." : ".");
         }
-        String st = m == CoachMode.SWORD ? strength(r) : null;
+        String st = m.covers(T_MECH) ? strength(r) : null;
         String tail = st == null ? "" : " Strong: " + st + ".";
         if (out.size() == 1) return out.get(0) + "." + tail;
         if (out.size() == 2) return out.get(0) + "; and " + out.get(1) + "." + tail;
@@ -1838,7 +1893,7 @@ public final class Coach {
         }
 
         // 6c. sword mechanics
-        if (r != null && mode() == CoachMode.SWORD) {
+        if (r != null && mode().covers(T_MECH)) {
             int total = closeTicks + goodTicks + farTicks;
             if (total > 40 && closeTicks * 100 / total >= 45) {
                 reasons.add("you spent " + closeTicks * 100 / total + "% of the fight inside " + SPACE_CLOSE + " blocks. Keep about 3 blocks and make them come to you.");
