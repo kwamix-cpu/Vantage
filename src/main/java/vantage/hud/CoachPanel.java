@@ -51,6 +51,7 @@ public final class CoachPanel extends HudModule {
         if (!resources.on()) return out;
         CoachMode m = Coach.mode();
         boolean fight = p || FightTracker.active();
+        if (fight && m == CoachMode.SWORD) swordRows(out, p);
         if (fight) {
             Player opp = p ? null : FightTracker.target();
             Coach.Reads r = p ? demoReads() : Coach.reads(opp);
@@ -77,6 +78,35 @@ public final class CoachPanel extends HudModule {
         String tally = Coach.focusTally();
         if (tally != null) out.add(new Line("Session|" + tally, highlight() == 0 ? Theme.accent() : highlight(), 1, false, false));
         return out;
+    }
+
+    /** Your mechanics this fight: spacing, reach, crits, jump resets, momentum. */
+    private static void swordRows(List<Line> out, boolean p) {
+        double sp = p ? 2.9 : Coach.spacing;
+        int pct = p ? 64 : Coach.spacingPct();
+        String spText = (sp < 0 ? "-" : String.format("%.1f", sp)) + (pct >= 0 ? " · " + pct + "% in range" : "");
+        int spColor = sp < 0 ? Theme.LABEL : sp < Coach.SPACE_CLOSE ? Theme.WARN : sp <= Coach.SPACE_FAR ? Theme.GOOD : Theme.LABEL;
+        out.add(new Line("Spacing|" + spText, spColor, 1, false, false));
+
+        int hits = p ? 9 : FightTracker.hits;
+        double reach = p ? 2.84 : FightTracker.reachAvg();
+        out.add(new Line("Reach|" + (hits == 0 ? "-" : String.format("%.2f", reach)),
+                hits == 0 ? Theme.LABEL : reach < 2.5 ? Theme.WARN : Theme.TEXT, 1, false, false));
+
+        int crits = p ? 3 : FightTracker.crits;
+        out.add(new Line("Crits|" + crits + " · " + Theme.pct(crits, hits), Theme.TEXT, 1, false, false));
+
+        int ok = p ? 2 : FightTracker.resetsOk, tried = p ? 3 : FightTracker.resetsTried;
+        String rs = tried == 0 ? "none yet" : ok + "/" + tried;
+        vantage.combat.JumpResets.Attempt last = p ? null : HudEvents.lastReset;
+        if (last != null && System.currentTimeMillis() - HudEvents.lastResetAt < 3000) {
+            rs += " · " + (last.deltaMs() > 0 ? "+" : "") + last.deltaMs() + "ms";
+        }
+        out.add(new Line("Resets|" + rs, tried == 0 ? Theme.LABEL : ok * 2 >= tried ? Theme.GOOD : Theme.WARN, 1, false, false));
+
+        int mom = p ? 2 : Coach.momentum();
+        String who = mom > 0 ? "YOU +" + mom : mom < 0 ? "THEM +" + (-mom) : "EVEN";
+        out.add(new Line("Momentum|" + who, mom > 0 ? Theme.GOOD : mom < 0 ? Theme.BAD : Theme.LABEL, 1, false, false));
     }
 
     private static void append(StringBuilder sb, String s) {
