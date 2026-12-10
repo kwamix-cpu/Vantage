@@ -33,6 +33,11 @@ public enum CoachMode {
                     "Movement|Hit deflect: move or turn as they swing so their hit lands badly.",
                     "Aim|Aiming: track their chest as they strafe so you don't miss hits."),
             advice(
+                    "Distance|Out of range (6+): reset and come back in strafing, not in a straight line.",
+                    "Distance|Closing in (3.6 to 6): strafe in and be first into 3 blocks, or jump in for a crit.",
+                    "Distance|Edge of reach (3 to 3.6): hold, let them step in, and hit for the 3-block hit.",
+                    "Distance|In range (2.2 to 3): hit first and w-tap; s-tap out if they win the trades.",
+                    "Distance|Too close (under 2.2): back out with S, flyout, or a standing crit.",
                     "When they're on top|Comboed: jump reset each hit, hold S and strafe out, or flyout. Near an edge, reset instead of flyout.",
                     "When they're on top|Comboed while spamming back: stop, hit select, time one hit as they step in.",
                     "When they're on top|Comboed head-on: strafe across their swing (hit deflect).",

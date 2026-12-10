@@ -102,6 +102,13 @@ public final class FightsPage extends Page {
         if (cols != null) l.join(cols);
     }
 
+    /** The coach's line under a fight: why you lost, or what to work on. */
+    static String note(FightRecord f) {
+        if (f.review != null && !f.review.isBlank()) return "Why: " + f.review;
+        if (f.workOn != null && !f.workOn.isBlank()) return "Work on: " + f.workOn;
+        return null;
+    }
+
     /** One fight: result, opponent, key stats, and replay buttons. */
     static final class FightRow extends Widget {
         private static final int WIDE_BW = 40, SLIM_BW = 18;
@@ -110,7 +117,7 @@ public final class FightsPage extends Page {
         final boolean deletable;
 
         FightRow(FightRecord f, MenuScreen s, boolean deletable) {
-            super(f.review != null && !f.review.isBlank() ? 46 : 34);
+            super(note(f) != null ? 46 : 34);
             this.f = f;
             this.s = s;
             this.deletable = deletable;
@@ -137,8 +144,10 @@ public final class FightsPage extends Page {
                     : f.hitsDealt + " hits · " + (f.accuracy() < 0 ? "-" : f.accuracy() + "%") + " acc · "
                     + String.format("%.2f", f.reachAvg) + " reach · " + f.bestCombo + " combo · " + Theme.clock(f.durationMs);
             Theme.text(c.g, c.font, Theme.fit(c.font, stats, maxW), tx, y + 19, Theme.DIM);
-            if (f.review != null && !f.review.isBlank()) {
-                Theme.text(c.g, c.font, Theme.fit(c.font, "Why: " + f.review, w - (tx - x) - 8), tx, y + 32, Theme.WARN);
+            String note = note(f);
+            if (note != null) {
+                Theme.text(c.g, c.font, Theme.fit(c.font, note, w - (tx - x) - 8), tx, y + 32,
+                        f.review != null && !f.review.isBlank() ? Theme.WARN : Theme.INFO);
             }
             Theme.right(c.g, c.font, Theme.ago(f.start), bx(0) - 6, y + 6, Theme.fade(Theme.DIM, 0.8f));
             button(c, 0, "3D", Theme.Icon.PLAY, f.has3d());
@@ -188,7 +197,12 @@ public final class FightsPage extends Page {
             if (Theme.inside(c.mx, c.my, bx(0), by, BW, 16))
                 return f.has3d() ? "Watch the fight in 3D, in the world" : "This fight was recorded before 3D replays existed";
             if (Theme.inside(c.mx, c.my, bx(1), by, BW, 16)) return "Copy a link to this fight's stats page to send to friends";
-            if (f.review != null && !f.review.isBlank() && c.my >= y + 30) return "Coach: " + f.review;
+            if (note(f) != null && c.my >= y + 30) {
+                String t = "";
+                if (f.review != null && !f.review.isBlank()) t += "Why you lost: " + f.review;
+                if (f.workOn != null && !f.workOn.isBlank()) t += (t.isEmpty() ? "" : "\n") + "Work on: " + f.workOn;
+                return t;
+            }
             return null;
         }
     }
