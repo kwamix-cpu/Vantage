@@ -238,7 +238,7 @@ public final class Coach {
      */
     private static boolean liveTip(String key) {
         return key.equals("zone") || key.startsWith("urgent:") || key.startsWith("air:in") || key.startsWith("read:")
-                || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs") || key.startsWith("jr:") || key.startsWith("plan:");
+                || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs") || key.startsWith("reset:land") || key.startsWith("jr:") || key.startsWith("plan:");
     }
 
     /** Prompts still on screen, newest first. */
@@ -692,6 +692,9 @@ public final class Coach {
         momentumLow = 0;
         prevCombo = combosStarted = combosBroken = combosDropped = 0;
         oppCombo = maxOppCombo = oppCrits = oppCritRun = oppJumpResets = oppResetChances = oppCritsSinceReset = 0;
+        watchTicks = comboAtHit = oppResetTimingSum = oppComboResets = oppComboChances = oppResetStreak = oppMissStreak = 0;
+        lastOppResetAt = 0;
+        oppRingN = oppRingHead = 0;
         watchOppReset = 0;
         prevOppYs = Double.NaN;
         prevMeX = Double.NaN;
@@ -888,6 +891,61 @@ public final class Coach {
     }
 
 
+    private static int watchTicks, comboAtHit, oppResetTimingSum, oppComboResets, oppComboChances, oppResetStreak, oppMissStreak;
+    private static long lastOppResetAt;
+    private static final boolean[] OPP_RESET_RING = new boolean[6];
+    private static int oppRingN, oppRingHead;
+
+    /** One of your hits: did they jump reset it, and how quickly. Then what to do about their habit. */
+    private static void resolveOppReset(boolean reset, int ticks, long now) {
+        oppResetChances++;
+        OPP_RESET_RING[oppRingHead] = reset;
+        oppRingHead = (oppRingHead + 1) % OPP_RESET_RING.length;
+        oppRingN = Math.min(oppRingN + 1, OPP_RESET_RING.length);
+        if (comboAtHit >= 2) oppComboChances++;
+        if (reset) {
+            oppJumpResets++;
+            oppResetTimingSum += ticks;
+            oppResetStreak++;
+            oppMissStreak = 0;
+            lastOppResetAt = now;
+            if (comboAtHit >= 2) oppComboResets++;
+        } else {
+            oppMissStreak++;
+            oppResetStreak = 0;
+        }
+        int pct = oppJumpResets * 100 / Math.max(1, oppResetChances);
+        int recent = 0;
+        for (int i = 0; i < oppRingN; i++) if (OPP_RESET_RING[i]) recent++;
+
+        if (oppResetStreak >= 3) {
+            say("reset:theirs:every", 15000, T_MECH, "They've jump reset " + oppResetStreak + " hits in a row. Delay your next hit until they land, or crit them on the way down.",
+                    Theme.INFO, false);
+        } else if (oppResetChances >= 5 && pct >= 40) {
+            double avg = oppResetTimingSum / (double) Math.max(1, oppJumpResets);
+            if (avg <= 1.5) {
+                say("reset:theirs:clean", 20000, T_MECH, "Their resets are well timed (" + pct + "%). Don't trade in close range; win with spacing and 3-block hits.", Theme.INFO, false);
+            } else if (avg >= 3) {
+                say("reset:theirs:late", 20000, T_MECH, "Their resets are late (" + pct + "% tried). Keep your normal timing: your hits still push them.", Theme.GOOD, false);
+            } else {
+                say("reset:theirs", 20000, T_MECH, "They jump reset " + oppJumpResets + " of your " + oppResetChances
+                        + " hits. Delay your hits: let them jump, then hit as they come down (pick your hits).", Theme.INFO, false);
+            }
+        }
+        if (oppComboChances >= 3 && oppComboResets * 100 / oppComboChances >= 60 && pct < 60) {
+            say("reset:theirs:combo", 20000, T_MECH, "They only reset once you start a combo. Open with a crit or a delayed hit instead of a sprint hit.", Theme.INFO, false);
+        }
+        if (oppJumpResets >= 3 && oppMissStreak >= 5) {
+            say("reset:theirs:stopped", 20000, T_MECH, "They've stopped jump resetting. Go for sprint hits and w-tap combos now.", Theme.GOOD, false);
+        }
+        if (oppResetChances >= 8 && pct <= 10) {
+            say("reset:theirs:never", 30000, T_MECH, "They don't jump reset. Sprint hits and w-taps will combo them: go for long combos.", Theme.GOOD, false);
+        }
+        if (oppRingN >= 6 && recent >= 5 && oppResetChances > 8 && pct < 50) {
+            say("reset:theirs:adapt", 20000, T_MECH, "They've started resetting your hits (" + recent + " of the last 6). Switch to delayed hits.", Theme.WARN, false);
+        }
+    }
+
     /**
      * Whether to jump reset the hits coming in. Resetting keeps you close (good when you want to trade back);
      * taking the knockback, or a flyout, buys distance (good when you're behind or low).
@@ -1004,20 +1062,25 @@ public final class Coach {
 
         // --- do they jump reset your hits? Watch a few ticks after each of your hits
         if (newHits > 0 && oppOk) {
+            if (watchOppReset > 0) resolveOppReset(false, 0, now);
             watchOppReset = 5;
+            watchTicks = 0;
+            comboAtHit = FightTracker.combo;
             oppWasGrounded = opp.onGround();
-            oppResetChances++;
         } else if (watchOppReset > 0 && oppOk) {
             watchOppReset--;
+            watchTicks++;
             if (oppWasGrounded && !opp.onGround() && oppDy > 0.2) {
-                oppJumpResets++;
                 watchOppReset = 0;
+                resolveOppReset(true, watchTicks, now);
+            } else if (watchOppReset == 0) {
+                resolveOppReset(false, 0, now);
             }
             oppWasGrounded = opp.onGround();
         }
-        if (oppResetChances >= 5 && oppJumpResets * 100 / oppResetChances >= 40) {
-            say("reset:theirs", 20000, T_MECH, "They jump reset " + oppJumpResets + " of your " + oppResetChances
-                    + " hits. Delay your hits: let them jump, then hit as they come down (pick your hits).", Theme.INFO, false);
+        // they're coming down from a reset: the moment to hit
+        if (oppOk && lastOppResetAt > 0 && now - lastOppResetAt > 250 && now - lastOppResetAt < 500 && oppDy < 0 && spacing >= 0 && spacing <= 3.2) {
+            say("reset:land", 8000, T_MECH, "They're coming down from their reset. Hit now as they land (or crit them on the way down).", Theme.GOOD, false);
         }
 
         // --- strafing: yours (sideways movement around them) and theirs
@@ -1247,6 +1310,8 @@ public final class Coach {
             if (hits >= 8 && r.crits == 0) out.add("crits (none landed): jump-hit on free hits");
             if (airHitsTaken >= 2) out.add("not jumping into hits (" + airHitsTaken + " taken in the air)");
             if (hits >= 6 && r.threeBlock == 0) out.add("3-block hits (none): hit at the edge of reach as they step in");
+            if (oppResetChances >= 5 && oppJumpResets * 100 / oppResetChances >= 40 && r.intervalAvg > 0 && r.intervalAvg < 550)
+                out.add("adapting to their jump resets (" + oppJumpResets + "/" + oppResetChances + "): delay your hits until they land");
             if (aimMisses >= 4) out.add("aim tracking (" + aimMisses + " misses while they were in range)");
             if (knockOutOfRange >= 2) out.add("sprint cuts (your knockback sent them out of range " + knockOutOfRange + " times)");
             if (r.intervalAvg > 750 && hits >= 6) out.add("faster follow-ups (" + r.intervalAvg + " ms between hits): double hits");
@@ -1364,7 +1429,9 @@ public final class Coach {
                 reasons.add(oppCrits + " of their " + r.taken + " hits were crits. Back out with S as they jump in, or hit them first while they're in the air.");
             }
             if (oppResetChances >= 5 && oppJumpResets * 100 / oppResetChances >= 40) {
-                reasons.add("they jump reset " + oppJumpResets + " of your hits. Delay your hits until they've jumped.");
+                reasons.add("they jump reset " + oppJumpResets + " of your " + oppResetChances + " hits"
+                        + (oppJumpResets > 0 && oppResetTimingSum / (double) oppJumpResets <= 1.5 ? ", well timed" : "")
+                        + ". Delay your hits until they've jumped, or win with spacing instead of trades.");
             }
             if (momentumLow <= -4) {
                 reasons.add("they strung " + Math.max(-momentumLow, maxOppCombo) + " hits together on you. Jump reset, hold S and strafe out of a combo instead of swinging back into it.");
