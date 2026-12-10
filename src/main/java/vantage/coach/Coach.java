@@ -44,7 +44,7 @@ public final class Coach {
     public static final int T_READS = 1, T_EDGE = 2, T_ENGAGE = 3, T_THIRD = 4, T_DISENGAGE = 5, T_MECH = 6, T_REVIEW = 9;
 
     /** One line on the Coach panel. */
-    public record Prompt(String text, int color, long at, int topic, long lifeMs) {
+    public record Prompt(String text, int color, long at, int topic, long lifeMs, String family) {
         public float alpha(long now) {
             long age = now - at;
             if (age < 0 || age > lifeMs) return 0;
@@ -56,6 +56,9 @@ public final class Coach {
 
     private static final ArrayDeque<Prompt> PROMPTS = new ArrayDeque<>();
     private static final Map<String, Long> COOLDOWN = new HashMap<>();
+    /** Keys said with no cooldown: each is shown once (until the next fight). */
+    private static final Set<String> ONCE = new HashSet<>();
+    private static long lastMechAt;
 
     // ------------------------------------------------------------------ what you've seen others do
 
@@ -172,14 +175,36 @@ public final class Coach {
         return focus == 0 || topic == T_REVIEW || focus == topic;
     }
 
-    /** Shows a prompt unless the same key was shown within cooldownMs. */
+    /**
+     * Shows a prompt, without spamming: a cooldown of 0 means once per key; otherwise the key's family (the key
+     * without a trailing count) waits cooldownMs. The same text never shows twice at once, and a newer prompt of
+     * the same family replaces the older one. Mechanics tips, which come from conditions that stay true for a
+     * while, wait at least 10 s per tip and 3 s between any two, with at most two on screen.
+     */
     private static void say(String key, long cooldownMs, int topic, String text, int color, boolean danger) {
         if (!topicOn(topic)) return;
         long now = System.currentTimeMillis();
-        Long last = COOLDOWN.get(key);
-        if (last != null && now - last < cooldownMs) return;
-        COOLDOWN.put(key, now);
-        PROMPTS.addFirst(new Prompt(text, color, now, topic, topic == T_REVIEW ? 12000 : 5500));
+        String family = key.replaceAll(":\\d+$", "");
+        boolean counted = !family.equals(key);
+        if (topic == T_MECH) {
+            cooldownMs = Math.max(cooldownMs, 10000);
+            if (now - lastMechAt < 3000) return;
+            int onScreen = 0;
+            for (Prompt p : PROMPTS) if (p.topic() == T_MECH && !p.family().equals(family)) onScreen++;
+            if (onScreen >= 2) return;
+        }
+        if (counted || cooldownMs <= 0) {
+            // a count prompt (2nd heal, 3rd pop) shows once per count, replacing the last one rather than stacking
+            if (!ONCE.add(key)) return;
+        } else {
+            Long last = COOLDOWN.get(family);
+            if (last != null && now - last < cooldownMs) return;
+            COOLDOWN.put(family, now);
+        }
+        for (Prompt p : PROMPTS) if (p.text().equals(text)) return;
+        PROMPTS.removeIf(p -> p.family().equals(family));
+        PROMPTS.addFirst(new Prompt(text, color, now, topic, topic == T_REVIEW ? 12000 : 5500, family));
+        if (topic == T_MECH) lastMechAt = now;
         while (PROMPTS.size() > 4) PROMPTS.removeLast();
         if (danger && Prefs.Coach.SOUND.on()) HitSounds.play(7, 0.6f);
     }
@@ -635,6 +660,7 @@ public final class Coach {
         momentumLow = 0;
         thirdName = null;
         thirdAt = 0;
+        ONCE.clear();
         if (System.currentTimeMillis() - lastUnfavouredAt < 10000) tallyUnfavoured++;
         Reads r = reads(target);
         if (r != null) r.fightReset();
@@ -716,8 +742,8 @@ public final class Coach {
         if (spacing >= 0 && spacing < SPACE_CLOSE && mom < 0 && closeTicks > 30) {
             say("space:close", 6000, T_MECH, String.format("Too close (%.1f). Back out to about 3 blocks and make them walk into your hit.", spacing), Theme.WARN, false);
         }
-        if (FightTracker.overReach >= 2 && FightTracker.overReach % 2 == 0) {
-            say("space:far:" + FightTracker.overReach, 0, T_MECH, "Swinging out of range (" + FightTracker.overReach
+        if (FightTracker.overReach >= 3) {
+            say("space:far", 20000, T_MECH, "Swinging out of range (" + FightTracker.overReach
                     + " misses past 3 blocks). Wait for them to step in, then hit.", Theme.WARN, false);
         }
 
@@ -892,7 +918,7 @@ public final class Coach {
     /** Demo prompts for the HUD editor and menu previews. */
     public static List<Prompt> demoPrompts() {
         long now = System.currentTimeMillis();
-        return List.of(new Prompt("Opponent pearled away. That pearl is spent.", Theme.INFO, now - 1000, T_READS, 600000),
-                new Prompt("Void behind you (1 block). Move the fight away from it.", Theme.BAD, now - 1000, T_EDGE, 600000));
+        return List.of(new Prompt("Opponent pearled away. That pearl is spent.", Theme.INFO, now - 1000, T_READS, 600000, "demo1"),
+                new Prompt("Void behind you (1 block). Move the fight away from it.", Theme.BAD, now - 1000, T_EDGE, 600000, "demo2"));
     }
 }
