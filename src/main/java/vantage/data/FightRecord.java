@@ -52,6 +52,7 @@ public final class FightRecord {
     public byte[] ek;                    // 0 hit, 1 taken, 2 miss, 3 jump reset ok, 4 jump reset failed
     public byte[] eq;                    // hit tier (HitQuality) for hits
     public float[] er;                   // reach for hits
+    public String review;                // live coaching: the decision that most likely lost this fight (losses only)
     public byte[] eg;                    // your hits: did the server register them? 0 unknown, 1 yes, 2 ghost hit, 3 their hit cooldown (HitReg.REG_*)
 
     public transient volatile Arena arenaLive;

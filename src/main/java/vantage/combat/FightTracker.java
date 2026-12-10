@@ -413,6 +413,11 @@ public final class FightTracker {
         direction = Direction.IDLE;
         targetEntity = target;
         beginTrack(target);
+        try {
+            vantage.coach.Coach.onFightStart(target);
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("coach fight start failed", t);
+        }
         remind(o);
         vantage.session.SessionRecorder.marker(vantage.session.SessionInfo.M_FIGHT, "Fight vs " + o.name);
     }
@@ -620,10 +625,18 @@ public final class FightTracker {
         }
         r.opponentUuid = opponent.uuid != null && !opponent.uuid.startsWith("name:") ? opponent.uuid : null;
         ReplayActor.rememberSkin(r.opponentUuid);
+        String why = null;
+        try {
+            why = vantage.coach.Coach.onFightEnd(r);
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("coach review failed", t);
+        }
         Store.addFight(r);
+        final String coachWhy = why;
         vantage.session.SessionRecorder.marker(result == FightRecord.WIN ? vantage.session.SessionInfo.M_WIN
                 : result == FightRecord.LOSS ? vantage.session.SessionInfo.M_LOSS : vantage.session.SessionInfo.M_FIGHT_END,
-                (result == FightRecord.WIN ? "Won vs " : result == FightRecord.LOSS ? "Lost vs " : "Fight ended vs ") + r.opponent);
+                (result == FightRecord.WIN ? "Won vs " : result == FightRecord.LOSS ? "Lost vs " : "Fight ended vs ") + r.opponent
+                + (coachWhy != null ? " \u00b7 " + coachWhy : ""));
 
         opponent.fights++;
         lastFiled = r;

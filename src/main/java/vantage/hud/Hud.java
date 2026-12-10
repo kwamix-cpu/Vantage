@@ -19,8 +19,9 @@ public final class Hud {
     public static final CpsCounter CPS = new CpsCounter();
     public static final HitRegDisplay HITREG = new HitRegDisplay();
     public static final FightSummary SUMMARY = new FightSummary();
+    public static final CoachPanel COACH = new CoachPanel();
 
-    public static final List<HudModule> MODULES = List.of(PANEL, HIT, COMBO, DIRECTION, REACH, CPS, HITREG, SUMMARY);
+    public static final List<HudModule> MODULES = List.of(PANEL, HIT, COMBO, DIRECTION, REACH, CPS, HITREG, SUMMARY, COACH);
 
     private Hud() {}
 
