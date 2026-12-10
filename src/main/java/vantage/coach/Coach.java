@@ -139,7 +139,14 @@ public final class Coach {
     private static int fallingSprintHits, sprintHitsSeen, masteredSkips;
 
     // read by Adapt to check whether a tip was followed
-    static int deflects() { return deflects; }
+    public static int deflects() { return deflects; }
+    /** 0 equal, 1 you hit last, 2 they hit last. */
+    public static int moState() { return moState; }
+    public static int exchangesLost() { return exchangesLost; }
+    public static int oppJumpResets() { return oppJumpResets; }
+    public static int oppResetChances() { return oppResetChances; }
+    public static int oppCrits() { return oppCrits; }
+    public static double kbRead() { return kbN == 0 ? -1 : kbSum / kbN; }
     static int behindHitBack() { return behindHitBack; }
     static int weakHits() { return weakHits; }
     static int autopilotSwings() { return autopilotSwings; }
@@ -147,7 +154,7 @@ public final class Coach {
     static int earlyResets() { return earlyResets; }
     static int slowOrStrafeHits() { return slowTotal + strafeTotal; }
     static int risingTotal() { return risingTotal; }
-    static int exchangesWon() { return exchangesWon; }
+    public static int exchangesWon() { return exchangesWon; }
     // 1.3.2-beta.7: momentum timing (Redisgreen) and the full analysis
     private static int moState, moStateTicks, autopilotSwings, autopilotRun, behindHitBack, behindHitAgain, equalExchanges, equalWon;
     private static int slowTotal, strafeTotal, risingTotal, fallingTotal, flyoutTotal, deflectsGiven;
@@ -234,6 +241,7 @@ public final class Coach {
         boolean urgent = key.startsWith("urgent:");
         boolean zoneTip = key.equals("zone");
         if (topic == T_MECH && !liveTip(key)) return;   // per-hit stat tips go to the after-fight "work on" instead
+        if (!vantage.hud.Hud.COACH.allows(family)) return;   // switched off on the Coach panel
         if (topic == T_MECH && !zoneTip) {
             cooldownMs = Math.max(cooldownMs, urgent ? 6000 : 10000);
         }
@@ -257,12 +265,13 @@ public final class Coach {
         }
         for (Prompt p : PROMPTS) if (p.text().equals(text)) return;
         PROMPTS.removeIf(p -> p.family().equals(family));
-        PROMPTS.addFirst(new Prompt(text, color, now, topic, topic == T_REVIEW ? 12000 : 5500, family));
+        long life = vantage.hud.Hud.COACH.tipMs();
+        PROMPTS.addFirst(new Prompt(text, color, now, topic, topic == T_REVIEW ? Math.max(12000, life * 2) : life, family));
         if (topic == T_MECH) {
             lastMechAt = now;
             Adapt.shown(family, momentum());
         }
-        while (PROMPTS.size() > 4) PROMPTS.removeLast();
+        while (PROMPTS.size() > Math.max(4, vantage.hud.Hud.COACH.maxTips())) PROMPTS.removeLast();
         if (danger && Prefs.Coach.SOUND.on()) HitSounds.play(7, 0.6f);
     }
 
