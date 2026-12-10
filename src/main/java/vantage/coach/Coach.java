@@ -112,6 +112,8 @@ public final class Coach {
     private static int lateResets, earlyResets, noResetHits;
     private static long lastTakenAt, resetCheckFor;
     private static int momentumLow;                       // lowest momentum this fight
+    private static int prevCombo, combosStarted, combosBroken, combosDropped;
+    private static boolean comboTimedOut;
     public static final double SPACE_CLOSE = 2.2, SPACE_FAR = 3.2;
 
     /** Recent hits minus hits taken (last 3 s): above 0 you're on top. */
@@ -658,6 +660,8 @@ public final class Coach {
         lateResets = earlyResets = noResetHits = 0;
         lastTakenAt = resetCheckFor = 0;
         momentumLow = 0;
+        prevCombo = combosStarted = combosBroken = combosDropped = 0;
+        comboTimedOut = false;
         thirdName = null;
         thirdAt = 0;
         ONCE.clear();
@@ -736,6 +740,30 @@ public final class Coach {
             if (noResetHits >= 3 && FightTracker.resetsTried == 0) {
                 say("reset:none", 15000, T_MECH, "You've taken " + taken + " hits without jump resetting. Jump as you're hit to cut the knockback.", Theme.WARN, false);
             }
+        }
+
+        // your combo: how it starts, grows and ends
+        int combo = FightTracker.combo;
+        if (combo >= 3 && prevCombo < 3) combosStarted++;
+        if (combo >= 5) {
+            say("combo:" + combo, 0, T_MECH, combo + "-hit combo. Hold it: w-tap each hit and strafe with them so they can't turn.", Theme.GOOD, false);
+        }
+        if (prevCombo >= 3 && combo == 0 && taken > 0) {
+            combosBroken++;
+            say("combo:broken", 10000, T_MECH, "Your " + prevCombo + "-hit combo was broken by their hit. After each hit, w-tap so they land out of their reach.",
+                    Theme.WARN, false);
+        }
+        if (prevCombo >= 3 && combo >= prevCombo && !comboTimedOut && !FightTracker.comboLive()) {
+            comboTimedOut = true;
+            combosDropped++;
+            say("combo:dropped", 10000, T_MECH, "You let a " + prevCombo + "-hit combo go. Sprint back in after the knockback instead of waiting.",
+                    Theme.WARN, false);
+        }
+        if (combo < prevCombo || combo > prevCombo) comboTimedOut = combo >= 3 && !FightTracker.comboLive();
+        prevCombo = combo;
+        if (hits >= 10 && FightTracker.bestCombo <= 2) {
+            say("combo:none", 20000, T_MECH, "You're trading hit for hit (best combo " + FightTracker.bestCombo
+                    + "). Hit first, then w-tap so your next hit lands before theirs.", Theme.WARN, false);
         }
 
         // spacing prompts
@@ -874,6 +902,12 @@ public final class Coach {
                 reasons.add("you took " + r.taken + " hits and never jump reset. Jump as you're hit to cut knockback.");
             } else if (lateResets + earlyResets >= 2 && lateResets + earlyResets > r.resetsOk) {
                 reasons.add("your jump resets were off (" + lateResets + " late, " + earlyResets + " early). Jump the moment the hit lands.");
+            }
+            if (r.bestCombo <= 2 && r.hitsDealt >= 8) {
+                reasons.add("you never strung more than " + r.bestCombo + " hits together. Hit first and w-tap to start combos instead of trading.");
+            } else if (combosBroken + combosDropped >= 2) {
+                reasons.add("you lost " + (combosBroken + combosDropped) + " combos (" + combosBroken + " broken by their hit, " + combosDropped
+                        + " let go). Keep w-tapping and stay in range to hold them.");
             }
             if (momentumLow <= -4) {
                 reasons.add("they strung " + (-momentumLow) + " hits together on you. Strafe out of a combo instead of trading into it.");
