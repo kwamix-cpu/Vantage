@@ -104,6 +104,9 @@ public final class CoachPanel extends HudModule {
         }
         out.add(new Line("Resets|" + rs, tried == 0 ? Theme.LABEL : ok * 2 >= tried ? Theme.GOOD : Theme.WARN, 1, false, false));
 
+        int combo = p ? 4 : FightTracker.combo, best = p ? 6 : FightTracker.bestCombo;
+        out.add(new Line("Combo|" + combo + " · best " + best, combo >= 3 ? Theme.GOOD : Theme.TEXT, 1, false, false));
+
         int mom = p ? 2 : Coach.momentum();
         String who = mom > 0 ? "YOU +" + mom : mom < 0 ? "THEM +" + (-mom) : "EVEN";
         out.add(new Line("Momentum|" + who, mom > 0 ? Theme.GOOD : mom < 0 ? Theme.BAD : Theme.LABEL, 1, false, false));
