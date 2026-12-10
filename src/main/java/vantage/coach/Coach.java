@@ -41,7 +41,7 @@ public final class Coach {
     private Coach() {}
 
     // topics, matching the focus choices (0 = everything)
-    public static final int T_READS = 1, T_EDGE = 2, T_ENGAGE = 3, T_THIRD = 4, T_DISENGAGE = 5, T_REVIEW = 9;
+    public static final int T_READS = 1, T_EDGE = 2, T_ENGAGE = 3, T_THIRD = 4, T_DISENGAGE = 5, T_MECH = 6, T_REVIEW = 9;
 
     /** One line on the Coach panel. */
     public record Prompt(String text, int color, long at, int topic, long lifeMs) {
@@ -95,6 +95,36 @@ public final class Coach {
 
     // session tallies for the focus mode
     public static int tallyHeals, tallyEdgeFights, tallyUnfavoured, tallyThird, tallyLate;
+
+    // ------------------------------------------------------------------ sword: your own mechanics
+
+    /** Your spacing right now: distance from your eyes' column to the edge of their hitbox, about what reach measures. */
+    public static double spacing = -1;
+    /** Ticks this fight spent too close, in range, and out of range. */
+    public static int closeTicks, goodTicks, farTicks;
+    /** +1 for each of your hits, -1 for each hit you took, over the last 3 seconds. */
+    private static final ArrayDeque<long[]> MOMENTUM = new ArrayDeque<>();
+    private static int seenHits, seenTaken;
+    private static long seenResetAt;
+    private static int lateResets, earlyResets, noResetHits;
+    private static long lastTakenAt, resetCheckFor;
+    private static int momentumLow;                       // lowest momentum this fight
+    public static final double SPACE_CLOSE = 2.2, SPACE_FAR = 3.2;
+
+    /** Recent hits minus hits taken (last 3 s): above 0 you're on top. */
+    public static int momentum() {
+        long cut = System.currentTimeMillis() - 3000;
+        while (!MOMENTUM.isEmpty() && MOMENTUM.peekFirst()[0] < cut) MOMENTUM.pollFirst();
+        int m = 0;
+        for (long[] e : MOMENTUM) m += (int) e[1];
+        return m;
+    }
+
+    /** Share of this fight's time spent in good spacing, or -1 before there's anything to say. */
+    public static int spacingPct() {
+        int total = closeTicks + goodTicks + farTicks;
+        return total < 20 ? -1 : goodTicks * 100 / total;
+    }
 
     // ------------------------------------------------------------------ fight state for the review
 
@@ -595,6 +625,14 @@ public final class Coach {
         higherTicks = fightTicks = 0;
         myHealsUsed = 0;
         myPops = 0;
+        spacing = -1;
+        closeTicks = goodTicks = farTicks = 0;
+        MOMENTUM.clear();
+        seenHits = seenTaken = 0;
+        seenResetAt = vantage.hud.HudEvents.lastResetAt;
+        lateResets = earlyResets = noResetHits = 0;
+        lastTakenAt = resetCheckFor = 0;
+        momentumLow = 0;
         thirdName = null;
         thirdAt = 0;
         if (System.currentTimeMillis() - lastUnfavouredAt < 10000) tallyUnfavoured++;
@@ -609,6 +647,7 @@ public final class Coach {
         if (opp != null && !opp.isRemoved() && opp.getY() - me.getY() >= 1.5) higherTicks++;
         double chase = Math.hypot(me.getX() - fightX, me.getZ() - fightZ);
         maxChase = Math.max(maxChase, chase);
+        if (mode() == CoachMode.SWORD) swordTick(me, opp, now);
 
         if (!Prefs.Coach.DISENGAGE.on()) return;
         float hp = me.getHealth();
@@ -625,6 +664,85 @@ public final class Coach {
             chaseWarned = true;
             say("chase", 0, T_DISENGAGE, "You've chased " + Math.round(chase) + " blocks. Let them go or reset; chasing runs you into others.",
                     Theme.WARN, false);
+        }
+    }
+
+    /** Spacing, jump resets, reach, crits and momentum, with prompts when one of them slips. */
+    private static void swordTick(Player me, Player opp, long now) {
+        // spacing
+        if (opp != null && !opp.isRemoved()) {
+            double dx = opp.getX() - me.getX(), dz = opp.getZ() - me.getZ();
+            spacing = Math.max(0, Math.hypot(dx, dz) - opp.getBbWidth() / 2);
+            if (spacing < SPACE_CLOSE) closeTicks++;
+            else if (spacing <= SPACE_FAR) goodTicks++;
+            else if (spacing <= 6) farTicks++;
+        } else {
+            spacing = -1;
+        }
+
+        // momentum: new hits and hits taken since last tick
+        int hits = FightTracker.hits, taken = FightTracker.taken;
+        for (int i = seenHits; i < hits; i++) MOMENTUM.addLast(new long[]{now, 1});
+        for (int i = seenTaken; i < taken; i++) MOMENTUM.addLast(new long[]{now, -1});
+        if (taken > seenTaken) { lastTakenAt = now; resetCheckFor = now; }
+        seenHits = hits;
+        seenTaken = taken;
+        int mom = momentum();
+        momentumLow = Math.min(momentumLow, mom);
+
+        // jump resets: each new attempt, and hits taken with no attempt at all
+        long resetAt = vantage.hud.HudEvents.lastResetAt;
+        vantage.combat.JumpResets.Attempt a = vantage.hud.HudEvents.lastReset;
+        if (resetAt != seenResetAt && a != null) {
+            seenResetAt = resetAt;
+            if (a.result() == vantage.combat.JumpResets.Result.LATE) {
+                lateResets++;
+                say("reset:late", 4000, T_MECH, "Jump reset late (+" + a.deltaMs() + " ms). Jump the moment you get hit, not after.", Theme.WARN, false);
+            } else if (a.result() == vantage.combat.JumpResets.Result.EARLY) {
+                earlyResets++;
+                say("reset:early", 4000, T_MECH, "Jump reset early (" + a.deltaMs() + " ms). Wait for the hit, then jump.", Theme.WARN, false);
+            }
+        }
+        if (resetCheckFor > 0 && now - resetCheckFor > 600) {
+            boolean tried = vantage.hud.HudEvents.lastResetAt >= resetCheckFor - 100;
+            resetCheckFor = 0;
+            if (!tried) noResetHits++;
+            if (noResetHits >= 3 && FightTracker.resetsTried == 0) {
+                say("reset:none", 15000, T_MECH, "You've taken " + taken + " hits without jump resetting. Jump as you're hit to cut the knockback.", Theme.WARN, false);
+            }
+        }
+
+        // spacing prompts
+        if (spacing >= 0 && spacing < SPACE_CLOSE && mom < 0 && closeTicks > 30) {
+            say("space:close", 6000, T_MECH, String.format("Too close (%.1f). Back out to about 3 blocks and make them walk into your hit.", spacing), Theme.WARN, false);
+        }
+        if (FightTracker.overReach >= 2 && FightTracker.overReach % 2 == 0) {
+            say("space:far:" + FightTracker.overReach, 0, T_MECH, "Swinging out of range (" + FightTracker.overReach
+                    + " misses past 3 blocks). Wait for them to step in, then hit.", Theme.WARN, false);
+        }
+
+        // reach
+        if (hits >= 6 && hits % 3 == 0 && FightTracker.reachAvg() < 2.5) {
+            say("reach:short", 12000, T_MECH, String.format("Your hits land at %.2f on average: you're letting them in. Hit first at 2.8 to 3.", FightTracker.reachAvg()),
+                    Theme.WARN, false);
+        }
+        if (FightTracker.oppReachN >= 3 && FightTracker.oppReachAvg() - FightTracker.reachAvg() > 0.25 && hits >= 3) {
+            say("reach:outreached", 15000, T_MECH, String.format("They out-reach you (%.2f vs your %.2f). Step in on their whiff, don't walk into their hit.",
+                    FightTracker.oppReachAvg(), FightTracker.reachAvg()), Theme.WARN, false);
+        }
+
+        // crits
+        if (hits >= 8 && FightTracker.crits == 0) {
+            say("crit:none", 20000, T_MECH, "No crits yet. When they back off or you get a free hit, jump and hit on the way down.", Theme.INFO, false);
+        } else if (FightTracker.crits > 0 && hits >= 6 && FightTracker.crits * 100 / hits >= 35) {
+            say("crit:good", 30000, T_MECH, "Crits " + FightTracker.crits + "/" + hits + ". Good, keep timing them on the way down.", Theme.GOOD, false);
+        }
+
+        // momentum
+        if (mom <= -3) {
+            say("mom:them", 5000, T_MECH, "They have the momentum (" + (-mom) + " hits in a row). Strafe out and reset; don't trade back late.", Theme.BAD, true);
+        } else if (mom >= 3) {
+            say("mom:you", 5000, T_MECH, "Your momentum: " + mom + " hits. Keep w-tapping and stay on them.", Theme.GOOD, false);
         }
     }
 
@@ -717,6 +835,25 @@ public final class Coach {
             reasons.add("you popped " + myPops + " totems and they popped none. Reset after your first pop instead of trading on.");
         }
 
+        // 6c. sword mechanics
+        if (r != null && mode() == CoachMode.SWORD) {
+            int total = closeTicks + goodTicks + farTicks;
+            if (total > 40 && closeTicks * 100 / total >= 45) {
+                reasons.add("you spent " + closeTicks * 100 / total + "% of the fight inside " + SPACE_CLOSE + " blocks. Keep about 3 blocks and make them come to you.");
+            }
+            if (r.oppReachN >= 3 && r.oppReachAvg - r.reachAvg > 0.25) {
+                reasons.add(String.format("they out-reached you (%.2f vs %.2f). Space so they whiff first.", r.oppReachAvg, r.reachAvg));
+            }
+            if (r.taken >= 4 && r.resetsTried == 0) {
+                reasons.add("you took " + r.taken + " hits and never jump reset. Jump as you're hit to cut knockback.");
+            } else if (lateResets + earlyResets >= 2 && lateResets + earlyResets > r.resetsOk) {
+                reasons.add("your jump resets were off (" + lateResets + " late, " + earlyResets + " early). Jump the moment the hit lands.");
+            }
+            if (momentumLow <= -4) {
+                reasons.add("they strung " + (-momentumLow) + " hits together on you. Strafe out of a combo instead of trading into it.");
+            }
+        }
+
         // 7. high ground
         if (r != null && fightTicks > 40 && higherTicks * 2 > fightTicks) {
             reasons.add("they held the high ground most of the fight. Get level or higher before trading.");
@@ -746,6 +883,8 @@ public final class Coach {
             case T_ENGAGE -> tallyUnfavoured + " unfavoured " + (tallyUnfavoured == 1 ? "fight" : "fights") + " taken";
             case T_THIRD -> tallyThird + " third " + (tallyThird == 1 ? "player" : "players") + " spotted";
             case T_DISENGAGE -> tallyLate + " late " + (tallyLate == 1 ? "exit" : "exits");
+            case T_MECH -> FightTracker.active() ? "resets " + FightTracker.resetsOk + "/" + FightTracker.resetsTried
+                    + " · crits " + FightTracker.crits : "sword mechanics";
             default -> null;
         };
     }

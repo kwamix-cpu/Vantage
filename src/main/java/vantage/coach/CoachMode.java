@@ -7,7 +7,7 @@ import vantage.config.Prefs;
  * totems, pearls, mace drops...) and carries a few tips for the Coach page and the panel.
  */
 public enum CoachMode {
-    SWORD("Sword", 0, "Sword duels have no heals: the fight is spacing, w-taps and not getting comboed.",
+    SWORD("Sword", 0, "Sword: tracks your spacing, jump resets, reach, crits and momentum, and coaches each live.",
             "Take the first hit or the first trade, never both.",
             "If they start a combo, strafe out and reset instead of trading back late.",
             "Don't fight at the edge of the map; knockback ends rounds."),

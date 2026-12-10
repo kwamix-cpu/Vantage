@@ -229,7 +229,7 @@ public final class Prefs {
     /** Live coaching (Coach page). Only reads what you could see or hear yourself. */
     public static final class Coach {
         public static final String[] FOCUS_NAMES = {"Everything", "Count their heals", "Never fight on an edge",
-                "Only favoured fights", "Watch for third players", "Disengage early"};
+                "Only favoured fights", "Watch for third players", "Disengage early", "Sword mechanics"};
         public static final ChoiceOption MODE = new ChoiceOption("coach.mode", "Gamemode",
                 "What you're playing. Picks which reads and tips the coach gives (heals, totems, pearls, mace drops...)",
                 0, vantage.coach.CoachMode.labels());
