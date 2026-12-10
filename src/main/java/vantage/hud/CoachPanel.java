@@ -22,7 +22,7 @@ public final class CoachPanel extends HudModule {
     public static final String[] COLOURS = {"By urgency", "Highlight colour", "White"};
 
     final ChoiceOption layout = own(new ChoiceOption("hud.coach.layout", "Layout",
-            "Cards: each tip wrapped with a colour bar. Compact: one line per tip. Focus: only the newest tip, bigger", 0, LAYOUTS));
+            "Cards: each tip wrapped with a colour bar. Compact: one line per tip. Focus: only the newest tip, drawn 30% bigger", 0, LAYOUTS));
     final IntOption widthOpt = own(new IntOption("hud.coach.width", "Width", "How wide the panel is", 200, 120, 360, 2, v -> v + " px"));
     final IntOption maxTips = own(new IntOption("hud.coach.max", "Tips shown", "How many tips can be on the panel at once", 3, 1, 4, 1, String::valueOf));
     final IntOption maxLines = own(new IntOption("hud.coach.lines", "Lines per tip", "Longer tips are cut after this many lines (Cards layout)", 3, 1, 5, 1, String::valueOf));
@@ -46,6 +46,9 @@ public final class CoachPanel extends HudModule {
     final BoolOption kAfter = own(new BoolOption("hud.coach.k.after", "After the fight", "Why you lost and what to work on", true));
     final BoolOption idle = own(new BoolOption("hud.coach.idle", "Show between fights",
             "Old switch, kept for saved settings: \"Show\" set to Always does the same", false));
+
+    /** The Focus layout draws its one tip this much bigger. */
+    private static final float FOCUS = 1.3f;
 
     private record Line(String text, int color, float alpha, boolean first, float life) {}
 
@@ -95,6 +98,7 @@ public final class CoachPanel extends HudModule {
         long now = System.currentTimeMillis();
         int lay = layout.i();
         int textW = width(f) - (bar.on() ? 16 : 10);
+        if (lay == 2) textW = (int) (textW / FOCUS);
         List<Coach.Prompt> prompts = p ? Coach.demoPrompts() : Coach.prompts();
         int max = lay == 2 ? 1 : maxTips.i(), shown = 0;
         for (Coach.Prompt pr : prompts) {
@@ -132,6 +136,7 @@ public final class CoachPanel extends HudModule {
     private int height(Font f, boolean p) {
         int n = Math.max(1, lines(f, p).size());
         int extra = timer.on() ? Math.min(n, maxTips.i()) * 2 : 0;
+        if (layout.i() == 2) return top() + Math.round(n * spacing.i() * FOCUS) + extra + 4;
         return top() + n * spacing.i() + extra + 3;
     }
 
@@ -148,6 +153,23 @@ public final class CoachPanel extends HudModule {
         int y = top(), sp = spacing.i(), tx = bar.on() ? 10 : 6;
         if (ls.isEmpty()) {
             text(g, f, Theme.fit(f, FightTracker.active() ? "Watching the fight..." : Coach.mode().summary, w - 12), 6, y, Theme.DIM);
+            return;
+        }
+        if (layout.i() == 2) {
+            // one tip, drawn bigger
+            Line l0 = ls.get(0);
+            int bh = Math.round(ls.size() * sp * FOCUS);
+            if (bar.on()) g.fill(4, y - 1, 7, y + bh - 1, Theme.fade(l0.color(), l0.alpha()));
+            g.push();
+            g.translate(tx + 1, y);
+            g.scale(FOCUS, FOCUS);
+            for (int i = 0; i < ls.size(); i++) {
+                Line l = ls.get(i);
+                int col = l.first() ? l.color() : Theme.mix(l.color(), Theme.TEXT, 0.5f);
+                text(g, f, l.text(), 0, i * sp, Theme.fade(col, l.alpha()));
+            }
+            g.pop();
+            if (timer.on()) g.fill(tx, y + bh, tx + Math.round((w - tx - 6) * Math.max(0, l0.life())), y + bh + 1, Theme.fade(l0.color(), l0.alpha() * 0.8f));
             return;
         }
         for (int i = 0; i < ls.size(); i++) {
