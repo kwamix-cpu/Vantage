@@ -137,6 +137,12 @@ public final class Coach {
     // 1.3.2-beta.6: deflections, punish crits, knockback read, momentum when hit, flyouts
     private static int deflects, punishCrits, kbWatch, kbN, flyouts, slowHitsTaken, strafeHitsTaken, risingHitsTaken;
     private static int fallingSprintHits, sprintHitsSeen;
+    // 1.3.2-beta.7: momentum timing (Redisgreen) and the full analysis
+    private static int moState, moStateTicks, autopilotSwings, autopilotRun, behindHitBack, behindHitAgain, equalExchanges, equalWon;
+    private static int slowTotal, strafeTotal, risingTotal, fallingTotal, flyoutTotal, deflectsGiven;
+    private static float minHp;
+    private static double prevSpacingMo = -1;
+    private static int seenOverMo, seenTakenMo;
     private static double kbStart, kbSum, vrPrevX = Double.NaN, vrPrevZ, vrPrevY, vrMx, vrMz, vrDy;
     private static int seenCrits, airHitsTaken, knockOutOfRange, prevOverReach2;
     private static long prevMyHitAt;
@@ -722,6 +728,12 @@ public final class Coach {
         lastExchangeAt = lastOppSwingAt = prevComboHitAt = 0;
         oppGapN = oppGapHead = 0;
         fallingSprintHits = sprintHitsSeen = 0;
+        moState = moStateTicks = autopilotSwings = autopilotRun = behindHitBack = behindHitAgain = equalExchanges = equalWon = 0;
+        slowTotal = strafeTotal = risingTotal = fallingTotal = flyoutTotal = deflectsGiven = 0;
+        minHp = mc.player.getHealth();
+        prevSpacingMo = -1;
+        seenOverMo = FightTracker.overReach;
+        seenTakenMo = 0;
         deflects = punishCrits = kbWatch = kbN = flyouts = slowHitsTaken = strafeHitsTaken = risingHitsTaken = 0;
         kbStart = kbSum = 0;
         vrPrevX = Double.NaN;
@@ -908,6 +920,7 @@ public final class Coach {
         situations(me, opp, now, hits, taken, mom);
         timingAndReads(me, opp, now, hits, taken, mom);
         videoReads(me, opp, now, mom);
+        momentumTiming(me, opp, now);
         if (mom >= 3) {
             say("mom:you", 5000, T_MECH, "Your momentum: " + mom + " hits. Keep w-tapping and stay on them.", Theme.GOOD, false);
         }
@@ -932,7 +945,7 @@ public final class Coach {
         // Theobald's rule: a sprint hit on a falling player keeps them on their downward path, with little knockback
         if (q.sprint()) {
             sprintHitsSeen++;
-            if (!target.onGround() && target.getY() - target.yo < -0.05) fallingSprintHits++;
+            if (!target.onGround() && target.getY() - target.yo < -0.05) { fallingSprintHits++; fallingTotal++; }
         }
         // deflection: a sprint hit right after they hit you; punish crit: a crit off the knockback they gave you
         if (lastTakenAt > 0 && now - lastTakenAt < 600 && q.sprint()) deflects++;
@@ -1057,7 +1070,7 @@ public final class Coach {
                 double gain = spacing - kbStart;
                 kbSum += gain;
                 kbN++;
-                if (gain >= 3.0 && !opp.onGround()) flyouts++;
+                if (gain >= 3.0 && !opp.onGround()) { flyouts++; flyoutTotal++; }
                 double avg = kbSum / kbN;
                 if (kbN >= 4 && avg < 1.0) {
                     say("read:kb:low", 30000, T_MECH, String.format("Read: they take little knockback (about %.1f blocks a hit). Lean on crits, backed up by sprint hits.", Math.max(0, avg)),
@@ -1081,9 +1094,9 @@ public final class Coach {
                 double mx = vrMx, mz = vrMz;          // your movement the tick before the hit, before knockback
                 double fwd = (mx * lx + mz * lz) / len, side = Math.abs((mx * -lz + mz * lx) / len);
                 boolean reset = now - vantage.hud.HudEvents.lastResetAt < 300;
-                if (!reset && fwd < 0.08 && side < 0.08) slowHitsTaken++;
-                if (!reset && side > 0.12 && fwd < 0.05) strafeHitsTaken++;
-                if (!reset && vrDy > 0.05) risingHitsTaken++;
+                if (!reset && fwd < 0.08 && side < 0.08) { slowHitsTaken++; slowTotal++; }
+                if (!reset && side > 0.12 && fwd < 0.05) { strafeHitsTaken++; strafeTotal++; }
+                if (!reset && vrDy > 0.05) { risingHitsTaken++; risingTotal++; }
             }
             if (slowHitsTaken >= 3) {
                 slowHitsTaken = 0;
@@ -1133,6 +1146,95 @@ public final class Coach {
         vrPrevX = me.getX();
         vrPrevY = me.getY();
         vrPrevZ = me.getZ();
+    }
+
+    private static final int MO_EQUAL = 0, MO_AHEAD = 1, MO_BEHIND = 2;
+
+    /**
+     * Redisgreen's momentum timing. Who hit last decides the exchange: right after your hit you have the
+     * momentum, so hit first; with equal momentum, hit select slightly (a hair after them); with less
+     * momentum, hit right after they hit you. The farther out they come from, the faster you must react.
+     * Swinging the same way whatever the momentum is autopilot.
+     */
+    private static void momentumTiming(Player me, Player opp, long now) {
+        boolean oppOk = opp != null && !opp.isRemoved();
+        minHp = Math.min(minHp, me.getHealth());
+        long myHit = FightTracker.lastHitAt;
+        int st = myHit > 0 && now - myHit < 700 && myHit >= lastTakenAt ? MO_AHEAD
+                : lastTakenAt > 0 && now - lastTakenAt < 700 && lastTakenAt > myHit ? MO_BEHIND : MO_EQUAL;
+        if (st != moState) {
+            // leaving "behind": did you hit back, or get hit again?
+            if (moState == MO_BEHIND) { if (st == MO_AHEAD) behindHitBack++; }
+            moState = st;
+            moStateTicks = 0;
+        }
+        moStateTicks++;
+        int takenNow = FightTracker.taken;
+        if (takenNow > seenTakenMo && st == MO_BEHIND && moStateTicks > 1) behindHitAgain++;
+        seenTakenMo = takenNow;
+
+        double closing = prevSpacingMo >= 0 && spacing >= 0 ? prevSpacingMo - spacing : 0;
+        prevSpacingMo = spacing;
+        if (!oppOk || spacing < 0) return;
+
+        // autopilot: swinging after their hit knocked you out of range
+        int over = FightTracker.overReach;
+        if (over > seenOverMo && st == MO_BEHIND) { autopilotSwings++; autopilotRun++; }
+        seenOverMo = over;
+        if (autopilotRun >= 3) {
+            autopilotRun = 0;
+            say("plan:autopilot", 15000, T_MECH, "Don't swing on autopilot: you're swinging after their hit knocked you out of range. Read the momentum, then hit.",
+                    Theme.WARN, false);
+        }
+
+        // what the momentum says to do, at the moment it matters
+        if (st == MO_BEHIND && moStateTicks == 3 && spacing <= 3.6) {
+            say("plan:mo:behind", 10000, T_MECH, "Less momentum: they hit last. Don't swing first; hit right after their next hit lands.", Theme.WARN, false);
+        } else if (st == MO_AHEAD && moStateTicks == 2 && FightTracker.combo == 1) {
+            say("plan:mo:ahead", 15000, T_MECH, "You hit first, so you have the momentum. Hit again first: w-tap and stay on them.", Theme.GOOD, false);
+        } else if (st == MO_EQUAL && moStateTicks >= 20 && spacing > 3.0 && spacing < 4.5 && closing > 0.05) {
+            say("plan:mo:equal", 12000, T_MECH, "Equal momentum coming in. Slight hit select: swing a hair after they do, not before.", Theme.INFO, false);
+        }
+        // far and closing fast: a short window
+        if (spacing > 3.6 && spacing < 7 && closing > 0.45) {
+            say("plan:mo:fast", 15000, T_MECH, "They're closing fast from range. Your window is short: react early and be ready to hit as they arrive.",
+                    Theme.INFO, false);
+        }
+    }
+
+    /** One line with everything the coach measured in this fight. */
+    static String breakdown(FightRecord r) {
+        List<String> p = new ArrayList<>();
+        p.add("hits " + r.hitsDealt + "-" + r.taken);
+        if (r.swings > 0) p.add("accuracy " + r.hitsDealt * 100 / r.swings + "%");
+        int ex = exchangesWon + exchangesLost;
+        if (ex > 0) p.add("first hits " + exchangesWon + "/" + ex);
+        int sp = closeTicks + goodTicks + farTicks;
+        if (sp > 0) p.add("in range " + goodTicks * 100 / sp + "%, too close " + closeTicks * 100 / sp + "%");
+        if (r.hitsDealt > 0) p.add("crits " + r.crits + ", sprint hits " + r.sprints + ", 3-block " + r.threeBlock);
+        p.add("best combo " + r.bestCombo + ", theirs " + maxOppCombo);
+        if (r.resetsTried > 0) p.add("resets " + r.resetsOk + "/" + r.resetsTried);
+        if (oppResetChances > 0) p.add("their resets " + oppJumpResets + "/" + oppResetChances);
+        if (deflects > 0 || oppCrits > 0) p.add("deflects " + deflects + ", their crits " + oppCrits);
+        if (kbN > 0) p.add(String.format("they take %.1f blocks of KB", Math.max(0, kbSum / kbN)));
+        if (r.taken > 0) p.add(String.format("HP lost %.1f \u2764 (%.1f a hit), lowest %.1f \u2764", r.damageTaken / 2.0, r.damageTaken / 2.0 / r.taken, minHp / 2.0));
+        if (autopilotSwings > 0) p.add("autopilot swings " + autopilotSwings);
+        return String.join(" | ", p);
+    }
+
+    /** What went well, so the "work on" isn't only the bad parts. */
+    static String strength(FightRecord r) {
+        int hits = r.hitsDealt, ex = exchangesWon + exchangesLost, sp = closeTicks + goodTicks + farTicks;
+        if (r.bestCombo >= 5) return r.bestCombo + "-hit combo";
+        if (deflects >= 3) return "deflections (" + deflects + ")";
+        if (ex >= 4 && exchangesWon * 100 / ex >= 65) return "first hits (" + exchangesWon + "/" + ex + ")";
+        if (r.resetsTried >= 4 && r.resetsOk * 100 / r.resetsTried >= 70) return "jump reset timing (" + r.resetsOk + "/" + r.resetsTried + ")";
+        if (hits >= 6 && r.crits * 100 / hits >= 30) return "crits (" + r.crits + "/" + hits + ")";
+        if (r.swings >= 8 && hits * 100 / r.swings >= 75) return "accuracy (" + hits * 100 / r.swings + "%)";
+        if (hits >= 4 && r.threeBlock * 100 / hits >= 40) return "3-block hits (" + r.threeBlock + ")";
+        if (sp >= 100 && goodTicks * 100 / sp >= 60) return "spacing (" + goodTicks * 100 / sp + "% in range)";
+        if (behindHitBack >= 3 && behindHitBack > behindHitAgain) return "hitting back after their hit (" + behindHitBack + ")";
+        return null;
     }
 
     private static int latency(Player p) {
@@ -1546,6 +1648,7 @@ public final class Coach {
         say("workon:" + System.currentTimeMillis(), 0, T_REVIEW, (won ? "Won. " : "") + "Work on: " + work, won ? Theme.GOOD : Theme.accent(), false);
         Mc.chat(Component.literal("\u00a75[Vantage Coach] " + (won ? "\u00a7aWon vs \u00a7f" + r.opponent + "\u00a7a. " : "")
                 + "\u00a7bWork on: \u00a7f" + work));
+        if (mode() == CoachMode.SWORD) Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a77" + breakdown(r)));
     }
 
     /**
@@ -1574,6 +1677,18 @@ public final class Coach {
                 out.add("adapting to their jump resets (" + oppJumpResets + "/" + oppResetChances + "): delay your hits until they land");
             if (aimMisses >= 4) out.add("aim tracking (" + aimMisses + " misses while they were in range)");
             if (knockOutOfRange >= 2) out.add("sprint cuts (your knockback sent them out of range " + knockOutOfRange + " times)");
+            if (autopilotSwings >= 3) out.add("reading momentum (" + autopilotSwings + " autopilot swings after their hit knocked you out of range)");
+            if (behindHitAgain >= 3 && behindHitAgain > behindHitBack) out.add("hitting after their hit (" + behindHitAgain + " times they hit you twice in a row): swing right after theirs lands");
+            if (r.taken >= 4 && r.damageTaken / r.taken > 3.0) out.add(String.format("taking big hits (%.1f \u2764 a hit): don't trade into crits, space and deflect", r.damageTaken / 2.0 / r.taken));
+            if (r.result == FightRecord.WIN && minHp <= 4) out.add(String.format("closing out fights (you won on %.1f \u2764): play safe once you're ahead", minHp / 2.0));
+            int spT = closeTicks + goodTicks + farTicks;
+            if (spT >= 100 && closeTicks * 100 / spT >= 35) out.add("spacing (" + closeTicks * 100 / spT + "% of the fight too close): back out to about 3 blocks");
+            if (oppCrits >= 3 && deflects == 0) out.add("deflecting their crits (" + oppCrits + " crits, no deflections)");
+            if (fallingTotal >= 3) out.add("knockback timing (" + fallingTotal + " sprint hits on falling players): wait until they land or rise");
+            if (flyoutTotal >= 2) out.add("holding combos when they fly out (" + flyoutTotal + "): sprint sweep or lunge");
+            if (slowTotal + strafeTotal >= 4) out.add("momentum when hit (" + (slowTotal + strafeTotal) + " hits taken standing or strafing): keep moving in");
+            if (risingTotal >= 3) out.add("jump timing (" + risingTotal + " hits taken while rising)");
+            if (earlyResets >= 3) out.add("jump reset timing (" + earlyResets + " early): jump on impact, don't spam");
             if (weakHits >= 3) out.add("hit timing (" + weakHits + " hits before your sword recharged): let the cooldown fill");
             int ex = exchangesWon + exchangesLost;
             if (ex >= 4 && exchangesLost * 100 / ex >= 60) out.add("first hits (they won " + exchangesLost + " of " + ex + " exchanges): wait at 3.2 and let them step in");
@@ -1595,7 +1710,11 @@ public final class Coach {
             if (r.result != FightRecord.WIN) return null;
             return "nothing stood out. Keep it up" + (r.bestCombo >= 4 ? ": your " + r.bestCombo + "-hit combo was the difference." : ".");
         }
-        return out.size() == 1 ? out.get(0) + "." : out.get(0) + "; and " + out.get(1) + ".";
+        String st = m == CoachMode.SWORD ? strength(r) : null;
+        String tail = st == null ? "" : " Strong: " + st + ".";
+        if (out.size() == 1) return out.get(0) + "." + tail;
+        if (out.size() == 2) return out.get(0) + "; and " + out.get(1) + "." + tail;
+        return out.get(0) + "; " + out.get(1) + "; and " + out.get(2) + "." + tail;
     }
 
     private static void deliverReview(String why, FightRecord r) {
