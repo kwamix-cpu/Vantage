@@ -1624,6 +1624,14 @@ public final class Coach {
      */
     public static String onFightEnd(FightRecord r) {
         lastFightEndAt = System.currentTimeMillis();
+        r.firstWon = exchangesWon;
+        r.firstTotal = exchangesWon + exchangesLost;
+        r.deflects = deflects;
+        r.oppCrits = oppCrits;
+        r.oppJumpResets = oppJumpResets;
+        r.oppResetChances = oppResetChances;
+        r.autopilot = autopilotSwings;
+        r.minHp = minHp;
         if (r.result == FightRecord.ENDED) return null;
         String work = Prefs.Coach.REVIEW.on() ? workOn(r) : null;
         r.workOn = work;
@@ -1649,6 +1657,8 @@ public final class Coach {
         Mc.chat(Component.literal("\u00a75[Vantage Coach] " + (won ? "\u00a7aWon vs \u00a7f" + r.opponent + "\u00a7a. " : "")
                 + "\u00a7bWork on: \u00a7f" + work));
         if (mode() == CoachMode.SWORD) Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a77" + breakdown(r)));
+        String prof = Profile.afterFight(r);
+        if (prof != null) Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a7d" + prof));
     }
 
     /**

@@ -37,6 +37,7 @@ public final class FightTracker {
     public static int hits, swings, misses, crits, sprints, threeBlock, taken;
     public static int resetsOk, resetsTried, overReach;
     public static final int[] aim = new int[4];
+    public static final int[] heat = new int[40], reachHist = new int[5];
     public static double missReachSum, missReachMax;
     public static int missReachN;
     public static long intervalSum;
@@ -144,6 +145,13 @@ public final class FightTracker {
         // fight, if it has ended by then) so the replay can show ghost hits
         HitReg.onHit(target, tr == null ? null : result -> tr.setReg(ev, result));
         Store.touch();
+    }
+
+    /** Where a hit landed on their hitbox (cell 0..39, or -1) and its distance, for the heatmap and spread. */
+    public static void noteHit(int cell, double reach) {
+        if (opponent == null) return;
+        if (cell >= 0 && cell < heat.length) heat[cell]++;
+        reachHist[reach < 2.0 ? 0 : reach < 2.5 ? 1 : reach < 2.8 ? 2 : reach < 3.0 ? 3 : 4]++;
     }
 
     /** An Attack click that hit nothing, during a fight. */
@@ -394,6 +402,8 @@ public final class FightTracker {
         pendingChat = null;
         lastHurtAt = 0;
         java.util.Arrays.fill(aim, 0);
+        java.util.Arrays.fill(heat, 0);
+        java.util.Arrays.fill(reachHist, 0);
         missReachSum = missReachMax = 0;
         missReachN = 0;
         intervalSum = 0;
@@ -598,6 +608,9 @@ public final class FightTracker {
         r.resetsTried = resetsTried;
         r.resetMs = java.util.Arrays.copyOf(resetMs, resetN);
         r.intervalAvg = intervalAvg();
+        r.heat = heat.clone();
+        r.reachHist = reachHist.clone();
+        r.mode = vantage.coach.CoachMode.current().name();
         r.aim = aim.clone();
         r.missReachAvg = Math.round(missReachAvg() * 100.0) / 100.0;
         r.missReachMax = Math.round(missReachMax * 100.0) / 100.0;
