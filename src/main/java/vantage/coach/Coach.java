@@ -503,7 +503,6 @@ public final class Coach {
                 if (d <= 24) allyCount++;
                 continue;
             }
-            boolean sense = perceivable(me, p, d);
             double[] prev = DIST.computeIfAbsent(p.getUUID(), u -> new double[]{d, now});
             boolean coming = false;
             if (now - (long) prev[1] >= 1000) {
@@ -513,6 +512,10 @@ public final class Coach {
             } else {
                 coming = prev[0] - d >= 1.5;
             }
+            // nothing below looks further than 48 blocks: skip the line-of-sight ray for everyone else. In a
+            // full lobby this was a ray of up to 128 blocks for every player, every tick, on the game thread.
+            if (d > 48) continue;
+            boolean sense = perceivable(me, p, d);
 
             if (sense && d <= 48) watchUse(p, me, now, p == opp, d);
             if (!sense) continue;

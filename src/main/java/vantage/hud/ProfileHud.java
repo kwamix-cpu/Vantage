@@ -130,7 +130,20 @@ public final class ProfileHud extends HudModule {
         int skillsW = PAD * 2 + cols * colW(f) + (cols - 1) * 10;
         int topW = PAD * 2 + 24 + 6 + Theme.width(f, "Overall 100/100  ▲ 99");
         int bestW = skills.i() == 1 ? PAD * 2 + Theme.width(f, "Weakest ") + nameW(f) + 6 + Theme.width(f, "HT1") : 0;
-        return Math.max(Math.max(skillsW, topW), Math.max(bestW, 130));
+        int totalsW = 0;
+        if (totals.on()) {
+            // each half of the totals fits its label and its whole value, so "151W 11L" never runs into "Acc"
+            Data d = data(preview());
+            int left = Math.max(Theme.width(f, "Record") + 6 + Theme.width(f, d.record), Theme.width(f, "Reach") + 6 + Theme.width(f, d.reach));
+            int right = Math.max(Theme.width(f, "Acc") + 6 + Theme.width(f, d.acc), Theme.width(f, "CPS") + 6 + Theme.width(f, d.cps));
+            totalsW = PAD * 2 + 10 + 2 * Math.max(left, right);
+        }
+        return Math.max(Math.max(Math.max(skillsW, topW), Math.max(bestW, 130)), totalsW);
+    }
+
+    private static boolean preview() {
+        var screen = vantage.compat.Mc.screen();
+        return screen instanceof HudEditorScreen || screen instanceof vantage.ui.MenuScreen;
     }
 
     private int skillRows(Data d) {
@@ -155,9 +168,7 @@ public final class ProfileHud extends HudModule {
     }
 
     @Override public int height(Font f) {
-        var screen = vantage.compat.Mc.screen();
-        boolean p = screen instanceof HudEditorScreen || screen instanceof vantage.ui.MenuScreen;
-        return height(f, p);
+        return height(f, preview());
     }
 
     // ------------------------------------------------------------------ drawing

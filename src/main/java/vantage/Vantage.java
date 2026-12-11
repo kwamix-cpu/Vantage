@@ -35,7 +35,9 @@ import vantage.compat.Mc;
 /** Vantage 1.1 by KwamiX: fight tracking, HUD, connection check and replays. */
 public class Vantage implements ModInitializer {
     public static final String ID = "vantage";
-    public static final String VERSION = "1.3.2";
+    /** The version in the jar's fabric.mod.json, so the General page never shows an old number. */
+    public static final String VERSION = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("vantage")
+            .map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("1.3.3");
     public static final Logger LOG = LoggerFactory.getLogger(ID);
 
     private static KeyMapping openKey;
@@ -65,6 +67,14 @@ public class Vantage implements ModInitializer {
         recordKey = Hooks.key("Start / stop recording", 298); // F9
 
         ClientTickEvents.END_CLIENT_TICK.register(Vantage::tick);
+        // Before your player reads its input: a movement key you're holding stays held
+        ClientTickEvents.START_CLIENT_TICK.register(mc -> {
+            try {
+                MoveKeys.tick(mc);
+            } catch (Throwable t) {
+                LOG.debug("movement key check failed", t);
+            }
+        });
         // Before the world ticks, so the replay fighters move in step with real entities
         ClientTickEvents.START_CLIENT_TICK.register(Replay3D::tickActive);
         // Whole-session replays: feed the replay world before it ticks; your own movement after the tick
