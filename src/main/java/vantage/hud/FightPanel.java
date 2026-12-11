@@ -22,7 +22,7 @@ public final class FightPanel extends HudModule {
     static final String[] ROW_DESC = {"Hits / swings and accuracy", "Average and best reach of your hits",
             "Hits in a row without being hit", "Hits in a row without missing", "Critical hits and their share",
             "Sprint hits and their share", "Hits from 3 blocks or more", "Jump resets that worked / tried",
-            "Average time between your hits", "Hits you took", "Where your hits landed (center, edge, high, low)",
+            "Average time between your hits", "Hits you took", "Where your hits landed (centre, edge, high, low)",
             "Distance of swings that missed, and how many were out of reach", "Hits the server registered",
             "Whether the opponent is coming at you or backing off", "Who is winning the exchange",
             "Who hit last: you (hit first again), even (slight hit select) or them (hit after their hit)",

@@ -1625,7 +1625,7 @@ public final class Coach {
             prevOppSwinging2 = sw;
             while (!OPP_SWINGS.isEmpty() && now - OPP_SWINGS.peekFirst() > 2000) OPP_SWINGS.pollFirst();
             if (OPP_SWINGS.size() >= 14 && mom <= 0) {
-                say("read:spam", 15000, T_MECH, "They're spamming. Sit at the edge of range, let them whiff, then hit select your hit.", Theme.INFO, false);
+                say("read:spam", 15000, T_MECH, "They're spamming. Sit at the edge of range, let them whiff, then time your hit.", Theme.INFO, false);
             }
         }
 

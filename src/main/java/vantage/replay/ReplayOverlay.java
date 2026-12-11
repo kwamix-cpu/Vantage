@@ -230,11 +230,11 @@ final class ReplayOverlay {
                 HitQuality q = HitQuality.byCode(bits);
                 boolean ghost = r.reg(i) == vantage.combat.HitReg.REG_GHOST;
                 color = ghost ? Replay3DScreen.GHOST : q.color();
-                label = String.format("%.2f", reach) + (ghost ? " GHOST" : "");
+                label = Theme.fixed(reach, 2) + (ghost ? " GHOST" : "");
             } else if ((bits & Track.T_MEASURED) != 0) {
                 boolean isLong = (bits & Track.T_LONG) != 0 || reach > OppReach.LONG;
                 color = isLong ? Theme.BAD : 0xFFFF922B;
-                label = String.format("%.2f", reach) + (isLong ? " LONG" : "");
+                label = Theme.fixed(reach, 2) + (isLong ? " LONG" : "");
             } else {
                 color = Theme.DIM;
                 label = whyNot(bits);

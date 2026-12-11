@@ -90,7 +90,7 @@ public class Replay3DScreen extends VScreen {
             notice = "Rebuilt the arena above you (" + r.arenaBlocks / 1000 + "k blocks, " + r.stage.changes()
                     + " placed/broken" + who + "). Only you see these blocks; they're removed when you leave.";
         } else {
-            notice = "No blocks were recorded for this fight (from before 1.8.0), so it plays on the ground here.";
+            notice = "No blocks were recorded for this fight (it's from an older version), so it plays on the ground here.";
         }
         noticeAt = System.currentTimeMillis();
     }
@@ -359,7 +359,7 @@ public class Replay3DScreen extends VScreen {
         chip(g, 8, 62, "Taken " + r.taken, Theme.BAD);
         FightRecord rec = r.rec;
         if (rec.oppReachN > 0) {
-            String t = String.format("Their reach avg %.2f  max %.2f", rec.oppReachAvg, rec.oppReachMax)
+            String t = "Their reach avg " + Theme.fixed(rec.oppReachAvg, 2) + "  max " + Theme.fixed(rec.oppReachMax, 2)
                     + (rec.oppLongHits > 0 ? "  · " + rec.oppLongHits + " long" : "");
             chip(g, 8, 76, t, rec.oppLongHits > 0 ? Theme.BAD : Theme.LABEL);
         }
@@ -407,7 +407,7 @@ public class Replay3DScreen extends VScreen {
         boolean measured = r.lastTakenReach >= 0;
         boolean isLong = (r.lastTakenBits & Track.T_LONG) != 0;
         String how = (r.lastTakenBits & Track.T_CRIT) != 0 ? "CRIT" : (r.lastTakenBits & Track.T_SPRINT) != 0 ? "SPRINT" : "HIT";
-        String text = (measured ? String.format("%.2f", r.lastTakenReach) : ReplayOverlay.whyNot(r.lastTakenBits)) + "  " + r.rec.opponent + " " + how
+        String text = (measured ? Theme.fixed(r.lastTakenReach, 2) : ReplayOverlay.whyNot(r.lastTakenBits)) + "  " + r.rec.opponent + " " + how
                 + (isLong ? "  LONG REACH" : "");
         int color = isLong ? Theme.BAD : measured ? 0xFFFF922B : Theme.DIM;
         int w = Theme.width(font, text) + 12, x = vw / 2 - w / 2, y = vh / 2 + 40;
@@ -427,7 +427,7 @@ public class Replay3DScreen extends VScreen {
         long age = System.currentTimeMillis() - r.lastHitShownAt;
         if (age < 0 || age > 900) return;
         float a = age < 600 ? 1f : 1f - (age - 600) / 300f;
-        String text = String.format("%.2f  %s", r.lastReach, r.lastTier.label) + (r.lastGhost ? "  · GHOST HIT" : "");
+        String text = Theme.fixed(r.lastReach, 2) + "  " + r.lastTier.label + (r.lastGhost ? "  · GHOST HIT" : "");
         int w = Theme.width(font, text) + 12, x = vw / 2 - w / 2, y = vh / 2 + 24;
         Theme.box(g, x, y, w, 13, Theme.fade(Theme.floating(0xE0101318), a));
         Theme.leftEdge(g, x, y, w, 13, 2, Theme.fade(r.lastTier.color(), a));

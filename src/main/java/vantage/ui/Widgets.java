@@ -59,6 +59,9 @@ public final class Widgets {
         return s;
     }
 
+    /** Live text on menu pages is re-read this often instead of every frame (5 times a second). */
+    static final long REFRESH_MS = 200;
+
     // ------------------------------------------------------------------ option rows
 
     /**
@@ -567,8 +570,17 @@ public final class Widgets {
             h = Math.max(1, Theme.wrap(f, text.get(), w - 4).size()) * 10 + 4;
         }
 
+        /** The text, asked for again at most every REFRESH_MS: some notes are worked out from every saved fight. */
+        private String shown;
+        private long shownAt;
+
         @Override public void render(Ctx c) {
-            java.util.List<String> lines = Theme.wrap(c.font, text.get(), w - 4);
+            long now = System.currentTimeMillis();
+            if (shown == null || now - shownAt >= REFRESH_MS || now < shownAt) {
+                shown = text.get();
+                shownAt = now;
+            }
+            java.util.List<String> lines = Theme.wrap(c.font, shown, w - 4);
             for (int i = 0; i < lines.size() && i * 10 < h; i++) Theme.text(c.g, c.font, lines.get(i), x + 2, y + 2 + i * 10, Theme.DIM);
         }
     }
@@ -589,6 +601,9 @@ public final class Widgets {
         final Supplier<String[]> cells;   // label, value, label, value, ...
         final int[] colors;
         private int cols = 3;
+        /** The cells, asked for again at most every REFRESH_MS: some grids add up every saved fight. */
+        private String[] shown;
+        private long shownAt;
 
         /** Cells per row (3 unless set): wide pages use more so long grids take fewer rows. */
         public StatGrid cols(int n) { cols = Math.max(1, n); return this; }
@@ -612,7 +627,12 @@ public final class Widgets {
             Theme.topEdge(c.g, x, y, w, h, 2, Theme.accent());
             Theme.text(c.g, c.font, title, x + PAD, y + 7, Theme.accentSoft());
             Theme.hline(c.g, x + 1, x + w - 1, y + 19, Theme.LINE);
-            String[] cl = cells.get();
+            long now = System.currentTimeMillis();
+            if (shown == null || now - shownAt >= REFRESH_MS || now < shownAt) {
+                shown = cells.get();
+                shownAt = now;
+            }
+            String[] cl = shown;
             int colW = (w - 8) / cols;
             for (int i = 0; i * 2 + 1 < cl.length; i++) {
                 int col = i % cols, row = i / cols;

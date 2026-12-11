@@ -65,8 +65,8 @@ public final class HitRegPage extends Page {
         l.add(new Widgets.Note(() -> "TCP_NODELAY is a setting on your own computer's side of the connection, and it's "
                 + "the same one the unmodded game uses. The server can't see it, so there's nothing for an anticheat to "
                 + "flag, and it gives no advantage over a vanilla player whose connection is working normally."));
-        l.add(new Widgets.Note(() -> "The registration stats below only watch what already happened (the opponent's hurt "
-                + "animation) and never send anything."));
+        l.add(new Widgets.Note(() -> "The registration stats below only read what the server already sent (its damage "
+                + "events, or the opponent's hurt animation) and never send anything."));
         l.add(new Widgets.Note(() -> "Server rules still come first: some servers ban client mods by name or only allow "
                 + "approved ones. If a server you play on is strict, check its allowed-mods list, or switch this off. The stats "
                 + "and replays keep working without it."));
