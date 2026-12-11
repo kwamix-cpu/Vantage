@@ -66,7 +66,7 @@ public final class Prefs {
                 "A jump from 0 to this many ms after being hit counts as a jump reset. Later is too late.",
                 300, 0, 300, 5, v -> v + " ms");
         public static final BoolOption RESET_CHAT = new BoolOption("combat.resetChat", "Jump reset timings in chat",
-                "A chat line with the ms timing of every jump reset attempt (only you see it)", true);
+                "A chat line with the ms timing of every jump reset attempt (only you see it)", false);
         public static final BoolOption HIT_SOUNDS = new BoolOption("combat.hitSounds", "Hit sounds",
                 "Play each hit tier's sound when you land a hit", true);
 
@@ -247,8 +247,10 @@ public final class Prefs {
                 "Warns when another player you can see or hear comes toward your fight", true);
         public static final BoolOption DISENGAGE = new BoolOption("coach.disengage", "Back off early",
                 "Tells you to reset while it's still possible: losing the trade at low health, or chasing too far", true);
+        public static final BoolOption CHAT = new BoolOption("coach.chat", "Coach messages in chat",
+                "Also post the coach's after-fight lines (work on, why you lost, the breakdown, your tier) and gamemode switches in chat. Off: they stay on the Coach panel, the Coach page and replays", false);
         public static final BoolOption REVIEW = new BoolOption("coach.review", "Review after a loss",
-                "After a lost fight, names the decision that most likely led to it, in chat, on the panel and in Fight Logs", true);
+                "After a lost fight, names the decision that most likely led to it, on the panel and in Fight Logs", true);
         public static final IntOption LOW_HEALTH = new IntOption("coach.lowHealth", "Low health",
                 "Below this much health a fight is not in your favour", 12, 4, 18, 1, v -> String.format("%.1f \u2764", v / 2.0));
         public static final IntOption LOW_ARMOR = new IntOption("coach.lowArmor", "Worn armour",

@@ -18,12 +18,12 @@ import java.util.List;
  * moving, each skill's tier, and a few totals, for the same gamemode the Profile page shows.
  */
 public final class ProfileHud extends HudModule {
-    public static final String[] KITS = {"Same as Tier Ranking page", "Gamemode playing now", "All kits"};
+    public static final String[] KITS = {"Kit you're playing", "Coach's gamemode", "All kits"};
     public static final String[] SKILL_VIEW = {"All skills", "Best and weakest", "Off"};
     public static final String[] WHEN = {"Always", "Between fights", "During fights"};
 
     final ChoiceOption kitOpt = own(new ChoiceOption("hud.profile.kit", "Gamemode",
-            "Which fights the stats are from: the gamemode the Tier Ranking page shows (it follows what you play), the Coach's gamemode, or all kits", 0, KITS));
+            "Which fights the stats are from: the kit you're playing (what your inventory looks like), the Coach's gamemode, or all kits. Viewing another kit on the Tier Ranking page never changes it", 0, KITS));
     final ChoiceOption skills = own(new ChoiceOption("hud.profile.skills", "Skills",
             "Each skill's tier, only your best and weakest, or none", 0, SKILL_VIEW));
     final BoolOption twoCols = own(new BoolOption("hud.profile.cols", "Two columns", "Skills side by side in two columns, so the panel is shorter", true));
@@ -91,7 +91,11 @@ public final class ProfileHud extends HudModule {
         return switch (kitOpt.i()) {
             case 1 -> CoachMode.current();
             case 2 -> null;
-            default -> ProfilePage.shownKit();
+            default -> {
+                // the kit you're playing: what your kit looks like when auto-detect is on, else the Coach's mode
+                CoachMode d = vantage.coach.ModeDetect.on() ? vantage.coach.ModeDetect.detected() : null;
+                yield d != null ? d : CoachMode.current();
+            }
         };
     }
 

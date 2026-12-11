@@ -1871,11 +1871,11 @@ public final class Coach {
         if (!Prefs.Coach.REVIEW.on()) return;
         boolean won = r.result == FightRecord.WIN;
         say("workon:" + System.currentTimeMillis(), 0, T_REVIEW, (won ? "Won. " : "") + "Work on: " + work, won ? Theme.GOOD : Theme.accent(), false);
-        Mc.chat(Component.literal("\u00a75[Vantage Coach] " + (won ? "\u00a7aWon vs \u00a7f" + r.opponent + "\u00a7a. " : "")
+        if (Prefs.Coach.CHAT.on()) Mc.chat(Component.literal("\u00a75[Vantage Coach] " + (won ? "\u00a7aWon vs \u00a7f" + r.opponent + "\u00a7a. " : "")
                 + "\u00a7bWork on: \u00a7f" + work + (r.has3d() ? " \u00a78(/vantage coach to watch it coached)" : "")));
         if (mode().covers(T_MECH)) {
             r.breakdown = breakdown(r);
-            Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a77" + r.breakdown));
+            if (Prefs.Coach.CHAT.on()) Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a77" + r.breakdown));
         }
     }
 
@@ -1893,7 +1893,7 @@ public final class Coach {
             return;
         }
         r.profileLine = prof;
-        if (prof != null) Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a7d" + prof));
+        if (prof != null && Prefs.Coach.CHAT.on()) Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a7d" + prof));
     }
 
     /**
@@ -1971,7 +1971,7 @@ public final class Coach {
         lastReviewAt = System.currentTimeMillis();
         if (!Prefs.Coach.REVIEW.on()) return;
         say("review:" + lastReviewAt, 0, T_REVIEW, "Why you lost: " + why, Theme.WARN, false);
-        Mc.chat(Component.literal("§5[Vantage Coach] §eWhy you lost" + (r != null ? " vs §f" + r.opponent + "§e" : "")
+        if (Prefs.Coach.CHAT.on()) Mc.chat(Component.literal("§5[Vantage Coach] §eWhy you lost" + (r != null ? " vs §f" + r.opponent + "§e" : "")
                 + ": §f" + why + (r != null && r.has3d() ? " §8(watch it coached: Coach Replays in the menu, or /vantage coach)" : "")));
     }
 

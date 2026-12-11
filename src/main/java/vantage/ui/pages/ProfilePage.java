@@ -20,8 +20,9 @@ import java.util.List;
 public final class ProfilePage extends Page {
     @Override public boolean showsFights() { return true; }
 
-    private static int kitSel;      // 0 = all kits, else CoachMode ordinal + 1
+    private static int kitSel;      // 0 = all kits, else CoachMode ordinal + 1; only what this page views
     private static int followed = -1; // the auto switch this page last followed
+    private static int openedAt = -1; // the menu opening this page last reset its tab on
     private static final int WINDOW = Profile.WINDOW;
 
     @Override public String title() { return "Tier Ranking"; }
@@ -38,13 +39,15 @@ public final class ProfilePage extends Page {
     private static CoachMode kit() { return kitSel <= 0 ? null : CoachMode.values()[kitSel - 1]; }
 
     /**
-     * The kit the page shows (null = all kits), following the mode you're playing the same way the page does.
-     * The Profile HUD reads this so it always matches the page.
+     * The kit the page shows (null = all kits). Picking a tab only changes what this page views: the coach, its
+     * panel and the Tier Ranking HUD keep following the kit you play (1.3.3-beta.15). The tab goes back to the kit
+     * you play each time the menu opens, and after each automatic switch.
      */
     public static CoachMode shownKit() {
-        // follow the mode you're playing: the first time you open it, and after each automatic switch
-        if (vantage.coach.ModeDetect.on() && followed != vantage.coach.ModeDetect.switches()) {
-            followed = vantage.coach.ModeDetect.switches();
+        int sw = vantage.coach.ModeDetect.switches();
+        if (followed != sw || openedAt != vantage.ui.MenuScreen.opens) {
+            followed = sw;
+            openedAt = vantage.ui.MenuScreen.opens;
             kitSel = CoachMode.current().ordinal() + 1;
         }
         return kit();

@@ -74,7 +74,7 @@ public final class ModeDetect {
         if (CoachMode.current() == now) return;
         Prefs.Coach.MODE.set(now.ordinal());
         switches++;
-        Mc.chat(Component.literal("§5[Vantage Coach] §7Playing §f" + now.label
+        if (Prefs.Coach.CHAT.on()) Mc.chat(Component.literal("§5[Vantage Coach] §7Playing §f" + now.label
                 + "§7: Coach and Tier Ranking switched. Change it on the Coach page."));
     }
 

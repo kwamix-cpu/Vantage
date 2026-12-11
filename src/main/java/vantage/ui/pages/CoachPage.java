@@ -49,8 +49,22 @@ public final class CoachPage extends Page {
         }
     }
 
+    /** The kit this page views; only the "Coach me in" button changes the coaching (1.3.3-beta.15). */
+    private static CoachMode viewing;
+    private static int viewOpens = -1, viewSwitches = -1;
+
+    private static CoachMode viewing() {
+        int sw = vantage.coach.ModeDetect.switches();
+        if (viewing == null || viewOpens != MenuScreen.opens || viewSwitches != sw) {
+            viewOpens = MenuScreen.opens;
+            viewSwitches = sw;
+            viewing = CoachMode.current();
+        }
+        return viewing;
+    }
+
     @Override public void build(MenuScreen s, Layout l) {
-        CoachMode m = CoachMode.current();
+        CoachMode m = viewing();
         // the tabs first, so Replays is never below the fold
         l.add(new Widgets.Chips(TABS, () -> tab, i -> { tab = i; s.requestRebuild(); }));
         l.gap(6);
@@ -67,15 +81,21 @@ public final class CoachPage extends Page {
 
     private static void gamemode(MenuScreen s, Layout l, CoachMode m) {
         CoachMode[] modes = CoachMode.values();
-        l.card("Gamemode", m.label);
+        CoachMode playing = CoachMode.current();
+        l.card("Gamemode", m == playing ? m.label + " · coaching now" : "viewing " + m.label + " · coaching " + playing.label);
         int per = l.width() >= 600 ? 6 : 4;
         for (int start = 0; start < modes.length; start += per) {
             int from = start, n = Math.min(per, modes.length - start);
             String[] names = new String[n];
             for (int i = 0; i < n; i++) names[i] = modes[from + i].label;
-            l.add(new Widgets.Chips(names, () -> Prefs.Coach.MODE.i() - from,
-                    i -> { vantage.coach.ModeDetect.manualPick(from + i); s.requestRebuild(); }));
+            l.add(new Widgets.Chips(names, () -> viewing().ordinal() - from,
+                    i -> { viewing = modes[from + i]; s.requestRebuild(); }));
             l.gap(3);
+        }
+        if (m != playing) {
+            l.add(new Widgets.ActionRow("Coach me in " + m.label, "You're viewing it. The coach stays on " + playing.label + " until you pick this"
+                    + (Prefs.Coach.AUTO_MODE.on() ? " or your kit changes" : ""), "Pick", true,
+                    () -> { vantage.coach.ModeDetect.manualPick(m.ordinal()); viewing = m; s.requestRebuild(); }));
         }
         l.add(Widgets.option(Prefs.Coach.AUTO_MODE));
         l.add(new Widgets.Note(() -> {
@@ -243,8 +263,9 @@ public final class CoachPage extends Page {
         l = c[1];
         l.card("After the fight");
         l.add(Widgets.option(Prefs.Coach.REVIEW));
+        l.add(Widgets.option(Prefs.Coach.CHAT));
         l.add(new Widgets.Note(() -> "Why you lost, up to three things to work on with the numbers, what you did best, "
-                + (m.covers(Coach.T_MECH) ? "a breakdown of the fight and your tier, " : "") + "in chat, on the Coach panel and in Fights."));
+                + (m.covers(Coach.T_MECH) ? "a breakdown of the fight and your tier, " : "") + "on the Coach panel and in Fights (and in chat if you turn that on)."));
         l.end();
 
         l.card("Adapts to you", "learns from what you do");
