@@ -24,7 +24,6 @@ public class MenuScreen extends VScreen {
     private static final int SIDE_W = 140, HEAD_H = 40, FOOT_H = 18;
     /** Sidebar layout: where the first entry starts, a section label's height, and an entry's height and step. */
     private static final int NAV_TOP = 40, LABEL_H = 14, ITEM_H = 18, ITEM_STEP = 20;
-    private static Page lastPage;
 
     private final List<Page> pages = Pages.main();
     private Page root;                          // the sidebar page that's open
@@ -61,7 +60,8 @@ public class MenuScreen extends VScreen {
 
     public MenuScreen(Page open) {
         super(Component.literal("Vantage"));
-        root = open != null ? open : lastPage != null ? lastPage : pages.get(0);
+        // opening the menu always starts on Overview, with the sidebar at the top; only a page asked for opens elsewhere
+        root = open != null ? open : pages.get(0);
         if (!pages.contains(root)) {
             stack.push(root);
             root = pages.get(0);
@@ -75,7 +75,6 @@ public class MenuScreen extends VScreen {
     public void open(Page p) {
         if (pages.contains(p)) {
             root = p;
-            lastPage = p;
             stack.clear();
         } else {
             stack.push(p);

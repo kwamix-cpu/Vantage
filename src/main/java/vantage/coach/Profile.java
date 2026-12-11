@@ -108,6 +108,15 @@ public final class Profile {
         return score >= 90 ? "S" : score >= 80 ? "A" : score >= 65 ? "B" : score >= 50 ? "C" : score >= 35 ? "D" : "F";
     }
 
+    /** PvP tiers, lowest first: the overall score in steps of 10 (0-9 LT5 ... 90-100 HT1). */
+    public static final String[] TIERS = {"LT5", "HT5", "LT4", "HT4", "LT3", "HT3", "LT2", "HT2", "LT1", "HT1"};
+
+    /** The overall score as a tier, like the tier lists: LT5 lowest, HT1 highest. Skills keep their letter grades. */
+    public static String tier(int score) {
+        if (score < 0) return "-";
+        return TIERS[Math.max(0, Math.min(9, score / 10))];
+    }
+
     private static double lin(double v, double lo, double hi) { return Math.max(0, Math.min(1, (v - lo) / (hi - lo))); }
 
     private static int pct(double v) { return (int) Math.round(Math.max(0, Math.min(1, v)) * 100); }
@@ -171,6 +180,6 @@ public final class Profile {
             if (hi < 0 || sc[i] > sc[hi]) hi = i;
         }
         String tail = lo < 0 ? "" : " | best " + SKILLS[hi] + " " + grade(sc[hi]) + ", weakest " + SKILLS[lo] + " " + grade(sc[lo]);
-        return kit.label + " profile: " + grade(a) + " " + a + change + tail + ".";
+        return kit.label + " profile: " + tier(a) + " (" + a + "/100)" + change + tail + ".";
     }
 }
