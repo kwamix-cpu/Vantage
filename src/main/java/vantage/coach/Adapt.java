@@ -76,6 +76,12 @@ public final class Adapt {
             case "crit:none", "chase:crit" -> new Watch(family, () -> FightTracker.crits, FightTracker.crits, true, 1, now + 15000, mom, ign);
             case "urgent:comboed" -> new Watch(family, () -> FightTracker.hits, FightTracker.hits, true, 1, now + 4000, mom, ign);
             case "urgent:critout" -> new Watch(family, () -> Coach.deflects() + FightTracker.hits, Coach.deflects() + FightTracker.hits, true, 1, now + 6000, mom, ign);
+            case "shield:sword" -> new Watch(family, ShieldCoach::swordIntoShield, ShieldCoach.swordIntoShield(), false, 0, now + 10000, mom, ign);
+            case "shield:follow", "shield:disabled" -> new Watch(family, ShieldCoach::disableFollow, ShieldCoach.disableFollow(), true, 1, now + 12000, mom, ign);
+            case "gap:face" -> new Watch(family, ShieldCoach::healsInFace, ShieldCoach.healsInFace(), false, 0, now + 20000, mom, ign);
+            case "gap:hit" -> new Watch(family, ShieldCoach::healsHit, ShieldCoach.healsHit(), false, 0, now + 20000, mom, ign);
+            case "util:range" -> new Watch(family, ShieldCoach::utilPunished, ShieldCoach.utilPunished(), false, 0, now + 15000, mom, ign);
+            case "util:water" -> new Watch(family, ShieldCoach::badWater, ShieldCoach.badWater(), false, 0, now + 15000, mom, ign);
             default -> null;
         };
     }
@@ -94,6 +100,10 @@ public final class Adapt {
         if (f.startsWith("mom:") || f.startsWith("plan:mo:") || f.equals("plan:autopilot") || f.equals("plan:deflect") || f.equals("plan:falling")
                 || f.startsWith("read:") || f.equals("plan:tip")) return Profile.GAMESENSE;
         if (f.equals("plan:first") || f.equals("plan:firstwon") || f.equals("read:opener")) return Profile.FIRST;
+        if (f.startsWith("shield:")) return Profile.DISABLES;
+        if (f.startsWith("util:")) return Profile.UTILITY;
+        if (f.startsWith("gap:")) return Profile.HEALS;
+        if (f.startsWith("style:")) return Profile.GAMESENSE;
         return -1;
     }
 
@@ -202,7 +212,9 @@ public final class Adapt {
         int[] sc = skills();
         if (sc == null) return null;
         int lo = -1;
-        for (int i = 0; i < sc.length - 1; i++) if (sc[i] >= 0 && (lo < 0 || sc[i] < sc[lo])) lo = i;
+        for (int i : Profile.visible(CoachMode.current())) {
+            if (i != Profile.WINS && i < sc.length && sc[i] >= 0 && (lo < 0 || sc[i] < sc[lo])) lo = i;
+        }
         if (lo < 0 || sc[lo] >= 50) return null;
         String tip = switch (lo) {
             case Profile.AIM -> "track their chest and swing less, but on time";
@@ -216,6 +228,21 @@ public final class Adapt {
             case Profile.TRADING -> "hit right after their hit, not into it";
             case Profile.DEFENCE -> "back out before trading low, and s-tap their crits";
             case Profile.GAMESENSE -> "read who has the momentum before every swing, and don't swing out of range";
+            case Profile.DISABLES -> "axe their shield instead of swinging into it, then swap to sword and crit";
+            case Profile.UTILITY -> "place webs and lava from 4 blocks, onto their feet or head";
+            case Profile.HEALS -> "knock them back or make distance before you eat, never gap while being hit";
+            case Profile.POTTING -> "look straight down and pot at about 5 hearts, not with only a heart or two missing";
+            case Profile.POT_SPEED -> "keep pots next to your sword and throw the moment you swap";
+            case Profile.SHIELD -> "raise your shield as they swing, before the hit, not after it";
+            case Profile.ARMOUR -> "mend with XP bottles between fights, and back off before a piece breaks";
+            case Profile.CRYSTALS -> "break each crystal the moment it appears";
+            case Profile.DTAPS -> "after their pop, place and break a second crystal straight away";
+            case Profile.ANCHORS -> "charge your anchor straight after placing it";
+            case Profile.TOTEMS -> "re-totem straight after a pop, and push when they pop";
+            case Profile.MACE -> "line up right above them before you drop, from 3+ blocks";
+            case Profile.STUN -> "axe their shield and swap straight to the mace for the slam";
+            case Profile.LUNGES -> "lunge only when they're in your spear's line";
+            case Profile.PROJECTILES -> "rod or bow them only when they're coming straight at you";
             default -> "wait at 3.2 and take the first hit";
         };
         return "Your weakest in your last " + Profile.WINDOW + " fights: " + Profile.SKILLS[lo] + " (" + Profile.tier(sc[lo]) + "). This fight: " + tip + ".";

@@ -99,6 +99,16 @@ public class Vantage implements ModInitializer {
             return InteractionResult.PASS;
         });
 
+        // UHC coaching: which webs, blocks and buckets you place (read only; the click always goes through unchanged)
+        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (player == Minecraft.getInstance().player) vantage.coach.ShieldCoach.onUseBlock(player, hand, hit);
+            return InteractionResult.PASS;
+        });
+        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, level, hand) -> {
+            if (player == Minecraft.getInstance().player) vantage.coach.ShieldCoach.onUseItem(player, hand);
+            return InteractionResult.PASS;
+        });
+
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> FightTracker.markDisconnect());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             try {

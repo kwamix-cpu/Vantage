@@ -189,6 +189,26 @@ public final class FightTracker {
         Store.touch();
     }
 
+    /**
+     * A player you hurt without a melee hit (a crystal or anchor you set off, your arrow or rod, a spear jab): starts
+     * a fight with them like a first hit does, or keeps the current one going. Returns whether you're now fighting them.
+     */
+    public static boolean engage(Player target) {
+        if (!isRealPlayer(target)) return false;
+        long now = System.currentTimeMillis();
+        Opponent o = Store.opponentFor(target);
+        if (opponent != null && opponent != o) {
+            if (now - lastActivity <= idleEndMs()) return false;   // busy with someone else
+            end(FightRecord.ENDED);
+        }
+        if (opponent != null && now - lastActivity > idleEndMs()) end(FightRecord.ENDED);
+        if (opponent == null) begin(o, target, now);
+        targetEntity = target;
+        lastActivity = now;
+        o.lastSeen = now;
+        return true;
+    }
+
     /** A swing at the player you're fighting: its spot on their silhouette, and the angle you saw their box at. */
     public static void noteDot(net.minecraft.world.entity.Entity target, float u, float v, boolean hit, float viewAngle) {
         if (opponent == null || target != targetEntity) return;
@@ -275,6 +295,11 @@ public final class FightTracker {
     /** Called every client tick. */
     public static void tick(Minecraft mc) {
         HitReg.tick(mc);
+        try {
+            KitStats.tick(mc);
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("kit stats failed", t);
+        }
         if (disconnectPending) { disconnectPending = false; end(FightRecord.ENDED); }
         if (mc.player == null) { lastHealth = -1; JumpResets.tick(null); return; }
         long now = System.currentTimeMillis();
@@ -470,6 +495,7 @@ public final class FightTracker {
         prevHitForInterval = 0;
         resetN = 0;
         lastReset = null;
+        KitStats.reset();
 
         combo = bestCombo = streak = bestStreak = 0;
         reachSum = reachMax = damageTaken = 0;
@@ -677,6 +703,7 @@ public final class FightTracker {
         r.missReachAvg = Math.round(missReachAvg() * 100.0) / 100.0;
         r.missReachMax = Math.round(missReachMax * 100.0) / 100.0;
         r.overReach = overReach;
+        KitStats.writeTo(r);
         try {
             OppReach.flush(FightTracker::oppReachDone);
         } catch (Throwable t) {
@@ -757,15 +784,28 @@ public final class FightTracker {
         if (mc.player == null) return;
         String color = r.result == FightRecord.WIN ? "\u00a7a" : r.result == FightRecord.LOSS ? "\u00a7c" : "\u00a77";
         int acc = r.accuracy();
+        // kits without sword fighting (Crystal) skip the sword numbers and show their own
+        boolean sword = vantage.coach.Profile.swordNumbers(vantage.coach.Profile.kitOf(r));
         String line = color + "\u00a7l" + r.resultText() + " \u00a77vs \u00a7f" + r.opponent
-                + " \u00a78\u00b7 \u00a7f" + (acc < 0 ? "-" : acc + "%") + " \u00a77acc"
+                + (sword ? swordPart(r, acc) : "")
+                + kitPart(r)
+                + " \u00a78\u00b7 \u00a77" + Theme.clock(r.durationMs);
+        Mc.chat(Component.literal(line));
+    }
+
+    private static String swordPart(FightRecord r, int acc) {
+        return " \u00a78\u00b7 \u00a7f" + (acc < 0 ? "-" : acc + "%") + " \u00a77acc"
                 + " \u00a78\u00b7 \u00a7f" + String.format("%.2f", r.reachAvg) + " \u00a77reach"
                 + " \u00a78\u00b7 \u00a77combo \u00a7f" + r.bestCombo
                 + " \u00a78\u00b7 \u00a77resets \u00a7f" + r.resetsOk + "/" + r.resetsTried
                 + " \u00a78\u00b7 \u00a77crits \u00a7f" + r.crits
-                + " \u00a78\u00b7 \u00a77registered \u00a7f" + r.regOk + "/" + (r.regOk + r.regFail)
-                + " \u00a78\u00b7 \u00a77" + Theme.clock(r.durationMs);
-        Mc.chat(Component.literal(line));
+                + " \u00a78\u00b7 \u00a77registered \u00a7f" + r.regOk + "/" + (r.regOk + r.regFail);
+    }
+
+    /** The kit's own numbers for this fight (pots, crystals, smashes...), or "" for sword fights. */
+    private static String kitPart(FightRecord r) {
+        String k = vantage.coach.Profile.kitChat(r);
+        return k.isEmpty() ? "" : " \u00a78\u00b7 \u00a77" + k;
     }
 
     private static void remind(Opponent o) {

@@ -89,17 +89,18 @@ public final class ProfilePage extends Page {
         Layout sl = top == null ? l : top[0];
         sl.card("Skill profile", kitName + " · " + fights.size() + (fights.size() == 1 ? " fight" : " fights"));
         sl.add(new Overall(snap.overall, snap.recentOverall, snap.beforeOverall));
-        int nSk = Profile.SKILLS.length;
+        int[] shown = Profile.visible(kit);
+        int nSk = shown.length;
         if (wide) {
             // down the left column, then the right, so related skills stay together
             int half = (nSk + 1) / 2;
             for (int i = 0; i < half; i++) {
-                Widget left = bar(i, sc, recent, old, hasOld);
-                Widget right = i + half < nSk ? bar(i + half, sc, recent, old, hasOld) : new Layout.Spacer(16);
+                Widget left = bar(shown[i], sc, recent, old, hasOld);
+                Widget right = i + half < nSk ? bar(shown[i + half], sc, recent, old, hasOld) : new Layout.Spacer(16);
                 sl.row(left, right);
             }
         } else {
-            for (int i = 0; i < nSk; i++) sl.add(bar(i, sc, recent, old, hasOld));
+            for (int i = 0; i < nSk; i++) sl.add(bar(shown[i], sc, recent, old, hasOld));
         }
         sl.add(new Widgets.Note(() -> "Arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them. "
                 + "Tiers: " + Profile.tierTable() + ". "
@@ -142,8 +143,29 @@ public final class ProfilePage extends Page {
         }
 
         l.card("Numbers", kitName);
-        l.add(new Widgets.StatGrid("Totals", () -> new String[]{
-                "Record", record(all),
+        l.add(new Widgets.StatGrid("Totals", () -> totals(kit, all)).cols(wide ? 5 : 3));
+        l.end();
+
+        if (kit == null && !wide) byKit(s, l, modes);
+    }
+
+    /**
+     * The Totals grid: the kit's own numbers first (pots, shield, crystals, mace...), from the same sums as its
+     * skills, then the general ones. Kits without sword fighting (Crystal) leave the sword numbers out.
+     */
+    private static String[] totals(CoachMode kit, Profile.Sums all) {
+        List<String> out = new ArrayList<>();
+        out.add("Record");
+        out.add(record(all));
+        out.addAll(Profile.kitTotals(kit, all));
+        if (!Profile.swordNumbers(kit)) {
+            out.addAll(List.of(
+                    "HP lost / fight", all.fights == 0 ? "-" : String.format("%.1f ❤", all.damage / 2.0 / all.fights),
+                    "Lowest HP / fight", all.minHpN == 0 ? "-" : String.format("%.1f \u2764", all.minHpSum / 2.0 / all.minHpN),
+                    "Avg fight", all.fights == 0 ? "-" : String.format("%.0f s", all.durationMs / 1000.0 / all.fights)));
+            return out.toArray(new String[0]);
+        }
+        String[] sword = new String[]{
                 "Accuracy", Theme.pct(all.hits, all.swings),
                 "Hits / taken", all.hits + " / " + all.taken,
                 "Avg reach", all.hits == 0 ? "-" : String.format("%.2f", all.reach()),
@@ -172,10 +194,9 @@ public final class ProfilePage extends Page {
                 "Their jump resets", Theme.pct(all.oppJumpResets, all.oppResetChances),
                 "Lowest HP / fight", all.minHpN == 0 ? "-" : String.format("%.1f \u2764", all.minHpSum / 2.0 / all.minHpN),
                 "Hit reg delay", all.regDelayN == 0 ? "-" : Math.round(all.regDelaySum / (double) all.regDelayN) + " ms",
-                "Ghost hits", String.valueOf(all.regFail)}).cols(wide ? 5 : 3));
-        l.end();
-
-        if (kit == null && !wide) byKit(s, l, modes);
+                "Ghost hits", String.valueOf(all.regFail)};
+        out.addAll(List.of(sword));
+        return out.toArray(new String[0]);
     }
 
     private static Widget bar(int i, int[] sc, int[] recent, int[] old, boolean hasOld) {
@@ -222,8 +243,10 @@ public final class ProfilePage extends Page {
             any = true;
             Profile.Sums ks = ksnap.all;
             int o = ksnap.overall;
+            List<String> kt = Profile.kitTotals(m, ks);
+            String key = kt.size() >= 2 ? kt.get(1) + " " + kt.get(0).toLowerCase() : Theme.pct(ks.hits, ks.swings) + " acc";
             l.add(new KitRow(m.label, fl.size() + (fl.size() == 1 ? " fight" : " fights") + " · " + record(ks) + " · "
-                    + Theme.pct(ks.hits, ks.swings) + " acc", o, () -> { kitSel = m.ordinal() + 1; s.requestRebuild(); }));
+                    + key, o, () -> { kitSel = m.ordinal() + 1; s.requestRebuild(); }));
         }
         if (!any) l.add(new Widgets.Note(() -> "No tagged fights yet. Fights are tagged with the gamemode picked on the Coach page."));
         l.end();

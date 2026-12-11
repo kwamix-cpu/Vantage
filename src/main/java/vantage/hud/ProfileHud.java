@@ -10,6 +10,9 @@ import vantage.config.ChoiceOption;
 import vantage.ui.Theme;
 import vantage.ui.pages.ProfilePage;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * The Profile page's overall statistics on screen: your overall PvP tier (LT5 to HT1) and score, how it's
  * moving, each skill's tier, and a few totals, for the same gamemode the Profile page shows.
@@ -31,14 +34,33 @@ public final class ProfileHud extends HudModule {
     final ChoiceOption when = own(new ChoiceOption("hud.profile.when", "Show", "When the panel is on screen", 0, WHEN));
 
     private static final int ROW = 10, PAD = 6;
-    private static final int[] SAMPLE = {74, 81, 77, 63, 52, 88, 59, 46, 70, 66, 83, 72, 61};
+    private static final int[] SAMPLE = new int[Profile.SKILLS.length];
+    static {
+        java.util.Arrays.fill(SAMPLE, -1);
+        System.arraycopy(new int[]{74, 81, 77, 63, 52, 88, 59, 46, 70, 66, 83, 72}, 0, SAMPLE, 0, 12);
+        SAMPLE[Profile.WINS] = 61;
+    }
 
     /** The numbers drawn, worked out from the saved fights about once a second (not every frame). */
     private static final class Data {
         String kit;
         int fights, overall = -1, recent = -1, before = -1, best = -1, weakest = -1;
         int[] sc = new int[0];
+        int[] show;   // skill indexes for the kit; null = all
         String record = "-", acc = "-", reach = "-", cps = "-";
+        /** The four totals, label then value: Record, then the kit's own numbers, then accuracy, reach and CPS. */
+        String[] cells() {
+            List<String> c = new ArrayList<>(List.of("Record", record));
+            for (int i = 0; i + 1 < kitTotals.size() && c.size() < 8; i += 2) { c.add(short_(kitTotals.get(i))); c.add(kitTotals.get(i + 1)); }
+            String[] rest = sword ? new String[]{"Acc", acc, "Reach", reach, "CPS", cps} : new String[0];
+            for (int i = 0; i < rest.length && c.size() < 8; i++) c.add(rest[i]);
+            while (c.size() < 8) c.add("");
+            return c.toArray(new String[0]);
+        }
+        List<String> kitTotals = List.of();
+        boolean sword = true;
+
+        int[] shown() { return show != null ? show : Profile.visible(null); }
     }
 
     private Data data;
@@ -76,6 +98,7 @@ public final class ProfileHud extends HudModule {
         dataFrom = snap;
         Data d = new Data();
         d.kit = snap.kitName();
+        d.show = Profile.visible(snap.kit);
         d.fights = snap.count();
         if (d.fights > 0) {
             Profile.Sums s = snap.all;
@@ -89,6 +112,8 @@ public final class ProfileHud extends HudModule {
             d.acc = Theme.pct(s.hits, s.swings);
             d.reach = s.hits == 0 ? "-" : String.format("%.2f", s.reach());
             d.cps = s.cps() <= 0 ? "-" : String.format("%.1f", s.cps());
+            d.kitTotals = Profile.kitTotals(snap.kit, s);
+            d.sword = Profile.swordNumbers(snap.kit);
         }
         data = d;
         return d;
@@ -97,9 +122,10 @@ public final class ProfileHud extends HudModule {
     private static Data sample() {
         Data d = new Data();
         d.kit = "Sword";
+        d.show = Profile.visible(CoachMode.SWORD);
         d.fights = 42;
         d.sc = SAMPLE;
-        d.overall = Profile.overall(SAMPLE);
+        d.overall = Profile.overall(SAMPLE, CoachMode.SWORD);
         d.recent = d.overall + 2;
         d.before = d.overall - 3;
         d.best = 5;
@@ -133,9 +159,9 @@ public final class ProfileHud extends HudModule {
         int totalsW = 0;
         if (totals.on()) {
             // each half of the totals fits its label and its whole value, so "151W 11L" never runs into "Acc"
-            Data d = data(preview());
-            int left = Math.max(Theme.width(f, "Record") + 6 + Theme.width(f, d.record), Theme.width(f, "Reach") + 6 + Theme.width(f, d.reach));
-            int right = Math.max(Theme.width(f, "Acc") + 6 + Theme.width(f, d.acc), Theme.width(f, "CPS") + 6 + Theme.width(f, d.cps));
+            String[] c = data(preview()).cells();
+            int left = Math.max(Theme.width(f, c[0]) + 6 + Theme.width(f, c[1]), Theme.width(f, c[4]) + 6 + Theme.width(f, c[5]));
+            int right = Math.max(Theme.width(f, c[2]) + 6 + Theme.width(f, c[3]), Theme.width(f, c[6]) + 6 + Theme.width(f, c[7]));
             totalsW = PAD * 2 + 10 + 2 * Math.max(left, right);
         }
         return Math.max(Math.max(Math.max(skillsW, topW), Math.max(bestW, 130)), totalsW);
@@ -149,7 +175,7 @@ public final class ProfileHud extends HudModule {
     private int skillRows(Data d) {
         if (d.fights == 0) return 0;
         return switch (skills.i()) {
-            case 0 -> twoColumns() ? (Profile.SKILLS.length + 1) / 2 : Profile.SKILLS.length;
+            case 0 -> twoColumns() ? (d.shown().length + 1) / 2 : d.shown().length;
             case 1 -> 2;
             default -> 0;
         };
@@ -217,11 +243,13 @@ public final class ProfileHud extends HudModule {
                 text(g, f, "Weakest", PAD, y + ROW, Theme.DIM);
                 if (lo >= 0) skill(g, f, lo, sc[lo], PAD + lw, y + ROW, w - PAD);
             } else {
-                int n = Profile.SKILLS.length, cw = colW(f);
+                int[] shown = d.shown();
+                int n = shown.length, cw = colW(f);
                 for (int i = 0; i < n; i++) {
                     int c = twoColumns() ? i / rows : 0, r = twoColumns() ? i % rows : i;
                     int x0 = PAD + c * (cw + 10);
-                    skill(g, f, i, i < sc.length ? sc[i] : -1, x0, y + r * ROW, x0 + cw);
+                    int k = shown[i];
+                    skill(g, f, k, k < sc.length ? sc[k] : -1, x0, y + r * ROW, x0 + cw);
                 }
             }
             y += rows * ROW;
@@ -232,10 +260,11 @@ public final class ProfileHud extends HudModule {
             g.fill(PAD, y + 2, w - PAD, y + 3, Theme.LINE);
             y += 5;
             int half = (w - PAD * 2 - 10) / 2, x2 = PAD + half + 10;
-            stat(g, f, "Record", d.record, PAD, y, PAD + half);
-            stat(g, f, "Acc", d.acc, x2, y, w - PAD);
-            stat(g, f, "Reach", d.reach, PAD, y + ROW, PAD + half);
-            stat(g, f, "CPS", d.cps, x2, y + ROW, w - PAD);
+            String[] c = d.cells();
+            stat(g, f, c[0], c[1], PAD, y, PAD + half);
+            stat(g, f, c[2], c[3], x2, y, w - PAD);
+            stat(g, f, c[4], c[5], PAD, y + ROW, PAD + half);
+            stat(g, f, c[6], c[7], x2, y + ROW, w - PAD);
         }
     }
 
@@ -248,6 +277,21 @@ public final class ProfileHud extends HudModule {
             rightX -= Theme.width(f, "100") + 4;
         }
         right(g, f, Profile.tier(score), rightX, y, col);
+    }
+
+    /** Shorter labels for the HUD's narrow cells. */
+    private static String short_(String label) {
+        return switch (label) {
+            case "Crystals placed / broken" -> "Crystals";
+            case "Place to break" -> "Speed";
+            case "Pops dealt / taken" -> "Pops";
+            case "Anchors / charges" -> "Anchors";
+            case "Shield blocks" -> "Blocks";
+            case "Lowest armour" -> "Armour";
+            case "Bow and rod hits" -> "Bow/rod";
+            case "Utility landed" -> "Utility";
+            default -> label;
+        };
     }
 
     private void stat(Gfx g, Font f, String label, String value, int x, int y, int rightX) {

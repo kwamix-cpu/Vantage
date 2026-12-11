@@ -29,6 +29,7 @@ public abstract class ConnectionMixin implements BetterHitReg.ChannelHolder {
         // never let a Vantage error escape here: it would break the packet (position, knockback...) it rode in on
         try {
             vantage.combat.HitReg.onPacket(packet);
+            vantage.combat.KitStats.onPacket(packet);
         } catch (Throwable t) {
             vantage.Vantage.LOG.debug("hit registration packet hook failed", t);
         }

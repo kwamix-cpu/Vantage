@@ -69,7 +69,23 @@ public final class FightRecord {
     public short[] dots;                 // u*100, v*100, hit (1/0) per swing; u -1..1 across, v 0..1 feet to head
     public int[] angleHits, angleSwings; // flat (<12 deg), angled, corner (30-45 deg)
     public String workOn;                // live coaching: what to practise after this fight (wins and losses)                // live coaching: the decision that most likely lost this fight (losses only)
+    // 1.3.3-beta.8: shield, utility and heals (ShieldCoach), 0 in older fights
+    public int disables, disableChances, swordIntoShield, disableFollow, swapMs, swapN, delayPunish, shieldLost;
+    public int utilPlaced, utilLanded, utilPunished, stunWebs, drains, badWater;
+    public int heals, healsHit, healsWasted, healsInFace, preGap, preGapChances;
     public byte[] eg;                    // your hits: did the server register them? 0 unknown, 1 yes, 2 ghost hit, 3 their hit cooldown (HitReg.REG_*)
+
+    // 1.3.3-beta.9: kit numbers for the Profile's kit skills (KitStats); 0 on older fights
+    public int potsThrown, potsLanded, potsWasted, potMs, potMsN;          // healing pots; potMs: swap-to-throw time, summed
+    public int shieldBlocks, shieldTicks, fightTicks;                      // hits your shield blocked, ticks it was up, fight ticks
+    public int armourLow = -1, armourBroke, armourRepaired, xpBottles;     // lowest armour durability %, pieces broken, % mended
+    public int crystalsPlaced, crystalsBroken, crystalMs, crystalMsN, dTaps; // crystalMs: place-to-break, summed
+    public int anchors, anchorCharges, anchorMs, anchorMsN;                // anchorMs: place-to-charge, summed
+    public int popsDealt, popsTaken, retotemMs, retotemN;                  // totem pops; retotemMs: pop to totem back in hand, summed
+    public int maceHits, smashHits, smashTries, fallSum, fallMax, breachHits, stunSlams, stunChances, windCharges; // fall in tenths of a block
+    public int spearSwings, spearHits, lunges, lungeHits;
+    public int projShots, projHits;                                        // your arrows and rod casts, and the ones that hit
+    public int pearls;
 
     public transient volatile Arena arenaLive;
     /** The arena being built and written on the IO thread right after the fight; null once done or released. */
