@@ -197,10 +197,8 @@ public final class Profile {
 
     /** The overall score as a tier, like the tier lists: LT5 lowest, HT1 highest. Skills use the same tiers. */
     public static String tier(int score) {
-        if (score < 0) return "-";
-        int t = 0;
-        while (t < 9 && score >= TIER_MIN[t + 1]) t++;
-        return TIERS[t];
+        int t = tierIndex(score);
+        return t < 0 ? "-" : TIERS[t];
     }
 
     /**
@@ -251,27 +249,124 @@ public final class Profile {
         return l;
     }
 
+    // ------------------------------------------------------------------ one shared view
+
+    /** Fights in the "last 10" window that the trends use. */
+    public static final int WINDOW = 10;
+    /** A trend has to move this many points to show an arrow. */
+    public static final int TREND_STEP = 3;
+
     /**
-     * After a fight (before it's saved): the kit's overall grade over the last 10 fights including this one,
-     * against the 10 before this one.
+     * Everything that shows a tier reads it from here (the Profile page, the Profile HUD, the after-fight chat line,
+     * the Coach page and coach replays), so they always agree: the headline tier is from all of a kit's fights, and
+     * "last 10" compares your last 10 fights with the 10 before them.
+     */
+    public static final class Snapshot {
+        public final CoachMode kit;                 // null = all kits
+        public final List<FightRecord> fights;      // newest first
+        public final Sums all, last, before;
+        public final int[] sc, recent, old;         // per skill; old is all -1 without 10 earlier fights
+        public final int overall, recentOverall, beforeOverall;
+        public final int best, weakest;             // skill indexes from sc, or -1 (Wins is never picked)
+
+        Snapshot(CoachMode kit, List<FightRecord> fights) {
+            this.kit = kit;
+            this.fights = fights;
+            all = sum(fights, 0, fights.size());
+            last = sum(fights, 0, WINDOW);
+            before = sum(fights, WINDOW, WINDOW * 2);
+            sc = all.scores();
+            recent = last.scores();
+            if (before.fights > 0) old = before.scores();
+            else { old = new int[SKILLS.length]; java.util.Arrays.fill(old, -1); }
+            overall = Profile.overall(sc);
+            recentOverall = Profile.overall(recent);
+            beforeOverall = before.fights > 0 ? Profile.overall(old) : -1;
+            int lo = -1, hi = -1;
+            for (int i = 0; i < WINS; i++) {
+                if (sc[i] < 0) continue;
+                if (lo < 0 || sc[i] < sc[lo]) lo = i;
+                if (hi < 0 || sc[i] > sc[hi]) hi = i;
+            }
+            best = hi;
+            weakest = lo;
+        }
+
+        public int count() { return fights.size(); }
+
+        public boolean hasTrend() { return recentOverall >= 0 && beforeOverall >= 0; }
+
+        public String kitName() { return kit == null ? "All kits" : kit.label; }
+    }
+
+    private static final java.util.Map<String, Snapshot> CACHE = new java.util.HashMap<>();
+    private static int cacheRev = Integer.MIN_VALUE;
+
+    /** The profile for a kit (null = all kits) from the saved fights; worked out again whenever a fight is saved. */
+    public static Snapshot snapshot(CoachMode kit) {
+        int rev = Store.fightsRevision();
+        if (rev != cacheRev) { CACHE.clear(); cacheRev = rev; }
+        return CACHE.computeIfAbsent(kit == null ? "" : kit.name(), k -> new Snapshot(kit, recent(kit)));
+    }
+
+    /** The kit a fight was tagged with, or null for fights from before kits were tagged. */
+    public static CoachMode kitOf(FightRecord f) {
+        if (f == null || f.mode == null) return null;
+        for (CoachMode m : CoachMode.values()) if (m.name().equals(f.mode)) return m;
+        return null;
+    }
+
+    /** "▲ 7", "▼ 5" or "•" for a move from {@code before} to {@code now}; "" when either is missing. */
+    public static String trend(int now, int before) {
+        if (now < 0 || before < 0) return "";
+        int d = now - before;
+        return d >= TREND_STEP ? "▲ " + d : d <= -TREND_STEP ? "▼ " + (-d) : "•";
+    }
+
+    /** -1, 0 or 1: down, flat or up, with the same step the arrows use. */
+    public static int trendDir(int now, int before) {
+        if (now < 0 || before < 0) return 0;
+        int d = now - before;
+        return d >= TREND_STEP ? 1 : d <= -TREND_STEP ? -1 : 0;
+    }
+
+    /** The tiers with their lowest scores, like "LT5 0, HT5 18, ..." (written from TIER_MIN so it can't drift). */
+    public static String tierTable() {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < TIERS.length; i++) b.append(i == 0 ? "" : ", ").append(TIERS[i]).append(' ').append(TIER_MIN[i]);
+        return b.toString();
+    }
+
+    /** 0 (LT5) to 9 (HT1), or -1 for no score. */
+    public static int tierIndex(int score) {
+        if (score < 0) return -1;
+        int t = 0;
+        while (t < 9 && score >= TIER_MIN[t + 1]) t++;
+        return t;
+    }
+
+    /**
+     * After a fight (before it's saved): the same numbers the Profile page will show once it is, for the kit the
+     * fight was tagged with. The headline is the overall tier over all your fights in that kit, with how this
+     * fight moved it; then your last 10 against the 10 before (the page's arrows); then your best and weakest skill.
      */
     public static String afterFight(FightRecord r) {
-        CoachMode kit = CoachMode.current();
+        CoachMode kit = kitOf(r);
+        if (kit == null) kit = CoachMode.current();
         List<FightRecord> prev = recent(kit);
-        List<FightRecord> now = new ArrayList<>();
+        prev.remove(r);
+        List<FightRecord> now = new ArrayList<>(prev.size() + 1);
         now.add(r);
         now.addAll(prev);
-        int a = sum(now, 0, 10).overall(), b = sum(prev, 0, 10).overall();
-        if (a < 0) return null;
+        Snapshot was = new Snapshot(kit, prev), is = new Snapshot(kit, now);
+        if (is.overall < 0) return null;
+        int a = is.overall, b = was.overall;
         String change = b < 0 ? "" : a > b ? " (+" + (a - b) + ")" : a < b ? " (" + (a - b) + ")" : " (no change)";
-        int[] sc = sum(now, 0, 10).scores();
-        int lo = -1, hi = -1;
-        for (int i = 0; i < sc.length - 1; i++) {
-            if (sc[i] < 0) continue;
-            if (lo < 0 || sc[i] < sc[lo]) lo = i;
-            if (hi < 0 || sc[i] > sc[hi]) hi = i;
-        }
-        String tail = lo < 0 ? "" : " | best " + SKILLS[hi] + " " + grade(sc[hi]) + ", weakest " + SKILLS[lo] + " " + grade(sc[lo]);
-        return kit.label + " profile: " + tier(a) + " (" + a + "/100)" + change + tail + ".";
+        String lastTen = is.recentOverall < 0 || is.count() < 2 ? ""
+                : " | last " + Math.min(WINDOW, is.count()) + ": " + tier(is.recentOverall) + " " + is.recentOverall
+                + (is.hasTrend() ? " " + trend(is.recentOverall, is.beforeOverall) : "");
+        String tail = is.best < 0 ? "" : " | best " + SKILLS[is.best] + " " + tier(is.sc[is.best])
+                + ", weakest " + SKILLS[is.weakest] + " " + tier(is.sc[is.weakest]);
+        return kit.label + " profile: " + tier(a) + " (" + a + "/100)" + change + lastTen + tail + ".";
     }
 }

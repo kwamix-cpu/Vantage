@@ -15,4 +15,7 @@ public abstract class Page {
     public int preferredWidth() { return 592; }
 
     public int preferredHeight() { return 350; }
+
+    /** Pages built from the saved fights (tiers, records) rebuild by themselves when a fight is saved while they're open. */
+    public boolean showsFights() { return false; }
 }

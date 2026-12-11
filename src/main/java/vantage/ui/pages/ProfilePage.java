@@ -18,9 +18,11 @@ import java.util.List;
  * fights, where your hits land on their hitbox, the distances you hit from, and a breakdown by kit.
  */
 public final class ProfilePage extends Page {
+    @Override public boolean showsFights() { return true; }
+
     private static int kitSel;      // 0 = all kits, else CoachMode ordinal + 1
     private static int followed = -1; // the auto switch this page last followed
-    private static final int WINDOW = 10;
+    private static final int WINDOW = Profile.WINDOW;
 
     @Override public String title() { return "Profile"; }
 
@@ -66,7 +68,8 @@ public final class ProfilePage extends Page {
         l.gap(3);
 
         CoachMode kit = kit();
-        List<FightRecord> fights = Profile.recent(kit);
+        Profile.Snapshot snap = Profile.snapshot(kit);
+        List<FightRecord> fights = snap.fights;
         String kitName = kit == null ? "all kits" : kit.label;
         if (fights.isEmpty()) {
             l.card("Skill profile", kitName);
@@ -77,30 +80,29 @@ public final class ProfilePage extends Page {
             return;
         }
 
-        Profile.Sums all = Profile.sum(fights, 0, fights.size());
-        Profile.Sums last = Profile.sum(fights, 0, WINDOW), before = Profile.sum(fights, WINDOW, WINDOW * 2);
-        int[] sc = all.scores(), recent = last.scores(), old = before.scores();
-        int overall = Profile.overall(sc);
+        Profile.Sums all = snap.all;
+        int[] sc = snap.sc, recent = snap.recent, old = snap.old;
+        boolean hasOld = snap.before.fights > 0;
 
         // wide: grades on the left in two columns, progress and kits on the right
         Layout[] top = wide ? l.split(0.64f) : null;
         Layout sl = top == null ? l : top[0];
         sl.card("Skill profile", kitName + " · " + fights.size() + (fights.size() == 1 ? " fight" : " fights"));
-        sl.add(new Overall(overall, Profile.overall(recent), before.fights > 0 ? Profile.overall(old) : -1));
+        sl.add(new Overall(snap.overall, snap.recentOverall, snap.beforeOverall));
         int nSk = Profile.SKILLS.length;
         if (wide) {
             // down the left column, then the right, so related skills stay together
             int half = (nSk + 1) / 2;
             for (int i = 0; i < half; i++) {
-                Widget left = bar(i, sc, recent, old, before.fights > 0);
-                Widget right = i + half < nSk ? bar(i + half, sc, recent, old, before.fights > 0) : new Layout.Spacer(16);
+                Widget left = bar(i, sc, recent, old, hasOld);
+                Widget right = i + half < nSk ? bar(i + half, sc, recent, old, hasOld) : new Layout.Spacer(16);
                 sl.row(left, right);
             }
         } else {
-            for (int i = 0; i < nSk; i++) sl.add(bar(i, sc, recent, old, before.fights > 0));
+            for (int i = 0; i < nSk; i++) sl.add(bar(i, sc, recent, old, hasOld));
         }
         sl.add(new Widgets.Note(() -> "Arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them. "
-                + "Tiers: LT5 0, HT5 18, LT4 32, HT4 45, LT3 58, HT3 70, LT2 80, HT2 87, LT1 93, HT1 97. "
+                + "Tiers: " + Profile.tierTable() + ". "
                 + "Scores from only a few fights are pulled toward the middle until there's enough to go on."));
         sl.add(Widgets.option(vantage.hud.Hud.PROFILE.enabled));
         sl.add(new Widgets.ActionRow("   Profile HUD settings", "Gamemode, skills, totals, trend, when it shows", "Edit", false,
@@ -214,11 +216,12 @@ public final class ProfilePage extends Page {
         l.card("By kit", "fights tagged with a gamemode");
         boolean any = false;
         for (CoachMode m : modes) {
-            List<FightRecord> fl = Profile.recent(m);
+            Profile.Snapshot ksnap = Profile.snapshot(m);
+            List<FightRecord> fl = ksnap.fights;
             if (fl.isEmpty()) continue;
             any = true;
-            Profile.Sums ks = Profile.sum(fl, 0, fl.size());
-            int o = ks.overall();
+            Profile.Sums ks = ksnap.all;
+            int o = ksnap.overall;
             l.add(new KitRow(m.label, fl.size() + (fl.size() == 1 ? " fight" : " fights") + " · " + record(ks) + " · "
                     + Theme.pct(ks.hits, ks.swings) + " acc", o, () -> { kitSel = m.ordinal() + 1; s.requestRebuild(); }));
         }
@@ -268,21 +271,18 @@ public final class ProfilePage extends Page {
         return "Most hits land between 2.5 and 2.8. Push for the edge of reach.";
     }
 
+    /** A tier's colour: one colour per pair of tiers (tier 5 red, 4 amber, 3 accent, 2 and 1 green), so a tier never changes colour. */
     public static int gradeColor(int score) {
-        if (score < 0) return Theme.OFF;
-        return score >= 80 ? Theme.GOOD : score >= 50 ? Theme.accentSoft() : score >= 35 ? Theme.WARN : Theme.BAD;
+        int t = Profile.tierIndex(score);
+        if (t < 0) return Theme.OFF;
+        return t >= 6 ? Theme.GOOD : t >= 4 ? Theme.accentSoft() : t >= 2 ? Theme.WARN : Theme.BAD;
     }
 
-    private static String trend(int now, int before) {
-        if (now < 0 || before < 0) return "";
-        int d = now - before;
-        return d >= 3 ? "▲ " + d : d <= -3 ? "▼ " + (-d) : "•";
-    }
+    private static String trend(int now, int before) { return Profile.trend(now, before); }
 
-    private static int trendColor(int now, int before) {
-        if (now < 0 || before < 0) return Theme.DIM;
-        int d = now - before;
-        return d >= 3 ? Theme.GOOD : d <= -3 ? Theme.BAD : Theme.DIM;
+    public static int trendColor(int now, int before) {
+        int d = Profile.trendDir(now, before);
+        return d > 0 ? Theme.GOOD : d < 0 ? Theme.BAD : Theme.DIM;
     }
 
     /** The big grade at the top. */

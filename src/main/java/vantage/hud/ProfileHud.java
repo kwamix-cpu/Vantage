@@ -7,12 +7,8 @@ import vantage.combat.FightTracker;
 import vantage.compat.Gfx;
 import vantage.config.BoolOption;
 import vantage.config.ChoiceOption;
-import vantage.data.FightRecord;
-import vantage.data.Store;
 import vantage.ui.Theme;
 import vantage.ui.pages.ProfilePage;
-
-import java.util.List;
 
 /**
  * The Profile page's overall statistics on screen: your overall PvP tier (LT5 to HT1) and score, how it's
@@ -40,14 +36,13 @@ public final class ProfileHud extends HudModule {
     /** The numbers drawn, worked out from the saved fights about once a second (not every frame). */
     private static final class Data {
         String kit;
-        int fights, overall = -1, recent = -1, before = -1;
+        int fights, overall = -1, recent = -1, before = -1, best = -1, weakest = -1;
         int[] sc = new int[0];
         String record = "-", acc = "-", reach = "-", cps = "-";
     }
 
     private Data data;
-    private long dataAt;
-    private String dataKey = "";
+    private Profile.Snapshot dataFrom;
 
     ProfileHud() {
         super("profile", "Profile stats", "Your overall PvP tier, skill tiers and totals from the Profile page", false, 2, -6, 30, true, 0);
@@ -75,24 +70,21 @@ public final class ProfileHud extends HudModule {
 
     private Data data(boolean p) {
         if (p) return sample();
-        CoachMode kit = kit();
-        List<FightRecord> all = Store.fights();
-        String key = (kit == null ? "all" : kit.name()) + ":" + all.size() + ":" + (all.isEmpty() ? 0 : all.get(0).start);
-        long now = System.currentTimeMillis();
-        if (data != null && key.equals(dataKey) && now - dataAt < 5000) return data;
-        dataKey = key;
-        dataAt = now;
+        // the same numbers as the Profile page: one shared snapshot, redone whenever a fight is saved
+        Profile.Snapshot snap = Profile.snapshot(kit());
+        if (data != null && snap == dataFrom) return data;
+        dataFrom = snap;
         Data d = new Data();
-        d.kit = kit == null ? "All kits" : kit.label;
-        List<FightRecord> fights = Profile.recent(kit);
-        d.fights = fights.size();
-        if (!fights.isEmpty()) {
-            Profile.Sums s = Profile.sum(fights, 0, fights.size());
-            d.sc = s.scores();
-            d.overall = Profile.overall(d.sc);
-            d.recent = Profile.sum(fights, 0, 10).overall();
-            Profile.Sums old = Profile.sum(fights, 10, 20);
-            d.before = old.fights > 0 ? old.overall() : -1;
+        d.kit = snap.kitName();
+        d.fights = snap.count();
+        if (d.fights > 0) {
+            Profile.Sums s = snap.all;
+            d.sc = snap.sc;
+            d.overall = snap.overall;
+            d.recent = snap.recentOverall;
+            d.before = snap.beforeOverall;
+            d.best = snap.best;
+            d.weakest = snap.weakest;
             d.record = s.wins + "W " + s.losses + "L";
             d.acc = Theme.pct(s.hits, s.swings);
             d.reach = s.hits == 0 ? "-" : String.format("%.2f", s.reach());
@@ -110,6 +102,8 @@ public final class ProfileHud extends HudModule {
         d.overall = Profile.overall(SAMPLE);
         d.recent = d.overall + 2;
         d.before = d.overall - 3;
+        d.best = 5;
+        d.weakest = 7;
         d.record = "27W 15L";
         d.acc = "68%";
         d.reach = "2.87";
@@ -193,10 +187,7 @@ public final class ProfileHud extends HudModule {
         int sx = tx + Theme.width(f, "Overall ");
         text(g, f, score, sx, y + 3, Theme.TEXT);
         if (trend.on() && d.recent >= 0 && d.before >= 0) {
-            int diff = d.recent - d.before;
-            String t = diff >= 3 ? "▲ " + diff : diff <= -3 ? "▼ " + (-diff) : "•";
-            int tc = diff >= 3 ? Theme.GOOD : diff <= -3 ? Theme.BAD : Theme.DIM;
-            text(g, f, t, sx + Theme.width(f, score + " "), y + 3, tc);
+            text(g, f, Profile.trend(d.recent, d.before), sx + Theme.width(f, score + " "), y + 3, ProfilePage.trendColor(d.recent, d.before));
         }
         text(g, f, d.fights + (d.fights == 1 ? " fight" : " fights"), tx, y + 14, Theme.DIM);
         y += 26;
@@ -208,12 +199,7 @@ public final class ProfileHud extends HudModule {
             g.fill(PAD, y + 1, w - PAD, y + 2, Theme.LINE);
             y += 4;
             if (skills.i() == 1) {
-                int lo = -1, hi = -1;
-                for (int i = 0; i < sc.length - 1; i++) {   // Wins stays out of best/weakest, like the coach
-                    if (sc[i] < 0) continue;
-                    if (lo < 0 || sc[i] < sc[lo]) lo = i;
-                    if (hi < 0 || sc[i] > sc[hi]) hi = i;
-                }
+                int lo = d.weakest, hi = d.best;   // the same picks as the coach's after-fight line
                 int lw = Theme.width(f, "Weakest ");
                 text(g, f, "Best", PAD, y, Theme.DIM);
                 if (hi >= 0) skill(g, f, hi, sc[hi], PAD + lw, y, w - PAD);

@@ -59,7 +59,7 @@ public final class Combat {
 
         HudEvents.hit(q, reach);
         HitSounds.play(q);
-        if (target instanceof Player p && p != self) {
+        if (target instanceof Player p && p != self && FightTracker.isRealPlayer(p)) {
             FightTracker.onHit(p, q, reach, zone);
             FightTracker.noteHit(lastCell, reach);
             AimTrack.swing(self, p, true);

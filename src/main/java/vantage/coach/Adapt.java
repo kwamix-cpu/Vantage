@@ -99,18 +99,10 @@ public final class Adapt {
 
     // ------------------------------------------------------------------ the coach asks
 
-    /** The skill scores of your recent fights in this kit, cached for a fight. */
-    private static int[] skills;
-    private static long skillsAt;
-
+    /** The skill scores of your last 10 fights in this kit: the Profile's "last 10", redone whenever a fight is saved. */
     private static int[] skills() {
-        long now = System.currentTimeMillis();
-        if (skills == null || now - skillsAt > 60000) {
-            List<FightRecord> l = Profile.recent(CoachMode.current());
-            skills = l.size() < 3 ? null : Profile.sum(l, 0, 10).scores();
-            skillsAt = now;
-        }
-        return skills;
+        Profile.Snapshot snap = Profile.snapshot(CoachMode.current());
+        return snap.count() < 3 ? null : snap.recent;
     }
 
     /**
@@ -193,7 +185,6 @@ public final class Adapt {
         followedThisFight = ignoredThisFight = 0;
         WATCHING.clear();
         IGNORED_THIS_FIGHT.clear();
-        skills = null;
     }
 
     /** After a fight: the tip you were given most and didn't follow, for the work-on, or null. */
@@ -227,7 +218,7 @@ public final class Adapt {
             case Profile.GAMESENSE -> "read who has the momentum before every swing, and don't swing out of range";
             default -> "wait at 3.2 and take the first hit";
         };
-        return "Your weakest lately: " + Profile.SKILLS[lo] + " (" + Profile.grade(sc[lo]) + "). This fight: " + tip + ".";
+        return "Your weakest in your last " + Profile.WINDOW + " fights: " + Profile.SKILLS[lo] + " (" + Profile.tier(sc[lo]) + "). This fight: " + tip + ".";
     }
 
     /** What a tip family is about, in words, for summaries. */

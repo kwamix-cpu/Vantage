@@ -1824,6 +1824,7 @@ public final class Coach {
         r.workOn = work;
         if (r.result == FightRecord.WIN) {
             if (work != null) deliverWorkOn(work, r);
+            deliverProfile(r);
             return work == null ? null : "work on " + work;
         }
         if (backOffAt > 0) tallyLate++;
@@ -1834,6 +1835,7 @@ public final class Coach {
             deliverReview(why, r);
         }
         if (work != null) deliverWorkOn(work, r);
+        deliverProfile(r);
         return why;
     }
 
@@ -1847,7 +1849,21 @@ public final class Coach {
             r.breakdown = breakdown(r);
             Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a77" + r.breakdown));
         }
-        String prof = Profile.afterFight(r);
+    }
+
+    /**
+     * The profile line after every fight with a result, whether or not there was something to work on, so the
+     * chat always shows where the fight left your tier (the same numbers the Profile page shows).
+     */
+    private static void deliverProfile(FightRecord r) {
+        if (!Prefs.Coach.REVIEW.on()) return;
+        String prof;
+        try {
+            prof = Profile.afterFight(r);
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("profile line failed", t);
+            return;
+        }
         r.profileLine = prof;
         if (prof != null) Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a7d" + prof));
     }
