@@ -48,7 +48,16 @@ public class MenuScreen extends VScreen {
     private String toast;
     private long toastAt;
 
-    public MenuScreen() { this(null); }
+    /** The screen to go back to when the menu closes (Mod Menu's list), or null to close to the game. */
+    private Screen parent;
+
+    public MenuScreen() { this((Page) null); }
+
+    /** Opens the menu from another screen, such as Mod Menu; closing it goes back there. */
+    public MenuScreen(Screen parent) {
+        this((Page) null);
+        this.parent = parent;
+    }
 
     public MenuScreen(Page open) {
         super(Component.literal("Vantage"));
@@ -166,7 +175,8 @@ public class MenuScreen extends VScreen {
     public void onClose() {
         Settings.saveIfDirty();
         Store.saveIfDirty();
-        super.onClose();
+        if (parent != null) Mc.setScreen(parent);
+        else super.onClose();
     }
 
     @Override
