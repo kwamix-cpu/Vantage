@@ -85,7 +85,9 @@ public final class HitRegPage extends Page {
         l.add(new Widgets.Note(() -> "Hits thrown while the opponent will still be in their half-second hit cooldown when "
                 + "your attack reaches the server are counted apart, because the server ignores those by design. That's "
                 + "worked out from your measured delay, not from the hurt animation on your screen, which shows up a ping late. "
-                + "How long to wait before calling a hit a ghost hit also follows your measured delay."));
+                + "Every hit still waits for the server's answer, so one the server takes anyway counts as registered. "
+                + "How long to wait before calling a hit a ghost hit also follows your measured delay, and an answer "
+                + "that comes in late (a server lag spike) still turns the ghost hit back into a registered one."));
         l.add(new Widgets.Note(() -> "Servers that send no damage events (some old servers behind a version proxy) fall "
                 + "back to watching the opponent's hurt animation, checked every game tick."));
         l.add(new Widgets.ActionRow("Reset session stats", "Start counting again from zero", "Reset", false, () -> {
