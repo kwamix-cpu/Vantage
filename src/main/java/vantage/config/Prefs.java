@@ -234,7 +234,7 @@ public final class Prefs {
                 "What you're playing. Picks which reads and tips the coach gives (heals, totems, pearls, mace drops...)",
                 0, vantage.coach.CoachMode.labels());
         public static final BoolOption AUTO_MODE = new BoolOption("coach.autoMode", "Switch with what I play",
-                "Picks the gamemode for the Coach and Profile from your kit (armour, weapons, pots, crystals...) and the server's sidebar. Never mid-fight. A mode you pick yourself stays until your kit changes", true);
+                "Picks the gamemode for the Coach and Tier Ranking from your kit (armour, weapons, pots, crystals...) and the server's sidebar. Never mid-fight. A mode you pick yourself stays until your kit changes", true);
         public static final ChoiceOption FOCUS = new ChoiceOption("coach.focus", "Focus this session",
                 "Train one habit at a time: only that kind of prompt shows, with a tally for the session", 0, FOCUS_NAMES);
         public static final BoolOption READS = new BoolOption("coach.reads", "Opponent reads",

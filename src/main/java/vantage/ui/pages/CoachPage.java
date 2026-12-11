@@ -116,7 +116,7 @@ public final class CoachPage extends Page {
         // your profile in this kit, at a glance
         vantage.coach.Profile.Snapshot snap = vantage.coach.Profile.snapshot(m);
         int nf = snap.count();
-        l.card("Your " + m.label + " profile", nf == 0 ? "no fights yet" : nf + (nf == 1 ? " fight" : " fights"));
+        l.card("Your " + m.label + " tier", nf == 0 ? "no fights yet" : nf + (nf == 1 ? " fight" : " fights"));
         if (nf == 0) {
             l.add(new Widgets.Note(() -> "Fight with " + m.label + " picked here and your grades fill in."));
         } else {
@@ -131,7 +131,7 @@ public final class CoachPage extends Page {
                     "Best", fHi < 0 ? "-" : vantage.coach.Profile.SKILLS[fHi] + " " + vantage.coach.Profile.tier(sc[fHi]),
                     "Weakest", fLo < 0 ? "-" : vantage.coach.Profile.SKILLS[fLo] + " " + vantage.coach.Profile.tier(sc[fLo])},
                     0, 0, Theme.GOOD, Theme.WARN).cols(2));
-            l.add(new Widgets.ActionRow("Full profile", "Grades, trends, hit map, heatmap and distances", "Open", false, () -> s.open(Pages.PROFILE)));
+            l.add(new Widgets.ActionRow("Tier Ranking", "Grades, trends, hit map, heatmap and distances", "Open", false, () -> s.open(Pages.PROFILE)));
         }
         l.end();
 
@@ -244,14 +244,14 @@ public final class CoachPage extends Page {
         l.card("After the fight");
         l.add(Widgets.option(Prefs.Coach.REVIEW));
         l.add(new Widgets.Note(() -> "Why you lost, up to three things to work on with the numbers, what you did best, "
-                + (m.covers(Coach.T_MECH) ? "a breakdown of the fight and your profile grade, " : "") + "in chat, on the Coach panel and in Fights."));
+                + (m.covers(Coach.T_MECH) ? "a breakdown of the fight and your tier, " : "") + "in chat, on the Coach panel and in Fights."));
         l.end();
 
         l.card("Adapts to you", "learns from what you do");
         l.add(Widgets.option(Prefs.Coach.ADAPT));
         l.add(new Widgets.Note(() -> "After each tip the coach checks if you did it and if the fight went better. "
                 + "Tips you've got show less, tips you skip come back sooner and go in your work-on, and tips for your weakest "
-                + "Profile skills come first. Fights start with a line on your weakest skill."));
+                + "Tier Ranking skills come first. Fights start with a line on your weakest skill."));
         l.add(new Widgets.ActionRow("Forget what it learned", "Start the coach fresh", "Reset", false, () -> {
             vantage.coach.Adapt.reset();
             s.toast("The coach forgot what it learned about you.");

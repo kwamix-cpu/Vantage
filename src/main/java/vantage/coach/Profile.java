@@ -554,6 +554,8 @@ public final class Profile {
         public final int[] sc, recent, old;         // per skill; old is all -1 without 10 earlier fights
         public final int overall, recentOverall, beforeOverall;
         public final int best, weakest;             // skill indexes from sc, or -1 (Wins is never picked)
+        /** All kits only: each kit you've played with its own tier, most fights first (empty for one kit). */
+        public final List<KitTier> kits;
 
         Snapshot(CoachMode kit, List<FightRecord> fights) {
             this.kit = kit;
@@ -565,9 +567,19 @@ public final class Profile {
             recent = last.scores();
             if (before.fights > 0) old = before.scores();
             else { old = new int[SKILLS.length]; java.util.Arrays.fill(old, -1); }
-            overall = Profile.overall(sc, kit);
-            recentOverall = Profile.overall(recent, kit);
-            beforeOverall = before.fights > 0 ? Profile.overall(old, kit) : -1;
+            List<KitTier> kt = kit == null ? kitTiers() : List.of();
+            kits = kt;
+            if (kit == null && !kt.isEmpty()) {
+                // All kits (1.3.3-beta.14): the overall is every kit's own result combined, weighted by fights,
+                // not sword skills scored over every fight
+                overall = combined(fights);
+                recentOverall = combined(fights.subList(0, Math.min(WINDOW, fights.size())));
+                beforeOverall = fights.size() > WINDOW ? combined(fights.subList(WINDOW, Math.min(WINDOW * 2, fights.size()))) : -1;
+            } else {
+                overall = Profile.overall(sc, kit);
+                recentOverall = Profile.overall(recent, kit);
+                beforeOverall = before.fights > 0 ? Profile.overall(old, kit) : -1;
+            }
             int lo = -1, hi = -1;
             for (int i : visible(kit)) {
                 if (i == WINS) continue;
@@ -593,7 +605,67 @@ public final class Profile {
     public static Snapshot snapshot(CoachMode kit) {
         int rev = Store.fightsRevision();
         if (rev != cacheRev) { CACHE.clear(); cacheRev = rev; }
-        return CACHE.computeIfAbsent(kit == null ? "" : kit.name(), k -> new Snapshot(kit, recent(kit)));
+        String key = kit == null ? "" : kit.name();
+        Snapshot s = CACHE.get(key);
+        if (s != null) return s;
+        if (kit == null) for (CoachMode m : CoachMode.values()) snapshot(m);   // each kit first: All kits combines them
+        s = new Snapshot(kit, recent(kit));
+        CACHE.put(key, s);
+        return s;
+    }
+
+    /** One kit's own tier, MCTiers-style ("Sword LT4"). */
+    public static final class KitTier {
+        public final CoachMode kit;
+        public final int fights, overall, recent, before;
+
+        KitTier(CoachMode kit, int fights, int overall, int recent, int before) {
+            this.kit = kit; this.fights = fights; this.overall = overall; this.recent = recent; this.before = before;
+        }
+
+        /** "Sword LT4". */
+        public String label() { return kit.label + " " + tier(overall); }
+    }
+
+    /** Every kit you've played, with its own tier, most fights first. */
+    public static List<KitTier> kitTiers() {
+        List<KitTier> out = new ArrayList<>();
+        for (CoachMode m : CoachMode.values()) {
+            Snapshot s = snapshot(m);
+            if (s.count() == 0 || s.overall < 0) continue;
+            out.add(new KitTier(m, s.count(), s.overall, s.recentOverall, s.beforeOverall));
+        }
+        out.sort((a, b) -> b.fights - a.fights);
+        return out;
+    }
+
+    /**
+     * The fights' results combined over kits: each kit's own overall score from its fights in the list, weighted by
+     * how many fights it has there. Fights from before kits were tagged are left out. -1 when none is tagged.
+     */
+    static int combined(List<FightRecord> fights) {
+        java.util.Map<CoachMode, List<FightRecord>> by = new java.util.EnumMap<>(CoachMode.class);
+        for (FightRecord f : fights) {
+            CoachMode m = kitOf(f);
+            if (m != null) by.computeIfAbsent(m, x -> new ArrayList<>()).add(f);
+        }
+        double sum = 0;
+        int n = 0;
+        for (var e : by.entrySet()) {
+            int o = Profile.overall(sum(e.getValue(), 0, e.getValue().size()).scores(), e.getKey());
+            if (o < 0) continue;
+            sum += o * (double) e.getValue().size();
+            n += e.getValue().size();
+        }
+        return n == 0 ? -1 : (int) Math.round(sum / n);
+    }
+
+    /** "Sword LT4, Crystal HT5, UHC LT3": your kit tiers, most-played first (at most {@code max}). */
+    public static String kitTierLine(int max) {
+        List<KitTier> l = kitTiers();
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < l.size() && i < max; i++) b.append(i == 0 ? "" : ", ").append(l.get(i).label());
+        return b.toString();
     }
 
     /** The kit a fight was tagged with, or null for fights from before kits were tagged. */
@@ -654,6 +726,16 @@ public final class Profile {
                 + (is.hasTrend() ? " " + trend(is.recentOverall, is.beforeOverall) : "");
         String tail = is.best < 0 ? "" : " | best " + SKILLS[is.best] + " " + tier(is.sc[is.best])
                 + ", weakest " + SKILLS[is.weakest] + " " + tier(is.sc[is.weakest]);
-        return kit.label + " profile: " + tier(a) + " (" + a + "/100)" + change + lastTen + tail + ".";
+        // the All kits overall with this fight counted in this kit
+        double sum = (double) a * is.count();
+        int n = is.count(), kitsPlayed = 1;
+        for (KitTier t : kitTiers()) {
+            if (t.kit == kit) continue;
+            sum += (double) t.overall * t.fights;
+            n += t.fights;
+            kitsPlayed++;
+        }
+        String allKits = kitsPlayed < 2 ? "" : " | all kits: " + tier((int) Math.round(sum / n));
+        return kit.label + " tier: " + tier(a) + " (" + a + "/100)" + change + lastTen + tail + allKits + ".";
     }
 }

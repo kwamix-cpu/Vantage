@@ -18,19 +18,19 @@ import java.util.List;
  * moving, each skill's tier, and a few totals, for the same gamemode the Profile page shows.
  */
 public final class ProfileHud extends HudModule {
-    public static final String[] KITS = {"Same as Profile page", "Gamemode playing now", "All kits"};
+    public static final String[] KITS = {"Same as Tier Ranking page", "Gamemode playing now", "All kits"};
     public static final String[] SKILL_VIEW = {"All skills", "Best and weakest", "Off"};
     public static final String[] WHEN = {"Always", "Between fights", "During fights"};
 
     final ChoiceOption kitOpt = own(new ChoiceOption("hud.profile.kit", "Gamemode",
-            "Which fights the stats are from: the gamemode the Profile page shows (it follows what you play), the Coach's gamemode, or all kits", 0, KITS));
+            "Which fights the stats are from: the gamemode the Tier Ranking page shows (it follows what you play), the Coach's gamemode, or all kits", 0, KITS));
     final ChoiceOption skills = own(new ChoiceOption("hud.profile.skills", "Skills",
             "Each skill's tier, only your best and weakest, or none", 0, SKILL_VIEW));
     final BoolOption twoCols = own(new BoolOption("hud.profile.cols", "Two columns", "Skills side by side in two columns, so the panel is shorter", true));
     final BoolOption scores = own(new BoolOption("hud.profile.scores", "Skill scores", "The 0-100 score next to each skill's tier", false));
     final BoolOption totals = own(new BoolOption("hud.profile.totals", "Totals", "Record, accuracy, average reach and CPS", true));
     final BoolOption trend = own(new BoolOption("hud.profile.trend", "Trend", "How your last 10 fights compare with the 10 before them", true));
-    final BoolOption header = own(new BoolOption("hud.profile.header", "Header", "\"Profile\" and the gamemode at the top", true));
+    final BoolOption header = own(new BoolOption("hud.profile.header", "Header", "\"Tier Ranking\" and the gamemode at the top", true));
     final ChoiceOption when = own(new ChoiceOption("hud.profile.when", "Show", "When the panel is on screen", 0, WHEN));
 
     private static final int ROW = 10, PAD = 6;
@@ -61,13 +61,18 @@ public final class ProfileHud extends HudModule {
         boolean sword = true;
 
         int[] shown() { return show != null ? show : Profile.visible(null); }
+
+        /** All kits: each kit's own tier, shown instead of skills (1.3.3-beta.14). Empty for one kit. */
+        List<Profile.KitTier> kits = List.of();
+
+        int rowCount() { return kits.isEmpty() ? shown().length : kits.size(); }
     }
 
     private Data data;
     private Profile.Snapshot dataFrom;
 
     ProfileHud() {
-        super("profile", "Profile stats", "Your overall PvP tier, skill tiers and totals from the Profile page", false, 2, -6, 30, true, 0);
+        super("profile", "Tier Ranking", "Your overall PvP tier, kit and skill tiers and totals from the Tier Ranking page", false, 2, -6, 30, true, 0);
     }
 
     @Override public Theme.Icon icon() { return Theme.Icon.PEOPLE; }
@@ -108,6 +113,7 @@ public final class ProfileHud extends HudModule {
             d.before = snap.beforeOverall;
             d.best = snap.best;
             d.weakest = snap.weakest;
+            d.kits = snap.kits;
             d.record = s.wins + "W " + s.losses + "L";
             d.acc = Theme.pct(s.hits, s.swings);
             d.reach = s.hits == 0 ? "-" : String.format("%.2f", s.reach());
@@ -142,6 +148,7 @@ public final class ProfileHud extends HudModule {
     private int nameW(Font f) {
         int w = 0;
         for (String s : Profile.SKILLS) w = Math.max(w, Theme.width(f, s));
+        for (CoachMode m : CoachMode.values()) w = Math.max(w, Theme.width(f, ProfilePage.shortKit(m)));
         return w;
     }
 
@@ -175,7 +182,7 @@ public final class ProfileHud extends HudModule {
     private int skillRows(Data d) {
         if (d.fights == 0) return 0;
         return switch (skills.i()) {
-            case 0 -> twoColumns() ? (d.shown().length + 1) / 2 : d.shown().length;
+            case 0 -> twoColumns() ? (d.rowCount() + 1) / 2 : d.rowCount();
             case 1 -> 2;
             default -> 0;
         };
@@ -204,7 +211,7 @@ public final class ProfileHud extends HudModule {
         int w = width(f), h = height(f, p);
         panel(g, w, h, true);
         if (header.on()) {
-            text(g, f, "Profile", PAD, 5, Theme.TEXT);
+            text(g, f, "Tier Ranking", PAD, 5, Theme.TEXT);
             right(g, f, Theme.fit(f, d.kit, w - 56), w - PAD, 5, Theme.DIM);
             g.fill(1, 16, w - 1, 17, Theme.LINE);
         }
@@ -235,7 +242,26 @@ public final class ProfileHud extends HudModule {
         if (rows > 0) {
             g.fill(PAD, y + 1, w - PAD, y + 2, Theme.LINE);
             y += 4;
-            if (skills.i() == 1) {
+            if (!d.kits.isEmpty()) {
+                // All kits: each kit's own tier, or the best and weakest kit
+                List<Profile.KitTier> ks = d.kits;
+                if (skills.i() == 1) {
+                    Profile.KitTier hi = ks.get(0), lo = ks.get(0);
+                    for (Profile.KitTier t : ks) { if (t.overall > hi.overall) hi = t; if (t.overall < lo.overall) lo = t; }
+                    int lw = Theme.width(f, "Weakest ");
+                    text(g, f, "Best", PAD, y, Theme.DIM);
+                    kitRow(g, f, hi, PAD + lw, y, w - PAD);
+                    text(g, f, "Weakest", PAD, y + ROW, Theme.DIM);
+                    kitRow(g, f, lo, PAD + lw, y + ROW, w - PAD);
+                } else {
+                    int cw = colW(f);
+                    for (int i = 0; i < ks.size(); i++) {
+                        int c = twoColumns() ? i / rows : 0, r = twoColumns() ? i % rows : i;
+                        int x0 = PAD + c * (cw + 10);
+                        kitRow(g, f, ks.get(i), x0, y + r * ROW, x0 + cw);
+                    }
+                }
+            } else if (skills.i() == 1) {
                 int lo = d.weakest, hi = d.best;   // the same picks as the coach's after-fight line
                 int lw = Theme.width(f, "Weakest ");
                 text(g, f, "Best", PAD, y, Theme.DIM);
@@ -266,6 +292,17 @@ public final class ProfileHud extends HudModule {
             stat(g, f, c[4], c[5], PAD, y + ROW, PAD + half);
             stat(g, f, c[6], c[7], x2, y + ROW, w - PAD);
         }
+    }
+
+    /** One kit: its name, then its own tier (and score) at the right edge. */
+    private void kitRow(Gfx g, Font f, Profile.KitTier t, int x, int y, int rightX) {
+        int col = ProfilePage.gradeColor(t.overall);
+        text(g, f, ProfilePage.shortKit(t.kit), x, y, Theme.LABEL);
+        if (scores.on()) {
+            right(g, f, String.valueOf(t.overall), rightX, y, Theme.DIM);
+            rightX -= Theme.width(f, "100") + 4;
+        }
+        right(g, f, Profile.tier(t.overall), rightX, y, col);
     }
 
     /** One skill: its name, then its tier (and score) at the right edge. */

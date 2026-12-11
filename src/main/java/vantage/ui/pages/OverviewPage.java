@@ -70,7 +70,7 @@ public final class OverviewPage extends Page {
                 + (snap.recentOverall < 0 ? "" : ", last " + Math.min(vantage.coach.Profile.WINDOW, snap.count()) + ": "
                 + vantage.coach.Profile.tier(snap.recentOverall) + " " + snap.recentOverall
                 + (snap.hasTrend() ? " " + vantage.coach.Profile.trend(snap.recentOverall, snap.beforeOverall) : ""));
-        l.add(new Widgets.ActionRow("Profile", tierLine, "Open", false, () -> s.open(Pages.PROFILE)));
+        l.add(new Widgets.ActionRow("Tier Ranking", tierLine, "Open", false, () -> s.open(Pages.PROFILE)));
         l.add(new Widgets.ActionRow("Edit HUD layout", "Move and resize everything on screen", "Edit", true,
                 () -> Mc.setScreen(new HudEditorScreen(s))));
         l.add(new Widgets.ActionRow("Coach replays", "Your fights replayed with the coach talking you through them", "Open", false, () -> s.open(Pages.COACH_REPLAYS)));
