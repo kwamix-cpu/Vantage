@@ -28,10 +28,13 @@ public final class OpponentsPage extends Page {
         List<Opponent> list = Store.opponentsByRecent();
         l.card(list.size() + " in your notebook", "click a tag to change it");
         if (list.isEmpty()) l.add(new Widgets.Note(() -> "Nobody yet. Everyone you fight is added here."));
-        int n = 0;
-        for (Opponent o : list) {
-            if (n++ >= 150) break;
-            l.add(new Row(o, s));
+        int max = Math.min(150, list.size());
+        if (l.fullWidth() >= 600) {
+            // wide page: two to a row
+            for (int i = 0; i < max; i += 2)
+                l.row(new Row(list.get(i), s), i + 1 < max ? new Row(list.get(i + 1), s) : new vantage.ui.Layout.Spacer(26));
+        } else {
+            for (int i = 0; i < max; i++) l.add(new Row(list.get(i), s));
         }
         l.end();
     }
