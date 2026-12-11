@@ -2091,6 +2091,12 @@ public final class Coach {
                     new Prompt("They jump reset 4 of your 7 hits. Delay your hits: let them jump, then hit as they come down.",
                             Theme.INFO, now - 1000, T_MECH, 600000, "demo2"));
         }
+        if (mode().has(CoachMode.Flag.SHIELD)) {
+            return List.of(new Prompt("Shield disabled: swap to sword and crit, or stun web under them. Secondary every disable.",
+                            Theme.GOOD, now - 1000, T_MECH, 600000, "demo1"),
+                    new Prompt("You got hit placing utility inside their reach. Place webs and lava from 4 blocks.",
+                            Theme.WARN, now - 1000, T_MECH, 600000, "demo2"));
+        }
         return List.of(new Prompt("Opponent pearled away. That pearl is spent.", Theme.INFO, now - 1000, T_READS, 600000, "demo1"),
                 new Prompt("Void behind you (1 block). Move the fight away from it.", Theme.BAD, now - 1000, T_EDGE, 600000, "demo2"));
     }

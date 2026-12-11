@@ -34,11 +34,129 @@ final class ModeTips {
             "Melee|Let the cooldown fill: one full hit beats two early ones.",
             "Melee|Keep moving in when hit: standing still takes more knockback."};
 
-    static String[] techniques(String mode) { return join(melee(mode) ? MELEE_TECH : new String[0], tech(mode)); }
 
-    static String[] advice(String mode) { return join(melee(mode) ? MELEE_ADVICE : new String[0], adv(mode)); }
+    // ------------------------------------------------------------------ shields (Axe, UHC, SMP, Dia SMP)
+    // From the UHC and shield guides: Swight (UHC and Shield PvP), Sub4jiro, Gpplesauce, OhAizen, Fallerfly with Swight, itzPika.
 
-    static String[] strategy(String mode) { return strat(mode); }
+    private static final String[] SHIELD_TECH = {
+            "Shield basics|250 ms delay: a shield takes 250 ms (plus your ping) to come up after you right-click. Dropping it sooner means it never blocked.",
+            "Shield basics|Sprint first: start sprinting, then raise your shield, so you keep your speed behind it.",
+            "Shield basics|Front only: a shield covers the front. Circle to their side or back to hit around it.",
+            "Shield basics|Block around your swing: shield before and after each swing so they can't punish a predictable rhythm.",
+            "Shield basics|Insta-shield: press left and right click together so the shield comes up as your hit lands.",
+            "Disables|Axe disable: hit a raised shield with the axe to put it on cooldown for about 5 seconds.",
+            "Disables|Cooldown trick: swap to the axe as you swing your sword, so the disable comes out without losing momentum.",
+            "Disables|Double-click stun: a double-click disable launches them upward and cancels their momentum.",
+            "Disables|Axe to sword: after the disable, swap straight to the sword for crit chains. The axe is for opening, disables and re-engages.",
+            "Disables|Open with the axe: it beats a shield on the first exchange; a sword opener just hits wood.",
+            "Momentum breaks|Standard break: sprint-jump into the disable, then jump-reset into a sword crit.",
+            "Momentum breaks|Punish-crit break: a grounded sprint disable, straight into a sword crit.",
+            "Momentum breaks|Three-block disable: sneak at max reach against a low-momentum player and disable from 3 blocks.",
+            "Shield fights|Auto-hit: when your shield is about to be disabled, hold right click and spam left click.",
+            "Shield fights|Auto-crit and punish-crit: answer a disable attempt with a crit instead of eating it.",
+            "Shield fights|Let them hit first: in sword-and-shield trades, let their hit land on your shield, then punish their unblocked moment.",
+            "Shield fights|Don't unshield early: when they jump in your face, keep it up until their hit lands.",
+            "Shield fights|Negative-KB backstab: on fire, let a bad player hit your shield to launch you behind them, then hit their back."};
+
+    private static final String[] SHIELD_ADVICE = {
+            "Disables|They're shielding: axe it. Your sword into a raised shield does nothing.",
+            "Disables|You disabled them: swap to sword and crit right away. Secondary every disable.",
+            "Disables|Slow swap after a disable: hotkey the sword the moment the axe lands.",
+            "Disables|They shield a lot: disables and stun webs beat shield spammers.",
+            "Disables|They're raising the shield: hit now, inside its 250 ms delay.",
+            "Shield fights|They pulled the axe: drop your shield and hit, or auto-hit before it's disabled.",
+            "Shield fights|Your shield got disabled: back off for those seconds, don't trade.",
+            "Shield fights|They jump in your face: keep the shield up until they hit it, then punish.",
+            "Shield fights|You dropped your shield too soon: it needs 250 ms to block.",
+            "Shield fights|Raised it standing still: sprint first, then shield.",
+            "Shield fights|Even sword-and-shield trade: let them hit the shield first and punish their swing."};
+
+    private static final String[] SHIELD_STRAT = {
+            "Open with the axe, re-engage with the axe, and crit chain with the sword.",
+            "Every disable gets a follow-up: sword crit, stun web or lava.",
+            "Respect the 250 ms shield delay: raise it early, and hit theirs while it's still coming up.",
+            "Keep a shield up between exchanges, not during your own swing."};
+
+    // ------------------------------------------------------------------ webs, lava and water (UHC, SMP, Dia SMP)
+
+    private static final String[] UTIL_TECH = {
+            "Webs and lava|4-block rule: place webs and lava from 4 blocks away. Inside their 3-block hit range you get crit out.",
+            "Webs and lava|Stun web: land two quick hits (or a disable), then web right under them. Works against shield spammers, at any ping.",
+            "Webs and lava|S-web: hold S and web them as they jump at you.",
+            "Webs and lava|Head web: knock them into a wall, web their head, and box them in so they can't turn and water out.",
+            "Webs and lava|Crit web: web them, then jump-crit them while they're stuck.",
+            "Webs and lava|Lava-web: lava them, then web in front of them so they can't walk out.",
+            "Webs and lava|Lava block trap: a solid block in front of a lava'd player saves a web and still blocks them.",
+            "Webs and lava|Re-lava: when they water out of your web, lava where they drop and web them again.",
+            "Webs and lava|Lava crits: standing in lava, tap jump and hit straight away to chain crits in tight spaces.",
+            "Webs and lava|Web stun dunk: jump to tank their hit while you place the web.",
+            "Webs and lava|Hit web and lava stun web: web them right as your hit lands, or with lava for the stun.",
+            "Webs and lava|Airplane web: string under a cobweb to confuse them about where it is.",
+            "Webs and lava|Crossbow-peek web: peek with a crossbow shot, then web them while they recover.",
+            "Draining|Web drain: put a fresh web right on top of their water the moment they place it. They're still stuck and the water's gone.",
+            "Draining|Predict the second water: web the spot where their next bucket will go.",
+            "Draining|Steal water: scoop their water source with your empty bucket.",
+            "Draining|Lava their water: pour lava, water or another fluid block onto their water source.",
+            "Draining|Lava swap: lava their feet, scoop their water with your empty bucket, then web them.",
+            "Water|Don't water yourself mid-fight unless you've knocked them back first.",
+            "Water|Webbed: shield, knock them back, then water 180 degrees behind you so they can't drain it.",
+            "Water|Water block-up: water and blocks to make space when you need to heal.",
+            "Water|Four-webs: block off and web whichever side they choose to buy healing time."};
+
+    private static final String[] UTIL_ADVICE = {
+            "Webs and lava|You placed utility inside their reach: step out to 4 blocks first.",
+            "Webs and lava|You landed a web: crit them now.",
+            "Webs and lava|You lava'd them: web or block in front of them.",
+            "Webs and lava|They're webbed: crit, then web over their water.",
+            "Webs and lava|Too much utility, too few hits: utilities set up damage, they don't replace it.",
+            "Draining|They placed water: web drain, re-lava, or scoop it.",
+            "Draining|They drain you a lot: water behind you, away from them.",
+            "Water|You're webbed: shield, knock them back, water behind you.",
+            "Water|You watered with them on you: hit them away first.",
+            "Water|They lava'd you: step out sideways, don't walk forward into them."};
+
+    // ------------------------------------------------------------------ heals (golden apples and heads)
+
+    private static final String[] HEAL_TECH = {
+            "Heals|Pre-gap: eat a golden apple before the fight so you start with absorption.",
+            "Heals|Disengage first: knock them back, water, block up or land a bow shot, then eat.",
+            "Heals|Never gap while being hit: an interrupted gap wastes the heal and the hits.",
+            "Heals|Golden heads heal more and faster: save them for pushes and emergencies (about 6 hearts).",
+            "Heals|Golden apples at a safe distance, around 8 hearts. Above 9 hearts they're mostly wasted.",
+            "Heals|Pressure a low player so they panic-gap in your face, then punish the eat.",
+            "Heals|Gap bait: after disengaging, start eating, turn back and hotkey your sword while still holding right click. Fair play: it's a timing read, nothing automated."};
+
+    private static final String[] HEAL_ADVICE = {
+            "Heals|Low with gaps: make space first, then eat. Never in their face.",
+            "Heals|You got hit eating: knock them back or water before the next gap.",
+            "Heals|Gap above 9 hearts: wasted. Wait until about 8.",
+            "Heals|Head at high health: save heads for pushes or emergencies.",
+            "Heals|They're eating in your face: punish it, they're slowed.",
+            "Heals|No absorption at the start: pre-gap next fight."};
+
+    static String[] techniques(String mode) {
+        String[] t = join(melee(mode) ? MELEE_TECH : new String[0], tech(mode));
+        if (shield(mode)) t = join(t, SHIELD_TECH);
+        if (util(mode)) t = join(t, UTIL_TECH);
+        if (util(mode)) t = join(t, HEAL_TECH);
+        return t;
+    }
+
+    static String[] advice(String mode) {
+        String[] a = join(melee(mode) ? MELEE_ADVICE : new String[0], adv(mode));
+        if (shield(mode)) a = join(a, SHIELD_ADVICE);
+        if (util(mode)) a = join(a, UTIL_ADVICE);
+        if (util(mode)) a = join(a, HEAL_ADVICE);
+        return a;
+    }
+
+    static String[] strategy(String mode) { return shield(mode) ? join(strat(mode), SHIELD_STRAT) : strat(mode); }
+
+    /** Modes with shield fights: Axe, UHC, SMP and Dia SMP. */
+    static boolean shield(String mode) { return mode.equals("AXE") || mode.equals("UHC") || mode.equals("SMP") || mode.equals("DIA_SMP"); }
+
+    /** Modes with webs, lava, water and golden apples: UHC, SMP and Dia SMP. */
+    static boolean util(String mode) { return mode.equals("UHC") || mode.equals("SMP") || mode.equals("DIA_SMP"); }
 
     static boolean melee(String mode) { return !mode.equals("CRYSTAL") && !mode.equals("SWORD"); }
 
@@ -117,14 +235,19 @@ final class ModeTips {
                     "Defence|Dodge the drop: sprint sideways when they start to fall.",
                     "Totems|Re-totem right after a pop."};
             case "UHC" -> new String[]{
-                    "Openers|Rod opener: rod them to start a combo with your sword.",
-                    "Openers|Bow opener: hit arrows as they come in, then close.",
-                    "Openers|Lava bucket: place lava to deny space, pick it back up.",
-                    "Openers|Water bucket: cancel knockback and fall damage with water.",
-                    "Healing|Golden head: eat it when you have space; it heals more than an apple.",
-                    "Healing|Regen timing: eat before the fight gets bad, not at half a heart.",
-                    "Blocks|Block wall: place blocks to stop arrows and break combos.",
-                    "Blocks|Cobweb: trap them, then hit or rod.",
+                    "Setup|PvP client settings: low fire, a low-shield or shield-correction pack, and less hurt-cam shake.",
+                    "Setup|Hotbar keys: bind slots 5 to 9 to keys or mouse buttons you reach without leaving WASD; practise cycling them.",
+                    "Setup|Don't bind web and lava to the same finger: you'll need them one after the other.",
+                    "Setup|Spare water and lava at the top middle of your inventory for fast cursor swaps.",
+                    "Setup|Hotbar: gaps and heads both in your hotbar; drop one ranged weapon to make room. Swap heads and gaps to free a slot for the bow.",
+                    "Setup|Reach mods: a crosshair indicator or combat hitboxes help you see exact reach.",
+                    "Openers|Pre-fight: pre-gap and reload your crossbow before the fight starts.",
+                    "Openers|Axe opener: open with the axe, not the sword, against a shield.",
+                    "Openers|Rod or bow: open with a rod or an arrow, then close in.",
+                    "Melee|Trade knockback like sumo: never turn your back or hold S without stopping their momentum first.",
+                    "Melee|Timed KB trades: a well-timed hit back cuts their knockback on you by about 60%.",
+                    "Melee|Crit bait: step into reach, back out, shield, then crit them as they follow.",
+                    "Melee|Hit select in punish-crit trades: wait for their swing, then crit.",
                     "Movement|Pearl late: save pearls for escapes, not for opening.",
                     "Gear|Enchants: check their sword and armour glint before engaging."};
             case "BEDWARS" -> new String[]{
@@ -231,17 +354,24 @@ final class ModeTips {
                     "Reading them|They always charge with the spear: sidestep and hit back.",
                     "Finishing|They popped: drop or charge again right away."};
             case "UHC" -> new String[]{
-                    "Opening|Rod or bow first, then close with the sword.",
+                    "Opening|Pre-gap and load your crossbow before you engage.",
+                    "Opening|Open with the axe; rod or bow if they're still at range.",
                     "Opening|Count their golden apples and heads.",
                     "Mid fight|Water bucket under you when you're launched.",
-                    "Mid fight|Lava to cut them off, then pick it back up.",
                     "Mid fight|Block their arrows with a wall, don't trade bow shots at range.",
-                    "Mid fight|Cobweb them and get free hits.",
-                    "When you're low|Eat a golden head with space, not in their face.",
+                    "Mid fight|Never turn your back or hold S without stopping their momentum.",
+                    "Mid fight|Melee first: utility sets up damage, it doesn't deal it.",
+                    "When you're low|Make space with water, a crossbow shot or webs, then eat.",
                     "When you're low|Pillar up or block off to escape.",
+                    "When you're low|Four-webs: block off and web whichever side they pick, then heal.",
+                    "Matchups|They're aggressive: play passive. Shield, space and punish their rush.",
+                    "Matchups|They're passive: drain them. Take their water, lava their feet, web them.",
+                    "Matchups|They're draining you: go aggressive and give them no time.",
+                    "Matchups|Adaptive: switch style mid-fight when theirs changes.",
                     "Third players|Let others fight first; take fights you're favoured in.",
                     "Resources|More golden apples than them: drag it out.",
                     "Reading them|They always rod first: strafe as they throw.",
+                    "Finishing|They're low: keep pressure on so they panic-gap in your face.",
                     "Finishing|They're out of heals: stay on them."};
             case "BEDWARS" -> new String[]{
                     "Opening|Don't rush across a long bridge alone.",
@@ -299,9 +429,11 @@ final class ModeTips {
                     "Never walk straight into a spear.",
                     "Punish their landing after every mace drop."};
             case "UHC" -> new String[]{
-                    "Open with rod or bow, finish with the sword.",
-                    "Heal before it's urgent; golden heads first.",
-                    "Use blocks, water and lava to control the fight.",
+                    "Pre-gap, load the crossbow, then open with the axe.",
+                    "Melee damage first; webs, lava and water set it up.",
+                    "Place utility from 4 blocks, never inside their reach.",
+                    "Heal with space: golden heads for pushes and emergencies, gaps at a safe distance.",
+                    "Read their style: passive beats aggressive, drain beats passive, aggressive beats drain.",
                     "Let others fight first, then take the favoured fight.",
                     "Count their heals and push when they're out."};
             case "BEDWARS" -> new String[]{
