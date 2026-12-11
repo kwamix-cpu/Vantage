@@ -86,7 +86,7 @@ public final class ProfilePage extends Page {
         Layout[] top = wide ? l.split(0.64f) : null;
         Layout sl = top == null ? l : top[0];
         sl.card("Tier Ranking", kitName + " · " + fights.size() + (fights.size() == 1 ? " fight" : " fights"));
-        sl.add(new Overall(snap.overall, snap.recentOverall, snap.beforeOverall));
+        sl.add(new Overall(kit == null ? "Overall" : kit.label + " Tier", snap.overall, snap.recentOverall, snap.beforeOverall));
         int[] shown = Profile.visible(kit);
         int nSk = shown.length;
         if (kit == null && !snap.kits.isEmpty()) {
@@ -192,6 +192,8 @@ public final class ProfilePage extends Page {
                 "Deflects", String.valueOf(all.deflects),
                 "Their crits", Theme.pct(all.oppCrits, all.taken),
                 "HP lost / fight", all.fights == 0 ? "-" : String.format("%.1f ❤", all.damage / 2.0 / all.fights),
+                "Damage dealt / taken", Profile.damageLine(all),
+                "Hit charge", all.dmgHits == 0 ? "-" : Math.round(all.chargeSum / (double) all.dmgHits) + "%",
                 "Hits registered", all.regOk + all.regFail == 0 ? "-" : Theme.pct(all.regOk, all.regOk + all.regFail),
                 "Coach tips followed", all.tipsFollowed + all.tipsIgnored == 0 ? "-" : all.tipsFollowed + "/" + (all.tipsFollowed + all.tipsIgnored),
                 "Centre hits", Theme.pct(all.aim[0], all.aim[0] + all.aim[1] + all.aim[2] + all.aim[3]),
@@ -324,16 +326,21 @@ public final class ProfilePage extends Page {
 
     /** The big grade at the top. */
     static final class Overall extends Widget {
+        final String label;
         final int score, recent, before;
 
-        Overall(int score, int recent, int before) { super(34); this.score = score; this.recent = recent; this.before = before; }
+        /** label: "Overall" on All kits, else the kit's own ("Sword Tier"). */
+        Overall(String label, int score, int recent, int before) {
+            super(34);
+            this.label = label; this.score = score; this.recent = recent; this.before = before;
+        }
 
         @Override public void render(Ctx c) {
             Theme.box(c.g, x, y, w, h, Theme.ROW);
             int col = gradeColor(score);
             Theme.box(c.g, x + 6, y + 5, 24, 24, Theme.fade(col, 0.3f));
             Theme.centered(c.g, c.font, Profile.tier(score), x + 18, y + 13, col);
-            Theme.text(c.g, c.font, "Overall " + (score < 0 ? "-" : Profile.tier(score) + " · " + score + "/100"), x + 38, y + 7, Theme.TEXT);
+            Theme.text(c.g, c.font, label + " " + (score < 0 ? "-" : Profile.tier(score) + " · " + score + "/100"), x + 38, y + 7, Theme.TEXT);
             String t = trend(recent, before);
             Theme.text(c.g, c.font, before < 0 ? "Fight more to see your trend" : "Last " + WINDOW + ": " + recent + " " + t,
                     x + 38, y + 19, before < 0 ? Theme.DIM : trendColor(recent, before));

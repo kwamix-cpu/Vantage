@@ -69,6 +69,7 @@ public final class Combat {
         HitSounds.play(q);
         if (target instanceof Player p && p != self && FightTracker.isRealPlayer(p)) {
             FightTracker.onHit(p, q, reach, zone);
+            FightTracker.addDamage(DamageEstimate.hit(self, p, charge, crit), charge);
             FightTracker.noteHit(lastCell, reach);
             try {
                 KitStats.onAttack(self, p);

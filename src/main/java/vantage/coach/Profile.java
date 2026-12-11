@@ -13,15 +13,18 @@ import java.util.List;
 public final class Profile {
     private Profile() {}
 
-    /** Skill indexes. Wins stays last: the best/weakest picks skip it. */
+    /**
+     * Skill indexes. Reach and Wins are no longer graded (1.3.3-beta.17): nobody holds 3 blocks every hit, and a win
+     * says more about who you queued into than how you played. Their indexes stay so older code and saves line up.
+     */
     public static final int AIM = 0, SPACING = 1, REACH = 2, COMBOS = 3, CRITS = 4, SPRINT = 5, KNOCKBACK = 6, RESETS = 7,
             TRADING = 8, DEFENCE = 9, FIRST = 10, GAMESENSE = 11, DISABLES = 12, UTILITY = 13, HEALS = 14,
             POTTING = 15, POT_SPEED = 16, SHIELD = 17, ARMOUR = 18, CRYSTALS = 19, DTAPS = 20, ANCHORS = 21, TOTEMS = 22,
-            MACE = 23, STUN = 24, LUNGES = 25, PROJECTILES = 26, WINS = 27;
+            MACE = 23, STUN = 24, LUNGES = 25, PROJECTILES = 26, WINS = 27, DAMAGE = 28;
     public static final String[] SKILLS = {"Aim", "Spacing", "Reach", "Combos", "Crits", "Sprint hits", "Knockback", "Jump resets",
             "Trading", "Defence", "First hits", "Gamesense", "Disables", "Utility", "Heals",
             "Potting", "Pot speed", "Shield", "Armour", "Crystal speed", "D-taps", "Anchors", "Totems",
-            "Mace slams", "Stun slams", "Lunges", "Bow and rod", "Wins"};
+            "Mace slams", "Stun slams", "Lunges", "Bow and rod", "Wins", "Damage trade"};
     public static final String[] HELP = {
             "Accuracy, plus how many of your hits land in the middle of their hitbox",
             "How close your hits are to 3 blocks, how many are 3-block hits, and how rarely you swing out of range",
@@ -50,30 +53,31 @@ public final class Profile {
             "Stun slams: an axe hit on their shield followed straight away by a mace hit (1.3.3-beta.9 on)",
             "Spear: jabs that hit, and lunges that land (1.3.3-beta.9 on)",
             "Arrows and rod casts that hit the player you're fighting (1.3.3-beta.9 on)",
-            "Fights won out of fights with a result"};
+            "Fights won out of fights with a result (not graded)",
+            "Damage you deal compared with damage you take, and how charged your hits are. Your damage is worked out per hit from your weapon, Sharpness, attack charge and crits against their armour and Protection, the way the game does it; damage taken counts absorption hearts too (1.3.3-beta.17 on)"};
 
     /** The sword skills: what Sword (and All kits) is scored on. */
-    private static final int[] SWORD_SKILLS = {AIM, SPACING, REACH, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, FIRST, GAMESENSE, WINS};
+    private static final int[] SWORD_SKILLS = {AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, FIRST, GAMESENSE, DAMAGE};
 
     /**
      * The skill indexes each kit is scored on, in the order they show: the kit's own skills first, then the sword
-     * skills that still matter in it, Wins last. The overall tier, best and weakest, the Profile HUD and the
+     * skills that still matter in it, Damage trade last. Reach and Wins aren't graded. The overall tier, best and weakest, the Profile HUD and the
      * after-fight line all use only these, so a crystal player isn't graded on w-taps.
      */
     public static int[] visible(CoachMode kit) {
         if (kit == null) return SWORD_SKILLS;
         return switch (kit) {
             case SWORD, BEDWARS -> SWORD_SKILLS;
-            case AXE -> new int[]{SHIELD, DISABLES, AIM, SPACING, REACH, CRITS, SPRINT, KNOCKBACK, TRADING, DEFENCE, FIRST, GAMESENSE, WINS};
-            case NETH_POT -> new int[]{POTTING, POT_SPEED, ARMOUR, AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, GAMESENSE, WINS};
-            case DIA_POT -> new int[]{POTTING, POT_SPEED, ARMOUR, AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, GAMESENSE, WINS};
-            case CRYSTAL -> new int[]{CRYSTALS, DTAPS, ANCHORS, TOTEMS, ARMOUR, HEALS, DEFENCE, WINS};
-            case SMP -> new int[]{SHIELD, DISABLES, ARMOUR, TOTEMS, HEALS, UTILITY, MACE, AIM, SPACING, CRITS, TRADING, DEFENCE, WINS};
-            case DIA_SMP -> new int[]{SHIELD, DISABLES, POTTING, ARMOUR, TOTEMS, HEALS, UTILITY, AIM, SPACING, CRITS, SPRINT, TRADING, DEFENCE, WINS};
-            case MACE -> new int[]{MACE, STUN, SHIELD, DISABLES, TOTEMS, HEALS, AIM, CRITS, TRADING, DEFENCE, WINS};
-            case SPEAR_MACE -> new int[]{LUNGES, MACE, STUN, TOTEMS, HEALS, AIM, CRITS, TRADING, DEFENCE, WINS};
-            case UHC -> new int[]{SHIELD, DISABLES, HEALS, UTILITY, PROJECTILES, AIM, SPACING, REACH, COMBOS, CRITS, SPRINT, KNOCKBACK,
-                    RESETS, TRADING, DEFENCE, FIRST, GAMESENSE, WINS};
+            case AXE -> new int[]{SHIELD, DISABLES, AIM, SPACING, CRITS, SPRINT, KNOCKBACK, TRADING, DEFENCE, FIRST, GAMESENSE, DAMAGE};
+            case NETH_POT -> new int[]{POTTING, POT_SPEED, ARMOUR, AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, GAMESENSE, DAMAGE};
+            case DIA_POT -> new int[]{POTTING, POT_SPEED, ARMOUR, AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, GAMESENSE, DAMAGE};
+            case CRYSTAL -> new int[]{CRYSTALS, DTAPS, ANCHORS, TOTEMS, ARMOUR, HEALS, DEFENCE};
+            case SMP -> new int[]{SHIELD, DISABLES, ARMOUR, TOTEMS, HEALS, UTILITY, MACE, AIM, SPACING, CRITS, TRADING, DEFENCE, DAMAGE};
+            case DIA_SMP -> new int[]{SHIELD, DISABLES, POTTING, ARMOUR, TOTEMS, HEALS, UTILITY, AIM, SPACING, CRITS, SPRINT, TRADING, DEFENCE, DAMAGE};
+            case MACE -> new int[]{MACE, STUN, SHIELD, DISABLES, TOTEMS, HEALS, AIM, CRITS, TRADING, DEFENCE, DAMAGE};
+            case SPEAR_MACE -> new int[]{LUNGES, MACE, STUN, TOTEMS, HEALS, AIM, CRITS, TRADING, DEFENCE, DAMAGE};
+            case UHC -> new int[]{SHIELD, DISABLES, HEALS, UTILITY, PROJECTILES, AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK,
+                    RESETS, TRADING, DEFENCE, FIRST, GAMESENSE, DAMAGE};
         };
     }
 
@@ -104,6 +108,9 @@ public final class Profile {
         public int spearSwings, spearHits, lunges, lungeHits, projShots, projHits, pearls;
         public double missReachW, oppReachW, reachMaxBest, minHpSum;
         public double reachW, damage;
+        // 1.3.3-beta.17: estimated damage you dealt, the hits it was worked out for, and their attack charge (% summed)
+        public double dealt;
+        public int dmgHits, chargeSum;
         public final int[] aim = new int[4], heat = new int[40], reachHist = new int[5];
         public final int[] angleHits = new int[3], angleSwings = new int[3];
         public final List<short[]> dots = new ArrayList<>();      // u*100, v*100, hit; newest fights first, up to 300
@@ -189,6 +196,9 @@ public final class Profile {
             projShots += f.projShots; projHits += f.projHits; pearls += f.pearls;
             reachW += f.reachAvg * f.hitsDealt;
             damage += f.damageTaken;
+            dealt += f.damageDealt;
+            dmgHits += f.dmgHits;
+            chargeSum += f.chargeSum;
             if (f.aim != null) for (int i = 0; i < 4 && i < f.aim.length; i++) aim[i] += f.aim[i];
             if (f.heat != null) for (int i = 0; i < heat.length && i < f.heat.length; i++) heat[i] += f.heat[i];
             for (int i = 0; i < 3; i++) {
@@ -221,14 +231,15 @@ public final class Profile {
             } else s[AIM] = -1;
             n[AIM] = swings; k[AIM] = 80;
             if (hits >= 5) {
-                double near = 1 - Math.min(1, Math.abs(reach() - 2.95) / 0.7);
-                double tb = lin(three / (double) hits, 0, 0.5);
+                // 1.3.3-beta.17: anywhere from 2.5 to 3 blocks is good spacing; 3-block hits only add a little,
+                // since nobody lands them every hit. Swinging out of range and hitting from too close cost more.
+                double r = reach();
+                double near = r >= 2.5 ? 1 : lin(r, 1.8, 2.5);
+                double tb = lin(three / (double) hits, 0, 0.25);
                 double ok = 1 - lin(over / (double) Math.max(1, swings), 0, 0.15);
-                s[SPACING] = pct(near * 0.45 + tb * 0.35 + ok * 0.2);
+                s[SPACING] = pct(near * 0.5 + ok * 0.35 + tb * 0.15);
             } else s[SPACING] = -1;
             n[SPACING] = hits; k[SPACING] = 60;
-            s[REACH] = hits < 5 ? -1 : pct(lin(reach(), 2.5, 3.05) * 0.75 + lin(three / (double) hits, 0, 0.4) * 0.25);
-            n[REACH] = hits; k[REACH] = 60;
             s[COMBOS] = fights == 0 ? -1 : pct(lin(comboSum / (double) fights, 1.5, 9));
             n[COMBOS] = fights; k[COMBOS] = 8;
             s[CRITS] = hits < 5 ? -1 : pct(lin(crits / (double) hits, 0.05, 0.5));
@@ -297,8 +308,15 @@ public final class Profile {
             } else s[HEALS] = -1;
             n[HEALS] = heals; k[HEALS] = 10;
             kitScores(s, n, k);
-            s[WINS] = wins + losses < 2 ? -1 : pct(lin(wins / (double) (wins + losses), 0.2, 0.9));
-            n[WINS] = wins + losses; k[WINS] = 12;
+            // Damage trade (1.3.3-beta.17, after Lounmala's Damage Statistics mod): damage dealt vs taken, and charge
+            if (dmgHits >= 5 && dealt + damage > 0) {
+                double trade = lin(dealt / (dealt + damage), 0.3, 0.75);
+                double power = lin(chargeSum / (double) dmgHits / 100.0, 0.7, 0.97);
+                s[DAMAGE] = pct(trade * 0.7 + power * 0.3);
+            } else s[DAMAGE] = -1;
+            n[DAMAGE] = dmgHits; k[DAMAGE] = 60;
+            // not graded any more (1.3.3-beta.17)
+            s[REACH] = s[WINS] = -1;
             if (steady) for (int i = 0; i < s.length; i++) {
                 if (s[i] < 0) continue;
                 double trust = n[i] / (double) (n[i] + k[i]);
@@ -434,13 +452,18 @@ public final class Profile {
         Sums s = new Sums();
         s.add(f);
         int[] sc = s.scores(false);
-        sc[WINS] = f.result == FightRecord.WIN ? 100 : f.result == FightRecord.LOSS ? 0 : -1;
         return overall(sc, kitOf(f));
     }
 
     // ------------------------------------------------------------------ kit numbers, in words
 
     private static String ms(int sum, int n) { return n == 0 ? "-" : Math.round(sum / (double) n) + " ms"; }
+
+    /** "54 / 38 ❤ per fight": estimated hearts dealt and hearts taken per fight, from fights that have the estimate. */
+    public static String damageLine(Sums s) {
+        if (s.dmgHits == 0 || s.fights == 0) return "-";
+        return String.format("%.0f / %.0f \u2764 a fight", s.dealt / 2.0 / s.fights, s.damage / 2.0 / s.fights);
+    }
 
     private static String of(int a, int b) { return b == 0 ? "-" : a + "/" + b; }
 
@@ -458,6 +481,10 @@ public final class Profile {
                     o.add("Shield blocks"); o.add(String.valueOf(s.shieldBlocks));
                     o.add("Shield up"); o.add(s.fightTicks == 0 ? "-" : Math.round(s.shieldTicks * 100.0 / s.fightTicks) + "%");
                     o.add("Shield disabled"); o.add(String.valueOf(s.shieldLost));
+                }
+                case DAMAGE -> {
+                    // sword kits show these in their own totals
+                    if (!swordNumbers(kit)) { o.add("Damage dealt / taken"); o.add(damageLine(s)); }
                 }
                 case DISABLES -> { o.add("Disables"); o.add(of(s.disables, Math.max(s.disables, s.disableChances))); }
                 case UTILITY -> { o.add("Utility landed"); o.add(of(s.utilLanded, s.utilPlaced)); }

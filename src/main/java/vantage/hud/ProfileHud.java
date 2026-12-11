@@ -38,7 +38,7 @@ public final class ProfileHud extends HudModule {
     static {
         java.util.Arrays.fill(SAMPLE, -1);
         System.arraycopy(new int[]{74, 81, 77, 63, 52, 88, 59, 46, 70, 66, 83, 72}, 0, SAMPLE, 0, 12);
-        SAMPLE[Profile.WINS] = 61;
+        SAMPLE[Profile.DAMAGE] = 61;
     }
 
     /** The numbers drawn, worked out from the saved fights about once a second (not every frame). */
@@ -165,12 +165,13 @@ public final class ProfileHud extends HudModule {
     @Override public int width(Font f) {
         int cols = twoColumns() ? 2 : 1;
         int skillsW = PAD * 2 + cols * colW(f) + (cols - 1) * 10;
-        int topW = PAD * 2 + 24 + 6 + Theme.width(f, "Overall 100/100  ▲ 99");
+        Data dd = data(preview());
+        int topW = PAD * 2 + 24 + 6 + Theme.width(f, (dd.kit.equals("All kits") ? "Overall" : dd.kit + " Tier") + " 100/100  ▲ 99");
         int bestW = skills.i() == 1 ? PAD * 2 + Theme.width(f, "Weakest ") + nameW(f) + 6 + Theme.width(f, "HT1") : 0;
         int totalsW = 0;
         if (totals.on()) {
             // each half of the totals fits its label and its whole value, so "151W 11L" never runs into "Acc"
-            String[] c = data(preview()).cells();
+            String[] c = dd.cells();
             int left = Math.max(Theme.width(f, c[0]) + 6 + Theme.width(f, c[1]), Theme.width(f, c[4]) + 6 + Theme.width(f, c[5]));
             int right = Math.max(Theme.width(f, c[2]) + 6 + Theme.width(f, c[3]), Theme.width(f, c[6]) + 6 + Theme.width(f, c[7]));
             totalsW = PAD * 2 + 10 + 2 * Math.max(left, right);
@@ -230,9 +231,11 @@ public final class ProfileHud extends HudModule {
         Theme.box(g, PAD, y + 1, 24, 22, Theme.fade(col, 0.3f));
         centered(g, f, Profile.tier(d.overall), PAD + 12, y + 8, col);
         int tx = PAD + 30;
-        text(g, f, "Overall", tx, y + 3, Theme.LABEL);
+        // "Overall" on All kits, else the kit's own tier ("Sword Tier")
+        String head = d.kit.equals("All kits") ? "Overall" : d.kit + " Tier";
+        text(g, f, head, tx, y + 3, Theme.LABEL);
         String score = d.overall < 0 ? "-" : d.overall + "/100";
-        int sx = tx + Theme.width(f, "Overall ");
+        int sx = tx + Theme.width(f, head + " ");
         text(g, f, score, sx, y + 3, Theme.TEXT);
         if (trend.on() && d.recent >= 0 && d.before >= 0) {
             text(g, f, Profile.trend(d.recent, d.before), sx + Theme.width(f, score + " "), y + 3, ProfilePage.trendColor(d.recent, d.before));

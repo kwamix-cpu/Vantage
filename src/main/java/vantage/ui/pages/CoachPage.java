@@ -141,7 +141,7 @@ public final class CoachPage extends Page {
             String lastTen = snap.recentOverall < 0 ? "-" : vantage.coach.Profile.tier(snap.recentOverall) + " · " + snap.recentOverall
                     + (snap.hasTrend() ? " " + vantage.coach.Profile.trend(snap.recentOverall, snap.beforeOverall) : "");
             l.add(new Widgets.StatGrid("At a glance", () -> new String[]{
-                    "Overall", vantage.coach.Profile.tier(overall) + (overall < 0 ? "" : " · " + overall),
+                    m.label + " Tier", vantage.coach.Profile.tier(overall) + (overall < 0 ? "" : " · " + overall),
                     "Last " + Math.min(vantage.coach.Profile.WINDOW, nf), lastTen,
                     "Best", fHi < 0 ? "-" : vantage.coach.Profile.SKILLS[fHi] + " " + vantage.coach.Profile.tier(sc[fHi]),
                     "Weakest", fLo < 0 ? "-" : vantage.coach.Profile.SKILLS[fLo] + " " + vantage.coach.Profile.tier(sc[fLo])},
