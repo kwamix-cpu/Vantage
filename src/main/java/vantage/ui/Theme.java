@@ -684,7 +684,36 @@ public final class Theme {
 
     public static String clock(long ms) {
         long s = Math.max(0, ms / 1000);
-        return (s / 60) + ":" + String.format("%02d", s % 60);
+        String c = CLOCKS.get(s);
+        if (c == null) {
+            if (CLOCKS.size() > 512) CLOCKS.clear();
+            c = (s / 60) + ":" + String.format("%02d", s % 60);
+            CLOCKS.put(s, c);
+        }
+        return c;
+    }
+
+    private static final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<String> CLOCKS = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+    @SuppressWarnings("unchecked")
+    private static final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<String>[] FIXED = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap[4];
+    private static final String[] FIXED_PATTERNS = {"%.0f", "%.1f", "%.2f", "%.3f"};
+
+    /**
+     * String.format("%.2f", v) (for 0 to 3 decimals), remembered: replays and HUDs draw the same few
+     * numbers every frame, and String.format parses its pattern on every call. Render thread only.
+     */
+    public static String fixed(double v, int decimals) {
+        if (decimals < 0 || decimals >= FIXED.length) return String.format("%." + decimals + "f", v);
+        var m = FIXED[decimals];
+        if (m == null) m = FIXED[decimals] = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+        long bits = Double.doubleToLongBits(v);
+        String s = m.get(bits);
+        if (s == null) {
+            if (m.size() > 1024) m.clear();
+            s = String.format(FIXED_PATTERNS[decimals], v);
+            m.put(bits, s);
+        }
+        return s;
     }
 
     /** "5m ago", "3d ago". */
