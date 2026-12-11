@@ -35,12 +35,21 @@ public final class ProfilePage extends Page {
 
     private static CoachMode kit() { return kitSel <= 0 ? null : CoachMode.values()[kitSel - 1]; }
 
-    @Override public void build(MenuScreen s, Layout l) {
+    /**
+     * The kit the page shows (null = all kits), following the mode you're playing the same way the page does.
+     * The Profile HUD reads this so it always matches the page.
+     */
+    public static CoachMode shownKit() {
         // follow the mode you're playing: the first time you open it, and after each automatic switch
         if (vantage.coach.ModeDetect.on() && followed != vantage.coach.ModeDetect.switches()) {
             followed = vantage.coach.ModeDetect.switches();
             kitSel = CoachMode.current().ordinal() + 1;
         }
+        return kit();
+    }
+
+    @Override public void build(MenuScreen s, Layout l) {
+        shownKit();
         CoachMode[] modes = CoachMode.values();
         String[] names = new String[modes.length + 1];
         names[0] = "All kits";
@@ -93,6 +102,9 @@ public final class ProfilePage extends Page {
         sl.add(new Widgets.Note(() -> "Arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them. "
                 + "Tiers: LT5 0, HT5 18, LT4 32, HT4 45, LT3 58, HT3 70, LT2 80, HT2 87, LT1 93, HT1 97. "
                 + "Scores from only a few fights are pulled toward the middle until there's enough to go on."));
+        sl.add(Widgets.option(vantage.hud.Hud.PROFILE.enabled));
+        sl.add(new Widgets.ActionRow("   Profile HUD settings", "Gamemode, skills, totals, trend, when it shows", "Edit", false,
+                () -> s.open(new ModulePage(vantage.hud.Hud.PROFILE))));
         sl.end();
 
         // progress: each fight's score, oldest to newest
@@ -256,7 +268,7 @@ public final class ProfilePage extends Page {
         return "Most hits land between 2.5 and 2.8. Push for the edge of reach.";
     }
 
-    private static int gradeColor(int score) {
+    public static int gradeColor(int score) {
         if (score < 0) return Theme.OFF;
         return score >= 80 ? Theme.GOOD : score >= 50 ? Theme.accentSoft() : score >= 35 ? Theme.WARN : Theme.BAD;
     }

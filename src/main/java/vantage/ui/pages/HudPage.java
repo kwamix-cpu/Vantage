@@ -28,7 +28,7 @@ public final class HudPage extends Page {
 
     private static final List<HudModule> FIGHT = List.of(Hud.PANEL, Hud.SUMMARY, Hud.DIRECTION, Hud.COMBO);
     private static final List<HudModule> HITS = List.of(Hud.HIT, Hud.REACH, Hud.HITREG, Hud.CPS);
-    private static final List<HudModule> COACHING = List.of(Hud.COACH, Hud.HITMAP, Hud.AIMANGLE);
+    private static final List<HudModule> COACHING = List.of(Hud.COACH, Hud.HITMAP, Hud.AIMANGLE, Hud.PROFILE);
 
     @Override public void build(MenuScreen s, Layout l) {
         int on = 0;
