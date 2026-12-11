@@ -186,6 +186,7 @@ public class Replay3DScreen extends VScreen {
         r.frame(Minecraft.getInstance(), dt, input());
 
         ReplayOverlay.draw(g, font, r, vw, vh, delta);
+        if (r.coach != null) r.coach.update(r, Prefs.Coach.REPLAY_PAUSE.on());
 
         // a recording ends one second after the fight does
         if (recorder != null) {
@@ -226,18 +227,70 @@ public class Replay3DScreen extends VScreen {
         drawHitPill(g);
         drawTakenPill(g);
         drawBar(g, mx, my);
+        drawCoach(g);
+    }
+
+    /** The coach replay's card: the moment the playhead is at, what happened and what to do. */
+    private void drawCoach(Gfx g) {
+        CoachReplay c = r.coach;
+        if (c == null) return;
+        int cw = Math.min(250, vw / 3), x = vw - 8 - cw, y = 30;
+        int i = c.current(r.playhead);
+        String keys = "J / L previous / next moment \u00b7 M pause " + (Prefs.Coach.REPLAY_PAUSE.on() ? "on" : "off");
+        if (i < 0) {
+            int next = c.step(r.playhead, true);
+            String t = c.moments.isEmpty() ? "Nothing stood out in this fight." : next < 0 ? "No more moments." : "Next moment in " + Math.max(1, Math.round((c.moments.get(next).at() - r.playhead) / 1000.0)) + "s";
+            Theme.glass(g, x, y, cw, 30, Theme.BG);
+            Theme.topEdge(g, x, y, cw, 30, 1, Theme.accent());
+            g.text(font, "COACH", x + 8, y + 6, Theme.accentSoft(), true);
+            g.text(font, t, x + 8 + Theme.width(font, "COACH  "), y + 6, Theme.LABEL, true);
+            g.text(font, keys, x + 8, y + 18, Theme.DIM, true);
+            return;
+        }
+        CoachReplay.Moment m = c.moments.get(i);
+        java.util.List<String> lines = Theme.wrap(font, m.advice(), cw - 16);
+        boolean paused = c.pausedOn == i && !r.playing;
+        int h = 22 + lines.size() * 11 + (paused ? 13 : 0) + 14;
+        Theme.glass(g, x, y, cw, h, Theme.BG);
+        Theme.topEdge(g, x, y, cw, h, 2, m.col());
+        String kind = m.kind() == CoachReplay.GOOD ? "GOOD" : m.kind() == CoachReplay.BAD ? "MISTAKE" : m.kind() == CoachReplay.TIP ? "LIVE TIP" : "NOTE";
+        g.text(font, kind, x + 8, y + 7, m.col(), true);
+        String title = m.title() + "  " + Theme.clock(m.at());
+        g.text(font, title, x + 8 + Theme.width(font, kind + "  "), y + 7, Theme.TEXT, true);
+        int ly = y + 20;
+        for (String line : lines) {
+            g.text(font, line, x + 8, ly, Theme.LABEL, true);
+            ly += 11;
+        }
+        if (paused) {
+            g.text(font, "Paused on a key moment: P to carry on", x + 8, ly + 1, Theme.WARN, true);
+            ly += 13;
+        }
+        g.text(font, keys, x + 8, ly + 2, Theme.DIM, true);
+    }
+
+    /** J / L: the previous or next coach moment, paused there. */
+    private void jumpMoment(boolean forward) {
+        CoachReplay c = r.coach;
+        if (c == null) return;
+        int i = c.step(r.playhead, forward);
+        if (i < 0) { say(forward ? "No more moments." : "This is the first moment."); return; }
+        r.playing = false;
+        r.seekTo(c.moments.get(i).at());
+        c.pausedOn = i;
     }
 
     private void drawHeader(Gfx g, int mx, int my) {
         FightRecord rec = r.rec;
         String res = rec.resultText();
         String title = res + "  vs " + rec.opponent;
-        int w = Theme.width(font, title) + Theme.width(font, "   3D REPLAY") + 22;
+        String tag = r.coach != null ? "COACH REPLAY" : "3D REPLAY";
+        int w = Theme.width(font, title) + Theme.width(font, "   " + tag) + 22;
         Theme.glass(g, 8, 8, w, 20, Theme.BG);
         Theme.topEdge(g, 8, 8, w, 20, 1, rec.resultColor());
         g.text(font, res, 16, 14, rec.resultColor(), true);
         g.text(font, "vs " + rec.opponent, 16 + Theme.width(font, res + "  "), 14, Theme.TEXT, true);
-        g.text(font, "3D REPLAY", 8 + w - 8 - Theme.width(font, "3D REPLAY"), 14, Theme.accentSoft(), true);
+        g.text(font, tag, 8 + w - 8 - Theme.width(font, tag), 14, Theme.accentSoft(), true);
 
         boolean xHov = Theme.inside(mx, my, vw - 24, 8, 16, 16);
         Theme.box(g, vw - 24, 8, 16, 16, xHov ? Theme.BAD : Theme.BUTTON);
@@ -415,6 +468,15 @@ public class Replay3DScreen extends VScreen {
             g.fill(ox - 1, tlY - 4, ox, tlY + 10, Theme.WARN);
             g.fill(ox - 3, tlY - 4, ox, tlY - 3, Theme.WARN);
             g.fill(ox - 3, tlY + 9, ox, tlY + 10, Theme.WARN);
+        }
+        // coach moments: a flag above the timeline, taller for the ones it pauses on
+        if (r.coach != null) {
+            for (CoachReplay.Moment m : r.coach.moments) {
+                int x = tx(m.at());
+                int top = m.key() ? tlY - 7 : tlY - 5;
+                g.fill(x - 1, top, x + 2, top + 2, m.col());
+                if (m.key()) g.fill(x, top + 2, x + 1, tlY, m.col());
+            }
         }
         g.fill(tlX + prog - 1, tlY - 3, tlX + prog + 1, tlY + 9, Theme.TEXT);
 
@@ -730,6 +792,13 @@ public class Replay3DScreen extends VScreen {
             case 79 -> setOut();                                           // O: trim end
             case 85 -> { r.inMs = 0; r.outMs = r.dur; say("Trim cleared: the whole fight plays."); } // U
             case 90 -> r.zoomFov = 0;                                      // Z: reset zoom
+            case 74 -> { if (r.coach == null) return false; jumpMoment(false); }   // J: previous coach moment
+            case 76 -> { if (r.coach == null) return false; jumpMoment(true); }    // L: next coach moment
+            case 77 -> {                                                   // M: coach pauses on key moments
+                if (r.coach == null) return false;
+                Prefs.Coach.REPLAY_PAUSE.toggle();
+                say("Pause on key moments: " + (Prefs.Coach.REPLAY_PAUSE.on() ? "on" : "off"));
+            }
             case 49, 50, 51, 52, 53, 54 -> setMode(Replay3D.Mode.values()[key - 49]); // 1-6
             default -> { return false; }                 // Esc closes
         }

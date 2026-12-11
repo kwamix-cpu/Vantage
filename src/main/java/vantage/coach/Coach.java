@@ -233,6 +233,9 @@ public final class Coach {
      * the same family replaces the older one. Mechanics tips, which come from conditions that stay true for a
      * while, wait at least 10 s per tip and 3 s between any two, with at most two on screen.
      */
+    private static final java.util.List<Integer> TIP_T = new java.util.ArrayList<>(), TIP_COL = new java.util.ArrayList<>();
+    private static final java.util.List<String> TIP_TEXT = new java.util.ArrayList<>();
+
     private static void say(String key, long cooldownMs, int topic, String text, int color, boolean danger) {
         if (!topicOn(topic)) return;
         long now = System.currentTimeMillis();
@@ -272,6 +275,11 @@ public final class Coach {
         long life = vantage.hud.Hud.COACH.tipMs();
         PROMPTS.addFirst(new Prompt(text, color, now, topic, topic == T_REVIEW ? Math.max(12000, life * 2) : life, family));
         if ((topic == T_MECH || topic == T_READS) && !zoneTip) lastTipAt = now;
+        if (topic != T_REVIEW && FightTracker.active() && TIP_T.size() < 200) {   // kept for the coach replay
+            TIP_T.add((int) (now - FightTracker.start));
+            TIP_TEXT.add(text);
+            TIP_COL.add(color);
+        }
         if (topic == T_MECH) {
             lastMechAt = now;
             Adapt.shown(family, momentum());
@@ -725,6 +733,9 @@ public final class Coach {
         fightX = mc.player.getX();
         fightZ = mc.player.getZ();
         startHealth = mc.player.getHealth();
+        TIP_T.clear();
+        TIP_TEXT.clear();
+        TIP_COL.clear();
         startArmorPct = myArmorPct;
         edgeWarnedThisFight = backOffWarned = chaseWarned = habitWarned = false;
         backOffAt = 0;
@@ -1724,6 +1735,11 @@ public final class Coach {
         r.minHp = minHp;
         r.tipsFollowed = Adapt.followedThisFight;
         r.tipsIgnored = Adapt.ignoredThisFight;
+        if (!TIP_T.isEmpty()) {
+            r.tipT = TIP_T.stream().mapToInt(Integer::intValue).toArray();
+            r.tipColor = TIP_COL.stream().mapToInt(Integer::intValue).toArray();
+            r.tipText = TIP_TEXT.toArray(new String[0]);
+        }
         Adapt.save();
         if (r.result == FightRecord.ENDED) return null;
         String work = Prefs.Coach.REVIEW.on() ? workOn(r) : null;
