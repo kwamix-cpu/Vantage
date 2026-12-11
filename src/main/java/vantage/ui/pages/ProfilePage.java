@@ -221,11 +221,11 @@ public final class ProfilePage extends Page {
         @Override public void render(Ctx c) {
             int col = gradeColor(score);
             Theme.text(c.g, c.font, name, x + 4, y + 4, Theme.TEXT);
-            int bx = x + 78, bw = Math.max(20, w - 78 - 70);
+            int bx = x + 78, bw = Math.max(20, w - 78 - 90);
             Theme.box(c.g, bx, y + 5, bw, 6, Theme.CONTROL);
             if (score > 0) Theme.box(c.g, bx, y + 5, Math.max(2, bw * score / 100), 6, col);
             Theme.text(c.g, c.font, Profile.grade(score), bx + bw + 6, y + 4, col);
-            Theme.text(c.g, c.font, score < 0 ? "" : String.valueOf(score), bx + bw + 18, y + 4, Theme.DIM);
+            Theme.text(c.g, c.font, score < 0 ? "" : String.valueOf(score), bx + bw + 30, y + 4, Theme.DIM);
             Theme.right(c.g, c.font, trend(recent, before), x + w - 4, y + 4, trendColor(recent, before));
         }
 
