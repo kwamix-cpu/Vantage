@@ -70,5 +70,9 @@ jobs:
               --target "$GITHUB_SHA" \
               --title "Vantage $VERSION for Minecraft $MCS" \
               --generate-notes
+            # plain list of changes: drop the "by @user in <PR link>" GitHub adds to each line
+            gh release view "$TAG" --json body -q .body \
+              | sed -E 's# by @[^ ]+ in https://github\.com/[^ ]+/pull/[0-9]+$##' > notes.md
+            gh release edit "$TAG" --notes-file notes.md
             echo "Released $TAG"
           fi
