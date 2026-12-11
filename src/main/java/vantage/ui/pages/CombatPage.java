@@ -17,7 +17,7 @@ public final class CombatPage extends Page {
 
     @Override public Theme.Icon icon() { return Theme.Icon.SWORD; }
 
-    @Override public String subtitle() { return "Fight tracking, jump resets, stats output and hit tiers"; }
+    @Override public String subtitle() { return "Fight tracking, jump resets and where your stats show up"; }
 
     @Override public void build(MenuScreen s, Layout l) {
         l.card("Fights", "when they end and how hits count");
@@ -37,9 +37,9 @@ public final class CombatPage extends Page {
         l.add(Widgets.option(Prefs.Combat.CHAT_PER_HIT));
         l.end();
 
-        l.card("Hit tiers", "click a colour or sound to change it");
-        l.add(Widgets.option(Prefs.Combat.HIT_SOUNDS));
-        for (HitQuality q : HitQuality.values()) l.add(new TierRow(q));
+        l.card("Hit colours and sounds", "now on the Crosshair page");
+        l.add(new Widgets.ActionRow("Hit tier colours and sounds", "The colour and sound of each hit tier", "Open", false,
+                () -> s.open(Pages.CROSSHAIR)));
         l.end();
     }
 
