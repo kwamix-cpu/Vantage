@@ -596,6 +596,13 @@ public final class Widgets {
             this.colors = colors;
         }
 
+        /** Tall enough for every row of cells: 3 per row, 22 high, under the title. */
+        @Override public void measure(Font f) {
+            String[] cl = cells.get();
+            int rows = Math.max(1, (cl.length / 2 + 2) / 3);
+            h = 25 + rows * 22 + 2;
+        }
+
         @Override public void render(Ctx c) {
             Theme.box(c.g, x, y, w, h, Theme.ROW);
             Theme.topEdge(c.g, x, y, w, h, 2, Theme.accent());
