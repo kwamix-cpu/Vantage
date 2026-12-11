@@ -51,6 +51,8 @@ public final class FightTracker {
     /** Estimated damage you dealt (DamageEstimate), the hits it was worked out for, and their attack charge (% summed). */
     public static double damageDealt;
     public static int dmgHits, chargeSum;
+    /** Sweep hits: charged sword hits from the ground without sprinting or a crit (1.3.3-beta.18). */
+    public static int sweeps;
     // the opponent's reach on hits they landed on you (OppReach)
     public static int oppReachN, oppLongHits, oppReachSkipped;
     public static double oppReachSum, oppReachMax;
@@ -191,6 +193,9 @@ public final class FightTracker {
         HitReg.onHit(target, tr == null ? null : result -> tr.setReg(ev, result));
         Store.touch();
     }
+
+    /** The hit just counted by {@link #onHit} was a sweep hit. */
+    public static void addSweep() { if (opponent != null) sweeps++; }
 
     /** The estimated damage of the hit just counted by {@link #onHit}, and how charged it was. */
     public static void addDamage(double dmg, float charge) {
@@ -511,7 +516,7 @@ public final class FightTracker {
 
         combo = bestCombo = streak = bestStreak = 0;
         reachSum = reachMax = damageTaken = damageDealt = 0;
-        dmgHits = chargeSum = 0;
+        dmgHits = chargeSum = sweeps = 0;
         oppReachN = oppLongHits = oppReachSkipped = 0;
         oppReachSum = oppReachMax = 0;
         prevOppY = Double.NaN;
@@ -701,6 +706,7 @@ public final class FightTracker {
         r.damageDealt = Math.round(damageDealt * 10) / 10.0;
         r.dmgHits = dmgHits;
         r.chargeSum = chargeSum;
+        r.sweeps = sweeps;
         r.resetsOk = resetsOk;
         r.regOk = HitReg.ok;
         r.regFail = HitReg.fail;
@@ -805,6 +811,7 @@ public final class FightTracker {
         String line = color + "\u00a7l" + r.resultText() + " \u00a77vs \u00a7f" + r.opponent
                 + (sword ? swordPart(r, acc) : "")
                 + kitPart(r)
+                + (r.dmgHits > 0 ? String.format(" \u00a78\u00b7 \u00a77dmg \u00a7f%.1f\u00a77/\u00a7c%.1f \u2764", r.damageDealt / 2.0, r.damageTaken / 2.0) : "")
                 + " \u00a78\u00b7 \u00a77" + Theme.clock(r.durationMs);
         Mc.chat(Component.literal(line));
     }
