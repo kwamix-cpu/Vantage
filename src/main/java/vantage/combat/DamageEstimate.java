@@ -57,6 +57,15 @@ public final class DamageEstimate {
         }
     }
 
+    /** Whether you're holding a sword (sweep hits need one). */
+    public static boolean holdingSword(Player me) {
+        try {
+            return String.valueOf(BuiltInRegistries.ITEM.getKey(me.getMainHandItem().getItem())).endsWith("_sword");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private static int level(ItemStack st, ResourceKey<Enchantment> key) {
         if (st == null || st.isEmpty()) return 0;
         try {

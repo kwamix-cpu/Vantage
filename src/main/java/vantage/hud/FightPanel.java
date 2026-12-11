@@ -18,7 +18,7 @@ public final class FightPanel extends HudModule {
 
     static final String[] ROWS = {"Hits", "Reach", "Combo", "Streak", "Crits", "Sprint", "3-Block", "Resets",
             "Interval", "Taken", "Aim", "Miss reach", "Hit reg", "Direction", "Advantage",
-            "Momentum", "First hits", "Deflects", "Their resets", "Their crits", "Knockback", "Ping"};
+            "Momentum", "First hits", "Deflects", "Their resets", "Their crits", "Knockback", "Ping", "Damage", "Sweeps"};
     static final String[] ROW_DESC = {"Hits / swings and accuracy", "Average and best reach of your hits",
             "Hits in a row without being hit", "Hits in a row without missing", "Critical hits and their share",
             "Sprint hits and their share", "Hits from 3 blocks or more", "Jump resets that worked / tried",
@@ -28,9 +28,11 @@ public final class FightPanel extends HudModule {
             "Who hit last: you (hit first again), even (slight hit select) or them (hit after their hit)",
             "Exchanges where you landed the first hit", "Sprint hits right after their hit",
             "Your hits they jump reset", "Their hits on you that were crits", "How far your hits push them, on average",
-            "Your ping and theirs, from the tab list"};
+            "Your ping and theirs, from the tab list",
+            "Hearts you've dealt (worked out from your weapon, charge and crits against their armour) and hearts you've lost",
+            "Sweep hits: charged sword hits from the ground without sprinting or a crit, the weakest knockback"};
     static final boolean[] ROW_DEFAULT = {true, true, true, true, true, true, true, true, true, true, true, true, false, true, true,
-            true, false, false, false, false, false, false};
+            true, false, false, false, false, false, false, true, false};
     public static final String[] LAYOUTS = {"Detailed", "Compact", "Two columns"};
     public static final String[] WHEN = {"During fights", "Fights + 5 s after", "Always"};
     public static final String[] VALUE_COLOURS = {"By stat", "Highlight colour", "White"};
@@ -181,6 +183,14 @@ public final class FightPanel extends HudModule {
         if (rows[21].on()) {
             String ping = p ? "12 · 48 ms" : pings();
             out.add(new Row("Ping", ping, Theme.LABEL));
+        }
+        if (rows[22].on()) {
+            double dealt = p ? 14.6 : FightTracker.damageDealt, lost = p ? 9.0 : FightTracker.damageTaken;
+            out.add(new Row("Damage", String.format("%.1f · %.1f \u2764", dealt / 2.0, lost / 2.0), dealt >= lost ? Theme.GOOD : Theme.WARN));
+        }
+        if (rows[23].on()) {
+            int sw = p ? 1 : FightTracker.sweeps;
+            out.add(new Row("Sweeps", sw + " · " + Theme.pct(sw, hits), Theme.PINK));
         }
         return out;
     }

@@ -65,7 +65,7 @@ public final class FightSummary extends HudModule {
                 {"Crits", String.valueOf(r.crits), "3-Block", String.valueOf(r.threeBlock), "Taken", String.valueOf(r.taken)},
                 {"Resets", r.resetsOk + "/" + r.resetsTried, "Interval", r.intervalAvg == 0 ? "-" : r.intervalAvg + " ms",
                         "Miss", r.missReachAvg == 0 ? "-" : String.format("%.2f", r.missReachAvg)},
-                {"Sprint", String.valueOf(r.sprints), "Max", String.format("%.2f", r.reachMax),
+                {"Sprint", String.valueOf(r.sprints), "Dmg", r.dmgHits == 0 ? "-" : String.format("%.0f/%.0f", r.damageDealt / 2.0, r.damageTaken / 2.0),
                         "Reg", Theme.pct(r.regOk, r.regOk + r.regFail)}};
     }
 
@@ -86,6 +86,7 @@ public final class FightSummary extends HudModule {
             r.crits = 4; r.threeBlock = 6; r.sprints = 4; r.bestCombo = 14; r.taken = 1;
             r.resetsOk = 1; r.resetsTried = 1; r.intervalAvg = 512; r.missReachAvg = 3.08; r.overReach = 1;
             r.regOk = 15; r.regFail = 1;
+            r.dmgHits = 16; r.damageDealt = 31; r.damageTaken = 4;
             demo = r;
         }
         return demo;

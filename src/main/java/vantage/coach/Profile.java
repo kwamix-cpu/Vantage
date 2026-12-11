@@ -31,7 +31,7 @@ public final class Profile {
             "How far your hits land: further (up to 3 blocks) means you hit first",
             "Your best combo in each fight",
             "How many of your hits are crits",
-            "How many of your hits are sprint hits (w-taps between hits)",
+            "How many of your hits are sprint hits (w-taps between hits), and how few are sweep hits (charged hits from the ground without sprinting, the weakest knockback)",
             "Not getting comboed: their longest run of hits on you, and how often you deflect",
             "How often you jump reset when hit, and how many are on time",
             "Hits you land compared with hits you take",
@@ -110,7 +110,7 @@ public final class Profile {
         public double reachW, damage;
         // 1.3.3-beta.17: estimated damage you dealt, the hits it was worked out for, and their attack charge (% summed)
         public double dealt;
-        public int dmgHits, chargeSum;
+        public int dmgHits, chargeSum, sweeps;
         public final int[] aim = new int[4], heat = new int[40], reachHist = new int[5];
         public final int[] angleHits = new int[3], angleSwings = new int[3];
         public final List<short[]> dots = new ArrayList<>();      // u*100, v*100, hit; newest fights first, up to 300
@@ -199,6 +199,7 @@ public final class Profile {
             dealt += f.damageDealt;
             dmgHits += f.dmgHits;
             chargeSum += f.chargeSum;
+            sweeps += f.sweeps;
             if (f.aim != null) for (int i = 0; i < 4 && i < f.aim.length; i++) aim[i] += f.aim[i];
             if (f.heat != null) for (int i = 0; i < heat.length && i < f.heat.length; i++) heat[i] += f.heat[i];
             for (int i = 0; i < 3; i++) {
@@ -244,7 +245,9 @@ public final class Profile {
             n[COMBOS] = fights; k[COMBOS] = 8;
             s[CRITS] = hits < 5 ? -1 : pct(lin(crits / (double) hits, 0.05, 0.5));
             n[CRITS] = hits; k[CRITS] = 60;
-            s[SPRINT] = hits < 5 ? -1 : pct(lin(sprints / (double) hits, 0.3, 0.9));
+            // 1.3.3-beta.18: sweep hits (charged, on the ground, no sprint) cost a little too: the weakest knockback
+            s[SPRINT] = hits < 5 ? -1 : dmgHits < 5 ? pct(lin(sprints / (double) hits, 0.3, 0.9))
+                    : pct(lin(sprints / (double) hits, 0.3, 0.9) * 0.85 + (1 - lin(sweeps / (double) dmgHits, 0, 0.4)) * 0.15);
             n[SPRINT] = hits; k[SPRINT] = 60;
             if (taken >= 5) {
                 double run = oppComboFights == 0 ? 0.4 : 1 - lin(oppComboSum / (double) oppComboFights, 1.2, 5);

@@ -194,6 +194,7 @@ public final class ProfilePage extends Page {
                 "HP lost / fight", all.fights == 0 ? "-" : String.format("%.1f ❤", all.damage / 2.0 / all.fights),
                 "Damage dealt / taken", Profile.damageLine(all),
                 "Hit charge", all.dmgHits == 0 ? "-" : Math.round(all.chargeSum / (double) all.dmgHits) + "%",
+                "Sweep hits", all.dmgHits == 0 ? "-" : Theme.pct(all.sweeps, all.dmgHits),
                 "Hits registered", all.regOk + all.regFail == 0 ? "-" : Theme.pct(all.regOk, all.regOk + all.regFail),
                 "Coach tips followed", all.tipsFollowed + all.tipsIgnored == 0 ? "-" : all.tipsFollowed + "/" + (all.tipsFollowed + all.tipsIgnored),
                 "Centre hits", Theme.pct(all.aim[0], all.aim[0] + all.aim[1] + all.aim[2] + all.aim[3]),

@@ -70,6 +70,8 @@ public final class Combat {
         if (target instanceof Player p && p != self && FightTracker.isRealPlayer(p)) {
             FightTracker.onHit(p, q, reach, zone);
             FightTracker.addDamage(DamageEstimate.hit(self, p, charge, crit), charge);
+            // a sweep: a charged sword hit from the ground, not sprinting and not a crit (the weakest knockback)
+            if (charged && !sprinting && !crit && self.onGround() && DamageEstimate.holdingSword(self)) FightTracker.addSweep();
             FightTracker.noteHit(lastCell, reach);
             try {
                 KitStats.onAttack(self, p);
