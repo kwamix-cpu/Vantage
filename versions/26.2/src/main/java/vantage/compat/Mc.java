@@ -109,4 +109,7 @@ public final class Mc {
         }, 0);
         encoder.submit();
     }
+
+    /** Frames drawn in the last second. */
+    public static int fps() { return Minecraft.getInstance().getFps(); }
 }

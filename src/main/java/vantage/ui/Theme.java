@@ -6,37 +6,47 @@ import vantage.compat.Gfx;
 
 /** Colours and drawing helpers shared by every Vantage screen and HUD module. */
 public final class Theme {
-    // surfaces, darkest to lightest: a deep blue-grey page, a slightly lighter sidebar, and raised
-    // components. Not final: refresh() swaps in see-through versions when the menu opacity is below 100%.
-    public static int BG = 0xF211171C;
-    public static int SIDEBAR = 0xFF151C22;
-    public static int CARD = 0xFF151C22;
-    public static int ROW = 0xFF1A2228;
-    public static int ROW_HOVER = 0xFF232D32;
-    public static int CONTROL = 0xFF2A353B;
+    // surfaces, darkest to lightest: a deep navy window, a darker sidebar, and raised components with a faint
+    // border (the 1.3.3-beta.20 "glass" look). Not final: refresh() swaps in see-through versions when the
+    // menu opacity is below 100%.
+    public static int BG = 0xF20F1620;
+    public static int SIDEBAR = 0xFF0C121A;
+    public static int CARD = 0xFF131B26;
+    public static int ROW = 0xFF151E2A;
+    public static int ROW_HOVER = 0xFF1C2735;
+    public static int CONTROL = 0xFF233042;
     public static final int LINE = 0x1AFFFFFF;
+    /** The faint border around rows, cards and controls. */
+    public static final int BORDER = 0x17FFFFFF;
+    /** The border of a hovered or focused row. */
+    public static final int BORDER_HOT = 0x2EFFFFFF;
+    /** The second colour of gradients (sliders, the logo, meters): a violet that sits well next to any accent. */
+    public static final int ACCENT2 = 0xFF8B5CF6;
 
     /** Buttons drawn straight over the game (HUD editor, replays) rather than on a menu panel. */
-    public static int BUTTON = 0xFF2A353B;
-    public static int BUTTON_HOVER = 0xFF232D32;
+    public static int BUTTON = 0xFF233042;
+    public static int BUTTON_HOVER = 0xFF1C2735;
 
     /** Tooltips and popovers: always solid, so their text stays readable over whatever is under them. */
-    public static final int POPUP = 0xFF1A2228;
+    public static final int POPUP = 0xFF151E2A;
+
+    /** Panels drawn over the game (replays, the HUD): a dark navy, faded by the menu opacity. */
+    public static final int GLASS = 0x0C1219;
 
     /**
      * When the menu is see-through, the inner surfaces become a light tint laid over the window background
      * instead of solid colours, so stacking a row on a card on the window doesn't turn opaque again. The
      * tint strengths are chosen so that over a solid window they give the solid colours above.
      */
-    private static final int TINT = 0xC2ECF8;
+    private static final int TINT = 0xBFD6F5;
 
     private static float opacity = 1f;
 
     // text
-    public static final int TEXT = 0xFFE8EBFF;
-    public static final int LABEL = 0xFFB4BAD3;
-    public static final int DIM = 0xFF78818D;
-    public static final int OFF = 0xFF3A454C;
+    public static final int TEXT = 0xFFE9EEF6;
+    public static final int LABEL = 0xFFAEB8C8;
+    public static final int DIM = 0xFF6E7A8C;
+    public static final int OFF = 0xFF2B3747;
 
     // states
     public static final int GOOD = 0xFF3DDC84;
@@ -48,7 +58,7 @@ public final class Theme {
 
     /** Accent colours offered in the colour picker. */
     public static final int[] PALETTE = {
-            0xFF405DFF, 0xFF8B5CF6, 0xFF6366F1, 0xFF3B82F6, 0xFF0EA5E9, 0xFF22D3EE, 0xFF14B8A6,
+            0xFF22C3E6, 0xFF8B5CF6, 0xFF6366F1, 0xFF3B82F6, 0xFF405DFF, 0xFF0EA5E9, 0xFF14B8A6,
             0xFF3DDC84, 0xFF84CC16, 0xFFFACC15, 0xFFF97316, 0xFFEF4444, 0xFFEC4899,
             0xFFD946EF, 0xFFF5F7FA, 0xFF9CA3AF};
 
@@ -59,22 +69,22 @@ public final class Theme {
         int op = Prefs.Appearance.OPACITY.i();
         opacity = op / 100f;
         if (op >= 100) {
-            BG = 0xF211171C;
-            SIDEBAR = 0xFF151C22;
-            CARD = 0xFF151C22;
-            ROW = 0xFF1A2228;
-            ROW_HOVER = 0xFF232D32;
-            CONTROL = 0xFF2A353B;
+            BG = 0xF20F1620;
+            SIDEBAR = 0xFF0C121A;
+            CARD = 0xFF131B26;
+            ROW = 0xFF151E2A;
+            ROW_HOVER = 0xFF1C2735;
+            CONTROL = 0xFF233042;
         } else {
-            BG = alpha(0x11171C, Math.round(242 * opacity));
-            SIDEBAR = alpha(TINT, 6);
+            BG = alpha(0x0F1620, Math.round(242 * opacity));
+            SIDEBAR = alpha(0x05080D, Math.round(90 * opacity));
             CARD = alpha(TINT, 6);
-            ROW = alpha(TINT, 13);
-            ROW_HOVER = alpha(TINT, 26);
-            CONTROL = alpha(TINT, 36);
+            ROW = alpha(TINT, 10);
+            ROW_HOVER = alpha(TINT, 20);
+            CONTROL = alpha(TINT, 32);
         }
-        BUTTON = alpha(0x2A353B, Math.round(255 * opacity));
-        BUTTON_HOVER = alpha(0x232D32, Math.round(255 * opacity));
+        BUTTON = alpha(0x233042, Math.round(255 * opacity));
+        BUTTON_HOVER = alpha(0x1C2735, Math.round(255 * opacity));
     }
 
     /** A label or chip background drawn over the game, faded by the menu opacity setting. */
@@ -468,6 +478,64 @@ public final class Theme {
         boxPart(g, x, y, w, h, 0x14FFFFFF, x + 1, y + 1, x + w - 1, y + 2);
     }
 
+    /** A raised component: its fill and a faint 1 px border (brighter when hot). Rows, cards and tiles use it. */
+    public static void card(Gfx g, int x, int y, int w, int h, int fill, boolean hot) {
+        frame(g, x, y, w, h, fill, hot ? BORDER_HOT : BORDER);
+    }
+
+    /**
+     * A panel drawn over the game (replays, the HUD editor): dark navy glass with a soft shadow, a faint
+     * border and a light line under the top edge. Faded by the menu opacity setting, never below 55%.
+     */
+    public static void overlay(Gfx g, int x, int y, int w, int h) {
+        glass(g, x, y, w, h, 0);
+        frame(g, x, y, w, h, overlayFill(), BORDER);
+        boxPart(g, x, y, w, h, 0x10FFFFFF, x + 1, y + 1, x + w - 1, y + 2);
+    }
+
+    /** The fill of panels and chips drawn over the game: dark navy, at least 55% solid so text reads over a bright sky. */
+    public static int overlayFill() { return alpha(GLASS, Math.round(255 * Math.max(0.55f, Math.min(0.94f, 0.25f + opacity)))); }
+
+    /**
+     * A left-to-right gradient from a to b in the shape of a pill (sliders, meters): the round ends in the
+     * end colours, the straight middle in thin slices.
+     */
+    public static void gradientPill(Gfx g, int x, int y, int w, int h, int a, int b) {
+        if (w <= 0 || h <= 0) return;
+        int r = Math.min(w, h) / 2;
+        if (w <= h + 1) { pill(g, x, y, w, h, mix(a, b, 0.5f)); return; }
+        shape(g, x, y, w, h, r, a, x, y, x + r, y + h);
+        shape(g, x, y, w, h, r, b, x + w - r, y, x + w, y + h);
+        int mid = w - 2 * r, step = Math.max(2, mid / 48);
+        for (int i = 0; i < mid; i += step) {
+            int s = Math.min(step, mid - i);
+            g.fill(x + r + i, y, x + r + i + s, y + h, mix(a, b, (i + s / 2f) / mid));
+        }
+    }
+
+    /** A left-to-right gradient in a rounded box (the logo badge, primary buttons). */
+    public static void gradientBox(Gfx g, int x, int y, int w, int h, int a, int b) {
+        if (w <= 0 || h <= 0) return;
+        int r = Math.max(1, radius(w, h));
+        if (w <= 2 * r + 1) { box(g, x, y, w, h, mix(a, b, 0.5f)); return; }
+        boxPart(g, x, y, w, h, a, x, y, x + r, y + h);
+        boxPart(g, x, y, w, h, b, x + w - r, y, x + w, y + h);
+        int mid = w - 2 * r, step = Math.max(2, mid / 48);
+        for (int i = 0; i < mid; i += step) {
+            int s = Math.min(step, mid - i);
+            g.fill(x + r + i, y, x + r + i + s, y + h, mix(a, b, (i + s / 2f) / mid));
+        }
+    }
+
+    /** A small coloured status dot with a soft halo. */
+    public static void statusDot(Gfx g, int cx, int cy, int color) {
+        dot(g, cx, cy, 3, alpha(color, 60));
+        dot(g, cx, cy, 2, color);
+    }
+
+    /** The accent's partner for gradients: the accent itself pulled a little toward violet. */
+    public static int accent2() { return mix(accent(), ACCENT2, 0.85f); }
+
     public static void hline(Gfx g, int x1, int x2, int y, int color) { g.fill(x1, y, x2, y + 1, color); }
 
     /** A round-ish dot of radius r. */
@@ -665,7 +733,12 @@ public final class Theme {
         TRASH("..####..", "########", ".#.##.#.", ".#.##.#.", ".#.##.#.", ".#.##.#.", ".######.", "........"),
         CROSSHAIR("...##...", "...##...", "........", "##.##.##", "##.##.##", "........", "...##...", "...##..."),
         BULB("..####..", ".######.", "########", "########", ".######.", "..#..#..", "..####..", "...##..."),
-        MOVE("...#....", "..###...", "...#....", "#.###.#.", "#######.", "#.###.#.", "...#....", "..###...");
+        MOVE("...#....", "..###...", "...#....", "#.###.#.", "#######.", "#.###.#.", "...#....", "..###..."),
+        SEARCH(".####...", "#....#..", "#....#..", "#....#..", ".####...", ".....##.", "......##", "........"),
+        KEYS("########", "#.#.#.##", "########", "##.#.#.#", "########", "#......#", "########", "........"),
+        SHIELD("########", "#......#", "#......#", "#......#", ".#....#.", "..#..#..", "...##...", "........"),
+        POTION("..####..", "...##...", "..#..#..", ".#....#.", "#.####.#", "#######.", ".######.", "........"),
+        SIGNAL("......##", "......##", "....####", "....####", "..######", "..######", "########", "........");
 
         final String[] rows;
         Icon(String... rows) { this.rows = rows; }

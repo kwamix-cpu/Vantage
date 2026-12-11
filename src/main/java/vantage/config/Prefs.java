@@ -24,7 +24,21 @@ public final class Prefs {
 
     public static final class Appearance {
         public static final ColorOption ACCENT = new ColorOption("app.accent", "Accent colour",
-                "The highlight colour used across the menu and HUD", 0xFF405DFF, false);
+                "The highlight colour used across the menu and HUD", 0xFF22C3E6, false);
+        /** The blue accent every version before 1.3.3-beta.20 started with. */
+        static final int OLD_ACCENT = 0xFF405DFF;
+        /** Set once the accent has been moved to the new cyan, so a blue picked on purpose later is kept. Not shown anywhere. */
+        static final BoolOption ACCENT_MOVED = new BoolOption("app.accentMovedV20", "", "", false);
+
+        /**
+         * 1.3.3-beta.20 changed the starting accent from blue to cyan. Settings files save every value, so
+         * an accent that was never changed is still the old blue there: move it once, keep any other colour.
+         */
+        public static void migrate() {
+            if (ACCENT_MOVED.on()) return;
+            if (ACCENT.get() == OLD_ACCENT) ACCENT.reset();
+            ACCENT_MOVED.set(true);
+        }
         public static final BoolOption BLUR = new BoolOption("app.blur", "Blur behind menus",
                 "Blur the game behind Vantage's menu (off: just darken it)", true);
         public static final IntOption DIM = new IntOption("app.dim", "Background dim",

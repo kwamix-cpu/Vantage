@@ -54,7 +54,7 @@ public final class OpponentsPage extends Page {
         int forgetX() { return x + w - 54; }
 
         @Override public void render(Ctx c) {
-            Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
+            Theme.card(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER), hover > 0.5f);
             Theme.leftEdge(c.g, x, y, w, h, 2, o.tagColor());
             int[] r = Store.recordAgainst(o);
             Theme.text(c.g, c.font, Theme.fit(c.font, o.name, tagX() - x - 140), x + 8, y + 5, Theme.TEXT);

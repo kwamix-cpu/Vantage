@@ -21,9 +21,11 @@ import vantage.compat.VScreen;
  * clipped to their area; sub-pages (a module's settings) open with a back button.
  */
 public class MenuScreen extends VScreen {
-    private static final int SIDE_W = 140, HEAD_H = 40, FOOT_H = 18;
+    private static final int SIDE_W = 140, HEAD_H = 56, FOOT_H = 18;
     /** Sidebar layout: where the first entry starts, a section label's height, and an entry's height and step. */
-    private static final int NAV_TOP = 40, LABEL_H = 14, ITEM_H = 18, ITEM_STEP = 20;
+    private static final int NAV_TOP = 46, LABEL_H = 14, ITEM_H = 18, ITEM_STEP = 20;
+    /** The top bar: search box, player card, connection pill and close button, all this tall. */
+    private static final int BAR_Y = 10, BAR_H = 20;
 
     private final List<Page> pages = Pages.main();
     private Page root;                          // the sidebar page that's open
@@ -47,6 +49,14 @@ public class MenuScreen extends VScreen {
     private int builtFightsRev = Integer.MIN_VALUE;
     private String toast;
     private long toastAt;
+
+    /** What's typed in the search box. While it isn't empty, the page shows every matching setting instead. */
+    private String query = "";
+    private final Widgets.TextBox search = new Widgets.TextBox("menu.search", "Search settings...", () -> query, q -> {
+        query = q;
+        scroll = scrollTarget = 0;
+        requestRebuild();
+    });
 
     /** The screen to go back to when the menu closes (Mod Menu's list), or null to close to the game. */
     private Screen parent;
@@ -75,9 +85,21 @@ public class MenuScreen extends VScreen {
 
     public Page current() { return stack.isEmpty() ? root : stack.peek(); }
 
+    /** The page being drawn: the search results while something is typed in the search box, else the open page. */
+    private Page shown() { return query.isBlank() ? current() : new SearchPage(query); }
+
+    private Page shownPage;
+
+    /** Types into the search box (used by tests). */
+    public void devSearch(String q) {
+        query = q;
+        requestRebuild();
+    }
+
     // ------------------------------------------------------------------ navigation
 
     public void open(Page p) {
+        query = "";
         if (pages.contains(p)) {
             root = p;
             stack.clear();
@@ -168,7 +190,8 @@ public class MenuScreen extends VScreen {
         widgets.clear();
         pressed = null;
         Layout l = new Layout(widgets, font, cx, cy + 2, cw - 6);
-        current().build(this, l);
+        shownPage = shown();
+        shownPage.build(this, l);
         l.end();
         contentH = l.y() - cy;
         scrollTarget = Math.max(0, Math.min(maxScroll(), scrollTarget));
@@ -234,10 +257,11 @@ public class MenuScreen extends VScreen {
         scroll += (scrollTarget - scroll) * (Prefs.Appearance.ANIMATIONS.on() ? Math.min(1, dt * 18) : 1);
         if (Math.abs(scrollTarget - scroll) < 0.5) scroll = scrollTarget;
 
-        // window
+        // window: dark navy glass with a faint border, the sidebar a shade darker
         Theme.glass(g, wx, wy, ww, wh, Theme.BG);
         Theme.boxPart(g, wx, wy, ww, wh, Theme.SIDEBAR, wx, wy, wx + SIDE_W, wy + wh);
-        g.fill(wx + SIDE_W, wy, wx + SIDE_W + 1, wy + wh, Theme.LINE);
+        Theme.frame(g, wx, wy, ww, wh, 0, Theme.BORDER);
+        g.fill(wx + SIDE_W, wy + 1, wx + SIDE_W + 1, wy + wh - 1, Theme.LINE);
         drawSidebar(g, mx, my);
         drawHeader(g, mx, my);
 
@@ -266,7 +290,7 @@ public class MenuScreen extends VScreen {
         }
 
         // footer
-        String hint = "Insert or /vantage";
+        String hint = "by KwamiX \u00b7 Insert or /vantage";
         Theme.right(g, font, hint, wx + ww - 12, wy + wh - 13, Theme.DIM);
         if (toast != null && System.currentTimeMillis() - toastAt < 5000) {
             String t = Theme.fit(font, toast, ww - SIDE_W - 120);
@@ -323,12 +347,14 @@ public class MenuScreen extends VScreen {
     private int navW() { return SIDE_W - 20; }
 
     private void drawSidebar(Gfx g, int mx, int my) {
-        // brand: a rounded accent badge and the name
-        Theme.box(g, navX(), wy + 12, 16, 16, Theme.accent());
-        Theme.gloss(g, navX(), wy + 12, 16, 16);
-        Theme.centered(g, font, "V", navX() + 8, wy + 16, 0xFFFFFFFF);
-        Theme.text(g, font, "Vantage", navX() + 22, wy + 13, Theme.TEXT);
-        Theme.small(g, font, "by KwamiX", navX() + 22, wy + 23, Theme.DIM);
+        // brand: a badge running from the accent into violet, the name, and the version in the accent
+        int by = wy + BAR_Y;
+        Theme.pill(g, navX() - 1, by - 1, 22, 22, Theme.alpha(Theme.accent(), 40));
+        Theme.gradientBox(g, navX(), by, 20, 20, Theme.accent(), Theme.accent2());
+        Theme.gloss(g, navX(), by, 20, 20);
+        Theme.centered(g, font, "V", navX() + 10, by + 6, 0xFFFFFFFF);
+        Theme.text(g, font, "VANTAGE", navX() + 26, by + 1, Theme.TEXT);
+        Theme.small(g, font, versionLabel(), navX() + 26, by + 12, Theme.accentSoft());
 
         int[] ys = navYs();
         boolean scrolls = navMaxScroll() > 0;
@@ -342,12 +368,14 @@ public class MenuScreen extends VScreen {
             int ih = ITEM_H, ty = y + 5;
             boolean hot = navVisible(y) && Theme.inside(mx, my, navX(), y, navW(), ih) && my >= navTop() && my < navBottom();
             if (sel) {
-                Theme.pill(g, navX(), y, navW(), ih, Theme.accent());
-                Theme.gloss(g, navX(), y, navW(), ih);
+                // the open page: an accent tint, and a bar on the window's edge like the mockup
+                Theme.box(g, navX(), y, navW(), ih, Theme.alpha(Theme.accent(), 0x2E));
+                Theme.boxPart(g, navX(), y, navW(), ih, Theme.alpha(Theme.accent(), 0x14), navX(), y, navX() + navW(), y + ih / 2);
+                Theme.pill(g, wx + 1, y + 2, 3, ih - 4, Theme.accent());
             } else if (hot) {
-                Theme.pill(g, navX(), y, navW(), ih, Theme.ROW_HOVER);
+                Theme.box(g, navX(), y, navW(), ih, Theme.ROW_HOVER);
             }
-            Theme.icon(g, p.icon(), navX() + 8, ty, sel ? 0xFFFFFFFF : hot ? Theme.LABEL : Theme.DIM);
+            Theme.icon(g, p.icon(), navX() + 8, ty, sel ? Theme.accentSoft() : hot ? Theme.LABEL : Theme.DIM);
             Theme.text(g, font, Theme.fit(font, p.title(), navW() - 27), navX() + 21, ty, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
         }
         if (scrolls) {
@@ -379,21 +407,107 @@ public class MenuScreen extends VScreen {
         }
     }
 
+    /** "v1.3.3-beta.20", without the Minecraft version the jar's version carries after the +. */
+    private static String versionLabel() {
+        String v = vantage.Vantage.VERSION;
+        int plus = v.indexOf('+');
+        return "v" + (plus > 0 ? v.substring(0, plus) : v);
+    }
+
+    // the top bar, right to left: close button, connection pill, player card; the search box on the left
+    private int closeX() { return wx + ww - 10 - BAR_H; }
+
+    private int searchW() { return Math.min(200, Math.max(110, cw / 3)); }
+
+    /** Ping and frame rate, re-read a few times a second rather than every frame. */
+    private String statLine = "", statusText = "";
+    private int statusColor;
+    private long statAt;
+
+    private void refreshStats() {
+        long now = System.currentTimeMillis();
+        if (now - statAt < 250 && !statLine.isEmpty()) return;
+        statAt = now;
+        Minecraft mc = Minecraft.getInstance();
+        int ping = -1;
+        try {
+            if (mc.player != null && mc.getConnection() != null) {
+                var info = mc.getConnection().getPlayerInfo(mc.player.getUUID());
+                if (info != null) ping = info.getLatency();
+            }
+        } catch (Throwable ignored) {
+        }
+        int fps = Mc.fps();
+        boolean local = mc.hasSingleplayerServer();
+        statLine = (local || ping < 0 ? "local" : ping + " ms") + " \u00b7 " + fps + " FPS";
+        if (mc.level == null) {
+            statusText = "Not in a world";
+            statusColor = Theme.DIM;
+        } else if (local) {
+            statusText = "Singleplayer";
+            statusColor = Theme.GOOD;
+        } else {
+            String q = ping < 0 ? "" : ping < 80 ? " \u00b7 Stable" : ping < 150 ? " \u00b7 Fair" : " \u00b7 Laggy";
+            statusText = "Connected" + q;
+            statusColor = ping < 0 || ping < 80 ? Theme.GOOD : ping < 150 ? Theme.WARN : Theme.BAD;
+        }
+    }
+
     private void drawHeader(Gfx g, int mx, int my) {
-        Page p = current();
-        int x = cx;
-        if (!stack.isEmpty()) {
-            boolean hot = Theme.inside(mx, my, cx, wy + 11, 18, 18);
-            Theme.pill(g, cx, wy + 11, 18, 18, hot ? Theme.ROW_HOVER : Theme.ROW);
-            Theme.icon(g, Theme.Icon.BACK, cx + 5, wy + 16, Theme.TEXT);
+        refreshStats();
+        int y = wy + BAR_Y;
+
+        // close
+        int clx = closeX();
+        boolean xHot = Theme.inside(mx, my, clx, y, BAR_H, BAR_H);
+        Theme.card(g, clx, y, BAR_H, BAR_H, xHot ? Theme.BAD : Theme.ROW, xHot);
+        Theme.centered(g, font, "\u00d7", clx + BAR_H / 2, y + 6, Theme.TEXT);
+
+        // connection: a tinted pill with a status dot
+        int sw = Theme.width(font, statusText) + 20, sx = clx - 6 - sw;
+        Theme.pill(g, sx, y, sw, BAR_H, Theme.alpha(statusColor, 0x55));
+        Theme.pill(g, sx + 1, y + 1, sw - 2, BAR_H - 2, Theme.mix(0xFF0F1620, statusColor, 0.14f));
+        Theme.statusDot(g, sx + 8, y + BAR_H / 2, statusColor);
+        Theme.text(g, font, statusText, sx + 14, y + 6, Theme.mix(statusColor, 0xFFFFFFFF, 0.35f));
+
+        // you: a letter badge, your name, ping and FPS
+        String name = playerName();
+        if (name.isEmpty()) name = "Player";
+        int nw = Math.max(Theme.width(font, name), Math.round(Theme.width(font, statLine) * 0.75f));
+        int pw = nw + 30, px = sx - 6 - pw;
+        if (px > cx + searchW() + 8) {
+            Theme.card(g, px, y - 2, pw, BAR_H + 4, Theme.ROW, false);
+            Theme.gradientBox(g, px + 4, y + 2, 16, 16, Theme.mix(Theme.accent(), 0xFF0F1620, 0.25f), Theme.mix(Theme.accent2(), 0xFF0F1620, 0.25f));
+            Theme.centered(g, font, name.substring(0, 1).toUpperCase(), px + 12, y + 6, 0xFFFFFFFF);
+            Theme.text(g, font, name, px + 24, y, Theme.TEXT);
+            Theme.small(g, font, statLine, px + 24, y + 11, Theme.DIM);
+        }
+
+        // search
+        search.x = cx;
+        search.y = y;
+        search.w = searchW();
+        search.h = BAR_H;
+        setCtx(g, mx, popover == null ? my : -10000, 0);
+        search.render(ctx);
+
+        // the page's title, and its hint after it
+        Page p = shownPage != null ? shownPage : current();
+        int ty = wy + 38, x = cx;
+        if (!stack.isEmpty() && query.isBlank()) {
+            boolean hot = Theme.inside(mx, my, cx, ty - 5, 18, 18);
+            Theme.card(g, cx, ty - 5, 18, 18, hot ? Theme.ROW_HOVER : Theme.ROW, hot);
+            Theme.icon(g, Theme.Icon.BACK, cx + 5, ty, Theme.TEXT);
             x += 24;
         }
+        Theme.text(g, font, p.title(), x, ty, Theme.TEXT);
         String sub = p.subtitle();
-        Theme.text(g, font, p.title(), x, wy + (sub == null ? 16 : 11), Theme.TEXT);
-        if (sub != null) Theme.text(g, font, Theme.fit(font, sub, cw - 50), x, wy + 23, Theme.DIM);
-        boolean xHot = Theme.inside(mx, my, wx + ww - 28, wy + 11, 18, 18);
-        Theme.pill(g, wx + ww - 28, wy + 11, 18, 18, xHot ? Theme.BAD : Theme.ROW);
-        Theme.centered(g, font, "×", wx + ww - 19, wy + 16, Theme.TEXT);
+        if (sub != null) {
+            int sx0 = x + Theme.width(font, p.title()) + 8;
+            g.fill(sx0 - 4, ty, sx0 - 3, ty + 8, Theme.LINE);
+            Theme.text(g, font, Theme.fit(font, sub, cx + cw - sx0), sx0 + 1, ty, Theme.DIM);
+        }
+        g.fill(cx, wy + HEAD_H - 5, cx + cw, wy + HEAD_H - 4, Theme.LINE);
     }
 
     /** The last tooltip's lines: the same tooltip stays up for many frames, so it's wrapped once. */
@@ -447,8 +561,13 @@ public class MenuScreen extends VScreen {
             return true;
         }
         if (button == 0) {
-            if (Theme.inside(mx, my, wx + ww - 28, wy + 11, 18, 18)) { onClose(); return true; }
-            if (!stack.isEmpty() && Theme.inside(mx, my, cx, wy + 11, 18, 18)) { Widget.clickSound(); back(); return true; }
+            if (Theme.inside(mx, my, closeX(), wy + BAR_Y, BAR_H, BAR_H)) { onClose(); return true; }
+            if (!stack.isEmpty() && query.isBlank() && Theme.inside(mx, my, cx, wy + 33, 18, 18)) { Widget.clickSound(); back(); return true; }
+            if (Theme.inside(mx, my, search.x, search.y, search.w, search.h)) {
+                setCtx(null, (int) mx, (int) my, 0);
+                search.click(ctx, button);
+                return true;
+            }
             if (Theme.inside(mx, my, navX(), editLayoutY(), navW(), 16)) {
                 Widget.clickSound();
                 Mc.setScreen(new vantage.hud.HudEditorScreen(this));
@@ -464,7 +583,7 @@ public class MenuScreen extends VScreen {
             for (int i = 0; i < pages.size(); i++) {
                 Page p = pages.get(i);
                 if (navVisible(ys[i]) && my >= navTop() && my < navBottom() && Theme.inside(mx, my, navX(), ys[i], navW(), ITEM_H)) {
-                    if (p != root || !stack.isEmpty()) { Widget.clickSound(); open(p); }
+                    if (p != root || !stack.isEmpty() || !query.isBlank()) { Widget.clickSound(); open(p); }
                     return true;
                 }
             }
@@ -533,9 +652,11 @@ public class MenuScreen extends VScreen {
     @Override
     protected boolean onKey(int key) {
         // a focused text box takes the key first (Backspace, Esc to stop typing, and letters that are keybinds)
+        if (search.key(ctx, key)) { if (rebuildRequested) rebuild(); return true; }
         for (Widget w : widgets) if (w.key(ctx, key)) { if (rebuildRequested) rebuild(); return true; }
-        if (key == 256) { // Esc: close popover, then go back, then close
+        if (key == 256) { // Esc: close popover, then clear the search, then go back, then close
             if (popover != null) { popover = null; return true; }
+            if (!query.isBlank()) { query = ""; scroll = scrollTarget = 0; rebuild(); return true; }
             if (!stack.isEmpty()) { back(); return true; }
         }
         return false;
@@ -543,6 +664,7 @@ public class MenuScreen extends VScreen {
 
     @Override
     protected boolean onChar(int codepoint) {
+        if (search.typed(ctx, codepoint)) { if (rebuildRequested) rebuild(); return true; }
         for (Widget w : widgets) if (w.typed(ctx, codepoint)) { if (rebuildRequested) rebuild(); return true; }
         return false;
     }

@@ -24,17 +24,23 @@ public final class Widgets {
     public static void switchKnob(Gfx g, int x, int y, float anim, boolean enabled) {
         int track = Theme.mix(Theme.OFF, Theme.accent(), anim);
         if (!enabled) track = Theme.CONTROL;
+        if (anim > 0.02f) Theme.pill(g, x - 1, y - 1, 26, 14, Theme.alpha(Theme.accent(), Math.round(50 * anim)));  // a soft glow when on
         Theme.pill(g, x, y, 24, 12, track);
+        if (anim < 0.98f) Theme.pill(g, x, y, 24, 12, Theme.alpha(0xFFFFFF, Math.round(14 * (1 - anim))));
         int kx = x + 2 + Math.round(anim * 12);
-        Theme.pill(g, kx, y + 2, 8, 8, enabled ? Theme.TEXT : Theme.DIM);
+        Theme.pill(g, kx, y + 2, 8, 8, enabled ? (anim > 0.5f ? 0xFFFFFFFF : Theme.LABEL) : Theme.DIM);
     }
 
     static void button(Gfx g, Font f, int x, int y, int w, int h, String text, Theme.Icon icon,
                        boolean primary, boolean hot, boolean enabled) {
-        int bg = !enabled ? Theme.CONTROL : primary ? (hot ? Theme.lighten(Theme.accent()) : Theme.accent())
-                : (hot ? Theme.ROW_HOVER : Theme.CONTROL);
-        Theme.box(g, x, y, w, h, bg);
-        if (enabled) Theme.gloss(g, x, y, w, h);
+        if (enabled && primary) {
+            // the accent fading into its violet partner, like the mockup's highlighted buttons
+            int a = hot ? Theme.lighten(Theme.accent()) : Theme.accent(), b = hot ? Theme.lighten(Theme.accent2()) : Theme.accent2();
+            Theme.gradientBox(g, x, y, w, h, a, Theme.mix(a, b, 0.55f));
+            Theme.gloss(g, x, y, w, h);
+        } else {
+            Theme.card(g, x, y, w, h, enabled && hot ? Theme.ROW_HOVER : Theme.CONTROL, enabled && hot);
+        }
         int tw = Theme.width(f, text) + (icon != null ? 11 : 0);
         int tx = x + (w - tw) / 2;
         int col = enabled ? Theme.TEXT : Theme.DIM;
@@ -124,7 +130,7 @@ public final class Widgets {
         }
 
         void drawFrame(Ctx c) {
-            Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
+            Theme.card(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER), hover > 0.5f);
             Theme.text(c.g, c.font, Theme.fit(c.font, label, textW()), x + PAD, y + (lines.isEmpty() ? (h - 8) / 2 : 6), Theme.TEXT);
             for (int i = 0; i < lines.size(); i++) Theme.text(c.g, c.font, lines.get(i), x + PAD, y + 17 + i * 10, Theme.DIM);
             if (option != null && !option.isDefault()) {
@@ -200,20 +206,24 @@ public final class Widgets {
         }
 
         @Override public void render(Ctx c) {
-            Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
+            Theme.card(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER), hover > 0.5f || dragging);
             String v = o.text();
             lastValueW = Theme.width(c.font, v);
             Theme.text(c.g, c.font, label, x + PAD, y + 6, Theme.TEXT);
             for (int i = 0; i < lines.size(); i++) Theme.text(c.g, c.font, lines.get(i), x + PAD, y + 17 + i * 10, Theme.DIM);
-            Theme.right(c.g, c.font, v, x + w - PAD, y + 6, Theme.accentSoft());
+            Theme.right(c.g, c.font, v, x + w - PAD, y + 6, Theme.TEXT);
             if (!o.isDefault()) Theme.icon(c.g, Theme.Icon.RESET, resetX() + 2, y + 6, overReset(c) ? Theme.TEXT : Theme.DIM);
             int ty = y + trackY0();
             Theme.pill(c.g, trackX(), ty, trackW(), 4, Theme.OFF);
             float f = (o.i() - o.min) / (float) Math.max(1, o.max - o.min);
             int fill = Math.round(f * trackW());
-            if (fill > 0) Theme.pill(c.g, trackX(), ty, Math.max(4, fill), 4, Theme.accent());
+            // the filled part runs from the accent into violet, ending in a white knob with an accent ring
+            if (fill > 0) Theme.gradientPill(c.g, trackX(), ty, Math.max(4, fill), 4, Theme.accent(), Theme.mix(Theme.accent(), Theme.accent2(), f));
             int kx = trackX() + fill;
-            Theme.pill(c.g, kx - 4, ty - 2, 8, 8, dragging || over(c) ? Theme.TEXT : Theme.LABEL);
+            boolean hot = dragging || over(c);
+            if (hot) Theme.pill(c.g, kx - 6, ty - 4, 12, 12, Theme.alpha(Theme.accent(), 60));
+            Theme.pill(c.g, kx - 4, ty - 2, 8, 8, Theme.mix(Theme.accent(), Theme.accent2(), f));
+            Theme.pill(c.g, kx - 3, ty - 1, 6, 6, hot ? 0xFFFFFFFF : 0xFFE6ECF5);
         }
 
         @Override public boolean click(Ctx c, int button) {
@@ -258,9 +268,9 @@ public final class Widgets {
             drawFrame(c);
             int bx = x + w - PAD - controlW, by = y + (h - 16) / 2;
             boolean hot = Theme.inside(c.mx, c.my, bx, by, controlW, 16);
-            Theme.box(c.g, bx, by, controlW, 16, hot ? Theme.ROW_HOVER : Theme.CONTROL);
-            Theme.text(c.g, c.font, "‹", bx + 5, by + 4, Theme.DIM);
-            Theme.text(c.g, c.font, "›", bx + controlW - 9, by + 4, Theme.DIM);
+            Theme.card(c.g, bx, by, controlW, 16, hot ? Theme.ROW_HOVER : Theme.CONTROL, hot);
+            Theme.text(c.g, c.font, "‹", bx + 5, by + 4, hot ? Theme.LABEL : Theme.DIM);
+            Theme.text(c.g, c.font, "›", bx + controlW - 9, by + 4, hot ? Theme.LABEL : Theme.DIM);
             Theme.centered(c.g, c.font, Theme.fit(c.font, o.text(), controlW - 24), bx + controlW / 2, by + 4, Theme.TEXT);
         }
 
@@ -288,7 +298,7 @@ public final class Widgets {
             drawFrame(c);
             int bx = x + w - PAD - controlW, by = y + (h - 16) / 2;
             boolean hot = Theme.inside(c.mx, c.my, bx, by, controlW, 16);
-            Theme.box(c.g, bx, by, controlW, 16, hot ? Theme.ROW_HOVER : Theme.CONTROL);
+            Theme.card(c.g, bx, by, controlW, 16, hot ? Theme.ROW_HOVER : Theme.CONTROL, hot);
             Theme.box(c.g, bx + 3, by + 3, 10, 10, o.argb());
             String name = o.get() == ColorOption.ACCENT ? "Accent" : hex(o.argb());
             Theme.text(c.g, c.font, name, bx + 17, by + 4, Theme.LABEL);
@@ -552,7 +562,9 @@ public final class Widgets {
         }
 
         @Override public void render(Ctx c) {
-            Theme.text(c.g, c.font, text, x + 1, y + 5, Theme.TEXT);
+            // a short accent-to-violet marker before the title, like the mockup's section headers
+            Theme.gradientPill(c.g, x + 1, y + 5, 3, 8, Theme.accent(), Theme.accent2());
+            Theme.text(c.g, c.font, text, x + 8, y + 5, Theme.TEXT);
             if (right != null) Theme.right(c.g, c.font, right, x + w - 1, y + 5, Theme.DIM);
         }
     }
@@ -623,9 +635,9 @@ public final class Widgets {
         }
 
         @Override public void render(Ctx c) {
-            Theme.box(c.g, x, y, w, h, Theme.ROW);
-            Theme.topEdge(c.g, x, y, w, h, 2, Theme.accent());
-            Theme.text(c.g, c.font, title, x + PAD, y + 7, Theme.accentSoft());
+            Theme.card(c.g, x, y, w, h, Theme.ROW, false);
+            Theme.gradientPill(c.g, x + PAD, y + 7, 3, 8, Theme.accent(), Theme.accent2());
+            Theme.text(c.g, c.font, title, x + PAD + 7, y + 7, Theme.TEXT);
             Theme.hline(c.g, x + 1, x + w - 1, y + 19, Theme.LINE);
             long now = System.currentTimeMillis();
             if (shown == null || now - shownAt >= REFRESH_MS || now < shownAt) {
@@ -667,9 +679,15 @@ public final class Widgets {
             for (int i = 0; i < names.length; i++) {
                 int cx = chipX(c.font, i), cw = Theme.width(c.font, names[i]) + 12;
                 boolean sel = selected.getAsInt() == i, hot = Theme.inside(c.mx, c.my, cx, y, cw, h);
-                Theme.pill(c.g, cx, y, cw, h, sel ? Theme.accent() : hot ? Theme.ROW_HOVER : Theme.ROW);
-                if (sel) Theme.gloss(c.g, cx, y, cw, h);
-                Theme.text(c.g, c.font, names[i], cx + 6, y + 4, sel ? Theme.TEXT : Theme.LABEL);
+                if (sel) {
+                    // selected: an accent tint with an accent border, like the mockup's tabs
+                    Theme.pill(c.g, cx, y, cw, h, Theme.alpha(Theme.accent(), 0x99));
+                    Theme.pill(c.g, cx + 1, y + 1, cw - 2, h - 2, Theme.mix(0xFF0F1620, Theme.accent(), 0.32f));
+                } else {
+                    Theme.pill(c.g, cx, y, cw, h, hot ? Theme.BORDER_HOT : Theme.BORDER);
+                    Theme.pill(c.g, cx + 1, y + 1, cw - 2, h - 2, hot ? Theme.ROW_HOVER : Theme.ROW);
+                }
+                Theme.text(c.g, c.font, names[i], cx + 6, y + 4, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
             }
         }
 
@@ -706,19 +724,20 @@ public final class Widgets {
 
         @Override public void render(Ctx c) {
             boolean on = on();
-            Theme.box(c.g, x, y, w, h, on ? Theme.ROW_HOVER : hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
-            if (on) Theme.leftEdge(c.g, x, y, w, h, 2, Theme.accent());
+            int fill = on ? Theme.ROW_HOVER : hoverColor(c, Theme.ROW, Theme.ROW_HOVER);
+            Theme.frame(c.g, x, y, w, h, fill, on ? Theme.alpha(Theme.accent(), 0xB0) : hover > 0.5f ? Theme.BORDER_HOT : Theme.BORDER);
             String t = get.get();
-            Theme.icon(c.g, Theme.Icon.LIST, x + 6, y + 5, Theme.LABEL);
+            Theme.icon(c.g, Theme.Icon.SEARCH, x + 6, y + (h - 8) / 2, on ? Theme.accentSoft() : Theme.LABEL);
+            int ty = y + (h - 8) / 2;
             if (t.isEmpty() && !on) {
-                Theme.text(c.g, c.font, placeholder, x + 18, y + 5, Theme.DIM);
+                Theme.text(c.g, c.font, Theme.fit(c.font, placeholder, w - 24), x + 18, ty, Theme.DIM);
             } else {
                 String shown = Theme.fitLeft(c.font, t, w - 28);
-                Theme.text(c.g, c.font, shown, x + 18, y + 5, Theme.TEXT);
+                Theme.text(c.g, c.font, shown, x + 18, ty, Theme.TEXT);
                 if (on && (System.currentTimeMillis() / 500) % 2 == 0)
-                    c.g.fill(x + 18 + Theme.width(c.font, shown) + 1, y + 4, x + 18 + Theme.width(c.font, shown) + 2, y + 14, Theme.TEXT);
+                    c.g.fill(x + 18 + Theme.width(c.font, shown) + 1, ty - 1, x + 18 + Theme.width(c.font, shown) + 2, ty + 9, Theme.TEXT);
             }
-            if (!t.isEmpty()) Theme.text(c.g, c.font, "\u00d7", x + w - 10, y + 5, Theme.LABEL);
+            if (!t.isEmpty()) Theme.text(c.g, c.font, "\u00d7", x + w - 10, ty, Theme.LABEL);
         }
 
         @Override public boolean click(Ctx c, int b) {

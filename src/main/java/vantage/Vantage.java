@@ -60,6 +60,7 @@ public class Vantage implements ModInitializer {
         Prefs.init();
         Hud.init();
         Settings.load();
+        Prefs.Appearance.migrate();
         Store.load();
 
         openKey = Hooks.key("Open Vantage", 260); // Insert

@@ -90,18 +90,19 @@ public abstract class HudModule {
     protected void panel(Gfx g, int w, int h, boolean accentEdge) {
         if (!background.on()) return;
         int a = Math.round(opacity.i() * 2.55f);
-        Theme.box(g, 0, 0, w, h, Theme.alpha(0x101318, a));
-        shine(g, 0, 0, w, h, a / 255f);
+        // translucent navy glass with a faint border, like the menu's cards (1.3.3-beta.20)
+        Theme.frame(g, 0, 0, w, h, Theme.alpha(Theme.GLASS, a), Theme.alpha(0xFFFFFF, Math.round(0x22 * Math.min(1f, a / 200f + 0.3f))));
+        shine(g, 1, 1, w - 2, h - 2, a / 255f);
         if (accentEdge) {
-            Theme.topEdge(g, 0, 0, w, h, 3, Theme.fade(color.argb(), (a / 255f + 0.2f) * 0.18f));
+            Theme.topEdge(g, 0, 0, w, h, 4, Theme.fade(color.argb(), (a / 255f + 0.2f) * 0.14f));
             Theme.topEdge(g, 0, 0, w, h, 1, Theme.fade(color.argb(), a / 255f + 0.2f));
         }
     }
 
     /** A faint light over the top of a HUD panel, so it reads as a surface rather than a flat block. */
     protected static void shine(Gfx g, int x, int y, int w, int h, float strength) {
-        Theme.boxPart(g, x, y, w, h, Theme.fade(0x0EFFFFFF, strength), x, y, x + w, y + h / 2);
-        Theme.boxPart(g, x, y, w, h, Theme.fade(0x12FFFFFF, strength), x, y + 1, x + w, y + 2);
+        Theme.boxPart(g, x, y, w, h, Theme.fade(0x09FFFFFF, strength), x, y, x + w, y + h / 2);
+        Theme.boxPart(g, x, y, w, h, Theme.fade(0x10FFFFFF, strength), x, y, x + w, y + 1);
     }
 
     public int highlight() { return color.argb(); }

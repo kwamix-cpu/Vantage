@@ -23,8 +23,12 @@ public final class Hud {
     public static final HitMap HITMAP = new HitMap();
     public static final AimAngle AIMANGLE = new AimAngle();
     public static final ProfileHud PROFILE = new ProfileHud();
+    public static final Keystrokes KEYS = new Keystrokes();
+    public static final ArmorStatus ARMOR = new ArmorStatus();
+    public static final PotionEffects EFFECTS = new PotionEffects();
+    public static final FpsPing FPS = new FpsPing();
 
-    public static final List<HudModule> MODULES = List.of(PANEL, HIT, COMBO, DIRECTION, REACH, CPS, HITREG, SUMMARY, COACH, HITMAP, AIMANGLE, PROFILE);
+    public static final List<HudModule> MODULES = List.of(PANEL, HIT, COMBO, DIRECTION, REACH, CPS, HITREG, SUMMARY, COACH, HITMAP, AIMANGLE, PROFILE, KEYS, ARMOR, EFFECTS, FPS);
 
     private Hud() {}
 
