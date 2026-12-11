@@ -52,8 +52,9 @@ public final class FightsPage extends Page {
         List<FightRecord> list = new ArrayList<>();
         for (FightRecord f : Store.fights()) if (shown(f)) list.add(f);
         int[] r = Store.record(filter == 3);
-        // Manage sits beside the list when there's room, so delete and share are always in reach
-        boolean side = !Store.fights().isEmpty() && l.fullWidth() >= 360;
+        // wide: Manage on top and the fights two to a row; else Manage beside the list when there's room
+        boolean wide = l.fullWidth() >= 600;
+        boolean side = !wide && !Store.fights().isEmpty() && l.fullWidth() >= 360;
         Layout main = l, tools = l;
         Layout[] cols = null;
         if (side) {
@@ -61,16 +62,20 @@ public final class FightsPage extends Page {
             main = cols[0];
             tools = cols[1];
         }
+        if (wide && !Store.fights().isEmpty()) manageWide(s, l);
         main.card(list.size() + (list.size() == 1 ? " fight" : " fights"), r[0] + "W " + r[1] + "L");
         if (list.isEmpty()) main.add(new Widgets.Note(() -> filter == 0 ? "No fights yet. Hit a player to start one." : "No fights match this filter."));
-        int shown = 0;
-        for (FightRecord f : list) {
-            if (shown++ >= 100) { main.add(new Widgets.Note(() -> "Showing the latest 100.")); break; }
-            main.add(new FightRow(f, s, true));
+        int max = Math.min(100, list.size());
+        if (wide) {
+            for (int i = 0; i < max; i += 2)
+                main.row(new FightRow(list.get(i), s, true), i + 1 < max ? new FightRow(list.get(i + 1), s, true) : new Layout.Spacer(34));
+        } else {
+            for (int i = 0; i < max; i++) main.add(new FightRow(list.get(i), s, true));
         }
+        if (list.size() > max) main.add(new Widgets.Note(() -> "Showing the latest 100."));
         main.end();
 
-        if (!Store.fights().isEmpty()) {
+        if (!wide && !Store.fights().isEmpty()) {
             Runnable deleteAll = () -> {
                 if (!confirmClear) { confirmClear = true; s.requestRebuild(); return; }
                 confirmClear = false;
@@ -102,6 +107,22 @@ public final class FightsPage extends Page {
         if (cols != null) l.join(cols);
     }
 
+    /** Wide page: share and delete side by side above the list. */
+    private static void manageWide(MenuScreen s, Layout l) {
+        l.card("Manage", "right-click a fight to delete just that one");
+        l.row(new Widgets.Button("Share stats", Theme.Icon.PAGE, true, () -> {
+                    if (vantage.share.ShareLinks.share(vantage.share.ShareLinks.stats(filter == 3), "Stats")) s.toast("Stats link copied.");
+                }),
+                new Widgets.Button(() -> confirmClear ? "Sure? Click again" : "Delete all", Theme.Icon.TRASH, false, () -> true, () -> {
+                    if (!confirmClear) { confirmClear = true; s.requestRebuild(); return; }
+                    confirmClear = false;
+                    Store.clearFights();
+                    s.toast("Every fight was deleted.");
+                    s.requestRebuild();
+                }));
+        l.end();
+    }
+
     /** The gamemode the fight was tagged with, or null for older fights. */
     static String kitLabel(FightRecord f) {
         if (f.mode == null) return null;
@@ -131,7 +152,7 @@ public final class FightsPage extends Page {
         }
 
         /** Narrow rows (list beside the Manage column) get icon-only buttons; the tooltips still say what they do. */
-        private boolean slim() { return w < 380; }
+        private boolean slim() { return w < 340; }
 
         private int bw() { return slim() ? SLIM_BW : WIDE_BW; }
 
