@@ -38,6 +38,9 @@ public final class Replay3D {
     public static Replay3D active;
 
     public final FightRecord rec;
+    /** The coaching layer (moments, live tips), when opened from the Coach page; null for a plain replay. */
+    public CoachReplay coach;
+    private static boolean coachNext;
     public final int dur;
     private final ClientLevel level;
     private final ReplayActor you, them, cam;
@@ -168,6 +171,10 @@ public final class Replay3D {
         this.path = CameraPath.load(rec.start > 0 ? "fight-" + rec.start : null);
         this.inMs = 0;
         this.outMs = dur;
+        if (coachNext) {
+            coachNext = false;
+            this.coach = CoachReplay.build(rec);
+        }
         Mode m0 = Mode.values()[Math.max(0, Math.min(Mode.values().length - 1, Prefs.Replay.CAMERA.i()))];
         if (m0 == Mode.PATH && !path.usable()) m0 = Mode.BROADCAST;
         this.mode = m0;
@@ -241,6 +248,15 @@ public final class Replay3D {
         }
         int chunkX = (int) Math.floor(rec.originX) >> 4, chunkZ = (int) Math.floor(rec.originZ) >> 4;
         return mc.level.getChunkSource().hasChunk(chunkX, chunkZ);
+    }
+
+    /** Like open, with the coach's moments and tips on top. Returns the reason if it could not start. */
+    public static String openCoached(FightRecord rec, net.minecraft.client.gui.screens.Screen back) {
+        coachNext = true;
+        String why = open(rec, back);
+        if (why != null) coachNext = false;
+        else if (active != null && active.rec == rec && active.coach == null) active.coach = CoachReplay.build(rec);
+        return why;
     }
 
     /** Starts the replay and opens its screen. Returns the reason if it could not start. */

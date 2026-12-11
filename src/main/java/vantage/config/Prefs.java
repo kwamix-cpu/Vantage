@@ -258,6 +258,8 @@ public final class Prefs {
                 2, "Few", "Normal", "Lots");
         public static final BoolOption ADAPT = new BoolOption("coach.adapt", "Adapt to me",
                 "Learns which tips you follow and which help: tips you've got show less, ones you skip and ones for your weakest skills show sooner", true);
+        public static final BoolOption REPLAY_PAUSE = new BoolOption("coach.replayPause", "Pause on key moments",
+                "The coach replay stops on big mistakes (getting comboed, crit out, swinging out of range, late jump resets) so you can look", true);
         public static final BoolOption SOUND = new BoolOption("coach.sound", "Warning sound",
                 "A short sound with red warnings (edge, void, third player, back off)", true);
     }
