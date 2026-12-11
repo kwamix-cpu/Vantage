@@ -200,13 +200,13 @@ public class Replay3DScreen extends VScreen {
         }
         if (r.buildProgress() < 1) {
             String b = "Building the arena... " + Math.round(r.buildProgress() * 100) + "%";
-            int bw = font.width(b) + 16;
+            int bw = Theme.width(font, b) + 16;
             Theme.box(g, vw / 2 - bw / 2, vh / 2 - 8, bw, 16, Theme.floating(0xE0101318));
-            g.text(font, b, vw / 2 - font.width(b) / 2, vh / 2 - 4, Theme.accentSoft(), true);
+            g.text(font, b, vw / 2 - Theme.width(font, b) / 2, vh / 2 - 4, Theme.accentSoft(), true);
         }
         drawRecord(g, mx, my);
         if (notice != null && System.currentTimeMillis() - noticeAt < 8000) {
-            int nw = Math.min(vw - 16, font.width(notice) + 12);
+            int nw = Math.min(vw - 16, Theme.width(font, notice) + 12);
             Theme.box(g, vw / 2 - nw / 2, 30, nw, 14, Theme.floating(0xE0101318));
             g.text(font, notice, vw / 2 - nw / 2 + 6, 33, Theme.WARN, true);
         }
@@ -215,7 +215,7 @@ public class Replay3DScreen extends VScreen {
 
         if (hideUi) {
             String h = "H shows the controls";
-            g.text(font, h, vw - 8 - font.width(h), vh - 14, 0x80FFFFFF, true);
+            g.text(font, h, vw - 8 - Theme.width(font, h), vh - 14, 0x80FFFFFF, true);
             return;
         }
 
@@ -232,12 +232,12 @@ public class Replay3DScreen extends VScreen {
         FightRecord rec = r.rec;
         String res = rec.resultText();
         String title = res + "  vs " + rec.opponent;
-        int w = font.width(title) + font.width("   3D REPLAY") + 22;
+        int w = Theme.width(font, title) + Theme.width(font, "   3D REPLAY") + 22;
         Theme.glass(g, 8, 8, w, 20, Theme.BG);
         Theme.topEdge(g, 8, 8, w, 20, 1, rec.resultColor());
         g.text(font, res, 16, 14, rec.resultColor(), true);
-        g.text(font, "vs " + rec.opponent, 16 + font.width(res + "  "), 14, Theme.TEXT, true);
-        g.text(font, "3D REPLAY", 8 + w - 8 - font.width("3D REPLAY"), 14, Theme.accentSoft(), true);
+        g.text(font, "vs " + rec.opponent, 16 + Theme.width(font, res + "  "), 14, Theme.TEXT, true);
+        g.text(font, "3D REPLAY", 8 + w - 8 - Theme.width(font, "3D REPLAY"), 14, Theme.accentSoft(), true);
 
         boolean xHov = Theme.inside(mx, my, vw - 24, 8, 16, 16);
         Theme.box(g, vw - 24, 8, 16, 16, xHov ? Theme.BAD : Theme.BUTTON);
@@ -255,9 +255,9 @@ public class Replay3DScreen extends VScreen {
             case PATH -> "Camera path · " + r.path.size() + (r.path.size() == 1 ? " keyframe" : " keyframes")
                     + " · WASD or drag takes over as free camera";
         };
-        int hw = font.width(hint) + 12;
+        int hw = Theme.width(font, hint) + 12;
         Theme.box(g, vw / 2 - hw / 2, 10, hw, 14, Theme.floating(0xC0101318));
-        g.text(font, hint, vw / 2 - font.width(hint) / 2, 13, Theme.LABEL, true);
+        g.text(font, hint, vw / 2 - Theme.width(font, hint) / 2, 13, Theme.LABEL, true);
     }
 
     private void drawRecord(Gfx g, int mx, int my) {
@@ -267,11 +267,11 @@ public class Replay3DScreen extends VScreen {
             boolean blink = (System.currentTimeMillis() / 500) % 2 == 0;
             Theme.box(g, x, y, w, 16, hov ? Theme.lighten(Theme.BAD) : Theme.BAD);
             String t = (blink ? "\u25cf " : "  ") + "Stop " + Theme.clock(recorder.elapsedMs());
-            g.text(font, t, x + w / 2 - font.width(t) / 2, y + 4, Theme.TEXT, true);
+            g.text(font, t, x + w / 2 - Theme.width(font, t) / 2, y + 4, Theme.TEXT, true);
         } else if (!hideUi) {
             Theme.box(g, x, y, w, 16, hov ? Theme.BUTTON_HOVER : Theme.BUTTON);
             g.text(font, "\u25cf", x + 8, y + 4, Theme.BAD, true);
-            g.text(font, "Record MP4", x + 8 + font.width("\u25cf "), y + 4, Theme.TEXT, true);
+            g.text(font, "Record MP4", x + 8 + Theme.width(font, "\u25cf "), y + 4, Theme.TEXT, true);
         }
     }
 
@@ -333,7 +333,7 @@ public class Replay3DScreen extends VScreen {
                 : rec.result == FightRecord.LOSS ? rec.opponent + " WINS" : "FIGHT OVER";
         int color = rec.result == FightRecord.WIN ? Theme.GOOD : rec.result == FightRecord.LOSS ? Theme.BAD : Theme.LABEL;
         String sub = r.hits + " hits · " + r.taken + " taken · " + Theme.clock(rec.durationMs);
-        int tw = font.width(title) * 2, sw = font.width(sub);
+        int tw = Theme.width(font, title) * 2, sw = Theme.width(font, sub);
         int w = Math.max(tw, sw) + 28, h = 44, x = vw / 2 - w / 2, y = vh / 2 - 70;
         Theme.box(g, x, y, w, h, Theme.fade(Theme.floating(0xE0101318), a));
         Theme.topEdge(g, x, y, w, h, 2, Theme.fade(color, a));
@@ -357,14 +357,14 @@ public class Replay3DScreen extends VScreen {
         String text = (measured ? String.format("%.2f", r.lastTakenReach) : ReplayOverlay.whyNot(r.lastTakenBits)) + "  " + r.rec.opponent + " " + how
                 + (isLong ? "  LONG REACH" : "");
         int color = isLong ? Theme.BAD : measured ? 0xFFFF922B : Theme.DIM;
-        int w = font.width(text) + 12, x = vw / 2 - w / 2, y = vh / 2 + 40;
+        int w = Theme.width(font, text) + 12, x = vw / 2 - w / 2, y = vh / 2 + 40;
         Theme.box(g, x, y, w, 13, Theme.fade(Theme.floating(0xE0101318), a));
         Theme.leftEdge(g, x, y, w, 13, 2, Theme.fade(color, a));
         g.text(font, text, x + 7, y + 3, Theme.fade(color, a), true);
     }
 
     private void chip(Gfx g, int x, int y, String text, int color) {
-        int w = font.width(text) + 10;
+        int w = Theme.width(font, text) + 10;
         Theme.box(g, x, y, w, 12, Theme.floating(0xC0101318));
         g.text(font, text, x + 5, y + 2, color, true);
     }
@@ -375,7 +375,7 @@ public class Replay3DScreen extends VScreen {
         if (age < 0 || age > 900) return;
         float a = age < 600 ? 1f : 1f - (age - 600) / 300f;
         String text = String.format("%.2f  %s", r.lastReach, r.lastTier.label) + (r.lastGhost ? "  · GHOST HIT" : "");
-        int w = font.width(text) + 12, x = vw / 2 - w / 2, y = vh / 2 + 24;
+        int w = Theme.width(font, text) + 12, x = vw / 2 - w / 2, y = vh / 2 + 24;
         Theme.box(g, x, y, w, 13, Theme.fade(Theme.floating(0xE0101318), a));
         Theme.leftEdge(g, x, y, w, 13, 2, Theme.fade(r.lastTier.color(), a));
         g.text(font, text, x + 7, y + 3, Theme.fade(r.lastTier.color(), a), true);
@@ -431,7 +431,7 @@ public class Replay3DScreen extends VScreen {
         }
         if (keys.isEmpty() && Theme.inside(mx, my, tlX, laneY - 5, tlW, 10)) {
             String t = "Camera keyframes go here: press C";
-            g.text(font, t, tlX + tlW / 2 - font.width(t) / 2, laneY - 4, Theme.DIM, true);
+            g.text(font, t, tlX + tlW / 2 - Theme.width(font, t) / 2, laneY - 4, Theme.DIM, true);
         }
 
         // row 1: play, speed, trim
@@ -447,14 +447,14 @@ public class Replay3DScreen extends VScreen {
         x += 38;
         button(g, x, row1, 36, "Out", r.outMs < r.dur, mx, my);
         String time = Theme.clock((long) r.playhead) + " / " + Theme.clock(r.dur);
-        g.text(font, time, barX + barW - 10 - font.width(time), row1 + 5, Theme.LABEL, true);
+        g.text(font, time, barX + barW - 10 - Theme.width(font, time), row1 + 5, Theme.LABEL, true);
 
         // row 2: cameras, then keyframe buttons on the right
         int right = keyButtonsX();
         x = barX + 10;
         Replay3D.Mode[] modes = Replay3D.Mode.values();
         for (int i = 0; i < modes.length; i++) {
-            int w = font.width(modes[i].label) + 8;
+            int w = Theme.width(font, modes[i].label) + 8;
             if (x + w > right - 6) break;
             button(g, x, row2, w, modes[i].label, modes[i] == r.mode, mx, my);
             x += w + 2;
@@ -501,7 +501,7 @@ public class Replay3DScreen extends VScreen {
     private void button(Gfx g, int x, int y, int w, String text, boolean on, int mx, int my) {
         boolean hov = Theme.inside(mx, my, x, y, w, 16);
         Theme.box(g, x, y, w, 16, on ? (hov ? Theme.lighten(Theme.accent()) : Theme.accent()) : (hov ? Theme.ROW_HOVER : Theme.CONTROL));
-        g.text(font, text, x + w / 2 - font.width(text) / 2, y + 4, Theme.TEXT, true);
+        g.text(font, text, x + w / 2 - Theme.width(font, text) / 2, y + 4, Theme.TEXT, true);
     }
 
     // ------------------------------------------------------------------ input
@@ -641,7 +641,7 @@ public class Replay3DScreen extends VScreen {
             int right = keyButtonsX();
             x = barX + 10;
             for (Replay3D.Mode m : Replay3D.Mode.values()) {
-                int w = font.width(m.label) + 8;
+                int w = Theme.width(font, m.label) + 8;
                 if (x + w > right - 6) break;
                 if (Theme.inside(mx, my, x, row2, w, 16)) { setMode(m); return true; }
                 x += w + 2;

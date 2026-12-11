@@ -73,7 +73,27 @@ public final class BetterHitReg {
             set("Not needed in singleplayer", Theme.DIM);
             return;
         }
+        // Reading and setting the option are system calls on the socket: do them on the connection's own
+        // network thread, so the game thread never waits on them. The status is volatile for this reason.
+        if (!channel.eventLoop().inEventLoop()) {
+            try {
+                channel.eventLoop().execute(() -> {
+                    try {
+                        if (channel.isOpen()) checkSocket(socket, wanted);
+                    } catch (Throwable t) {
+                        set("Check failed: " + t.getClass().getSimpleName(), Theme.BAD);
+                        vantage.Vantage.LOG.debug("Connection check failed", t);
+                    }
+                });
+                return;
+            } catch (java.util.concurrent.RejectedExecutionException closing) {
+                return;   // the connection is shutting down; the next check sees it closed
+            }
+        }
+        checkSocket(socket, wanted);
+    }
 
+    private static void checkSocket(SocketChannelConfig socket, boolean wanted) {
         boolean noDelay = socket.isTcpNoDelay();
         boolean fixed = false;
         if (wanted && !noDelay) {

@@ -27,6 +27,8 @@ public final class HitReg {
 
     private static final ArrayDeque<Pending> pending = new ArrayDeque<>();
     private static final Map<Integer, Integer> prevHurt = new HashMap<>();
+    /** Per tick: whether each waited-on target's hurt animation just started. Kept to avoid a new map every tick. */
+    private static final Map<Integer, Boolean> started = new HashMap<>();
 
     // this fight
     public static int ok, fail, cooldown, miss;
@@ -91,9 +93,10 @@ public final class HitReg {
             return;
         }
         long now = System.currentTimeMillis();
+        long timeout = -1;   // looked up (a tab list search) only when a hit has waited long enough to need it
 
         // the server answered: a hurt animation started on a target we're waiting on
-        Map<Integer, Boolean> started = new HashMap<>();
+        started.clear();
         for (Pending p : pending) {
             int id = p.target().getId();
             if (started.containsKey(id)) continue;
@@ -115,7 +118,7 @@ public final class HitReg {
                 lastDelay = d;
                 it.remove();
                 report(p.done(), REG_OK);
-            } else if (now - p.at() > timeout(mc)) {
+            } else if (now - p.at() > 300 && now - p.at() > (timeout < 0 ? (timeout = timeout(mc)) : timeout)) {
                 fail++;
                 sFail++;
                 it.remove();

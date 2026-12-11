@@ -26,8 +26,8 @@ public final class FightSummary extends HudModule {
     /** Wide enough that no label touches its value, for whatever the values are. */
     @Override public int width(Font f) {
         int w = W;
-        if (HudEvents.summary != null) w = Math.max(w, fit(f, cells(HudEvents.summary)));
-        return Math.max(w, fit(f, cells(demo())));
+        if (HudEvents.summary != null) w = Math.max(w, fit(f, cellsOf(HudEvents.summary)));
+        return Math.max(w, fit(f, cellsOf(demo())));
     }
 
     private static int fit(Font f, String[][] cells) {
@@ -41,8 +41,21 @@ public final class FightSummary extends HudModule {
         int[] cw = new int[3];
         for (String[] row : cells)
             for (int cc = 0; cc < 3; cc++)
-                cw[cc] = Math.max(cw[cc], PAD_L + f.width(row[cc * 2]) + GAP + f.width(row[cc * 2 + 1]) + PAD_R);
+                cw[cc] = Math.max(cw[cc], PAD_L + Theme.width(f, row[cc * 2]) + GAP + Theme.width(f, row[cc * 2 + 1]) + PAD_R);
         return cw;
+    }
+
+    /** A finished fight's cells don't change, so they're made once per fight (and once for the sample). */
+    private FightRecord cellsFor, demoCellsFor;
+    private String[][] cellsCache, demoCells;
+
+    private String[][] cellsOf(FightRecord r) {
+        if (r == demo) {
+            if (demoCellsFor != r) { demoCells = cells(r); demoCellsFor = r; }
+            return demoCells;
+        }
+        if (r != cellsFor) { cellsCache = cells(r); cellsFor = r; }
+        return cellsCache;
     }
 
     private static String[][] cells(FightRecord r) {
@@ -95,13 +108,13 @@ public final class FightSummary extends HudModule {
         Theme.topEdge(g, 0, 0, w, h, 2, Theme.fade(r.resultColor(), a));
         String res = r.resultText();
         text(g, f, res, 8, 7, Theme.fade(r.resultColor(), a));
-        int nx = 8 + f.width(res) + 5;
+        int nx = 8 + Theme.width(f, res) + 5;
         text(g, f, "vs", nx, 7, Theme.fade(Theme.DIM, a));
-        text(g, f, r.opponent, nx + f.width("vs "), 7, Theme.fade(Theme.TEXT, a));
+        text(g, f, r.opponent, nx + Theme.width(f, "vs "), 7, Theme.fade(Theme.TEXT, a));
         right(g, f, Theme.clock(r.durationMs), w - 8, 7, Theme.fade(Theme.DIM, a));
         g.fill(1, 19, w - 1, 20, Theme.fade(Theme.LINE, a));
 
-        String[][] cells = cells(r);
+        String[][] cells = cellsOf(r);
         int[][] colors = {
                 {Theme.GOOD, Theme.TEXT, highlight()},
                 {Theme.TEXT, Theme.WARN, Theme.TEXT},

@@ -89,13 +89,13 @@ public class HudEditorScreen extends VScreen {
         }
 
         String help = "Drag to move · corner or scroll: size · double-click: settings · right-click: hide · R: reset";
-        int hw = font.width(help) + 16;
+        int hw = Theme.width(font, help) + 16;
         Theme.box(g, width / 2 - hw / 2, 6, hw, 16, Theme.floating(0xE0101318));
         Theme.centered(g, font, help, width / 2, 10, Theme.TEXT);
         if (selected != null) {
             String sel = selected.name + " · " + selected.scale.i() + "% · " + HudModule.ANCHORS[selected.anchor.i()]
                     + " · arrows nudge, + / - size, 0 = 100%";
-            int sw = font.width(sel) + 16;
+            int sw = Theme.width(font, sel) + 16;
             Theme.box(g, width / 2 - sw / 2, btnY() - 22, sw, 16, Theme.floating(0xE0101318));
             Theme.centered(g, font, sel, width / 2, btnY() - 18, Theme.accentSoft());
         }

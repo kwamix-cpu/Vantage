@@ -121,6 +121,7 @@ public final class FightsPage extends Page {
         final FightRecord f;
         final MenuScreen s;
         final boolean deletable;
+        private final vantage.ui.Fmt reachFmt = new vantage.ui.Fmt();
 
         FightRow(FightRecord f, MenuScreen s, boolean deletable) {
             super(note(f) != null ? 46 : 34);
@@ -147,9 +148,9 @@ public final class FightsPage extends Page {
             Theme.text(c.g, c.font, Theme.fit(c.font, f.opponent + (kit == null ? "" : " \u00b7 " + kit), maxW), tx, y + 6, Theme.TEXT);
             String stats = slim()
                     ? f.hitsDealt + " hits · " + (f.accuracy() < 0 ? "-" : f.accuracy() + "%") + " · "
-                    + String.format("%.2f", f.reachAvg) + " reach · " + Theme.clock(f.durationMs)
+                    + reachFmt.of("%.2f", f.reachAvg) + " reach · " + Theme.clock(f.durationMs)
                     : f.hitsDealt + " hits · " + (f.accuracy() < 0 ? "-" : f.accuracy() + "%") + " acc · "
-                    + String.format("%.2f", f.reachAvg) + " reach · " + f.bestCombo + " combo · " + Theme.clock(f.durationMs);
+                    + reachFmt.of("%.2f", f.reachAvg) + " reach · " + f.bestCombo + " combo · " + Theme.clock(f.durationMs);
             Theme.text(c.g, c.font, Theme.fit(c.font, stats, maxW), tx, y + 19, Theme.DIM);
             String note = note(f);
             if (note != null) {

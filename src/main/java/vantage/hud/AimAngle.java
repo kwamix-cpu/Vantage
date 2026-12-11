@@ -42,6 +42,8 @@ public final class AimAngle extends HudModule {
         return lastSeen > 0 && now - lastSeen < hideAfter.i() * 1000L;
     }
 
+    private final vantage.ui.Fmt yawFmt = new vantage.ui.Fmt(), pitchFmt = new vantage.ui.Fmt();
+
     @Override public void draw(Gfx g, Font f, boolean p) {
         int h = height(f);
         panel(g, W, h, false);
@@ -62,9 +64,9 @@ public final class AimAngle extends HudModule {
         if (offsets.on()) {
             boolean inside = Math.abs(a.u()) <= 1 && a.v() >= 0 && a.v() <= 1;
             int col = inside ? Theme.GOOD : Theme.WARN;
-            text(g, f, String.format("%s %.1f°", a.yawOff() >= 0 ? "R" : "L", Math.abs(a.yawOff())), tx, y, col);
+            text(g, f, yawFmt.of("%s %.1f°", a.yawOff() >= 0 ? "R" : "L", Math.abs(a.yawOff())), tx, y, col);
             y += 11;
-            text(g, f, String.format("%s %.1f°", a.pitchOff() >= 0 ? "Low" : "High", Math.abs(a.pitchOff())), tx, y, col);
+            text(g, f, pitchFmt.of("%s %.1f°", a.pitchOff() >= 0 ? "Low" : "High", Math.abs(a.pitchOff())), tx, y, col);
         }
     }
 

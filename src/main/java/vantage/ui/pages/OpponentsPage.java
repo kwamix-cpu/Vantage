@@ -57,7 +57,7 @@ public final class OpponentsPage extends Page {
             Theme.text(c.g, c.font, Theme.fit(c.font, o.name, tagX() - x - 140), x + 8, y + 5, Theme.TEXT);
             String rec = r[0] + "W " + r[1] + "L";
             Theme.text(c.g, c.font, rec, x + 8, y + 15, r[0] > r[1] ? Theme.GOOD : r[1] > r[0] ? Theme.BAD : Theme.LABEL);
-            Theme.text(c.g, c.font, o.fights + " fights · " + Theme.ago(o.lastSeen), x + 14 + c.font.width(rec), y + 15, Theme.DIM);
+            Theme.text(c.g, c.font, o.fights + " fights · " + Theme.ago(o.lastSeen), x + 14 + Theme.width(c.font, rec), y + 15, Theme.DIM);
             if (o.note != null && !o.note.isEmpty())
                 Theme.text(c.g, c.font, Theme.fit(c.font, "“" + o.note + "”", w - 16), x + 8, y + 25, Theme.PINK);
             boolean th = Theme.inside(c.mx, c.my, tagX(), y + 5, 60, 14);

@@ -43,7 +43,7 @@ public final class SessionScreen extends VScreen {
         g.text(font, p.info.title() + "  ·  " + new java.text.SimpleDateFormat("d MMM yyyy, HH:mm").format(new java.util.Date(p.info.started)),
                 x + 10, y + 10, Theme.TEXT, true);
         String size = SessionFiles.size(p.info.bytes);
-        g.text(font, size, x + w - 10 - font.width(size), y + 10, Theme.DIM, true);
+        g.text(font, size, x + w - 10 - Theme.width(font, size), y + 10, Theme.DIM, true);
 
         // timeline
         tlX = x + 10;
@@ -62,7 +62,7 @@ public final class SessionScreen extends VScreen {
         if (Theme.inside(mx, my, tlX, tlY - 4, tlW, 16)) {
             long t = (long) ((mx - tlX) / (double) tlW * dur);
             String tt = SessionHud.time(t);
-            g.text(font, tt, Math.min(tlX + tlW - font.width(tt), Math.max(tlX, mx - font.width(tt) / 2)), tlY + 14, Theme.LABEL, true);
+            g.text(font, tt, Math.min(tlX + tlW - Theme.width(font, tt), Math.max(tlX, mx - Theme.width(font, tt) / 2)), tlY + 14, Theme.LABEL, true);
         }
         String now = SessionHud.time(p.clock()) + " / " + SessionHud.time(dur);
         g.text(font, now, tlX, tlY + 26, Theme.TEXT, true);
@@ -77,7 +77,7 @@ public final class SessionScreen extends VScreen {
         bx = button(g, bx, by, "Next player", false, mx, my) + 2;
         button(g, bx, by, "Free camera", false, mx, my);
         String exit = "Leave replay";
-        int ew = font.width(exit) + 12;
+        int ew = Theme.width(font, exit) + 12;
         boolean eh = Theme.inside(mx, my, tlX + tlW - ew, by, ew, 16);
         Theme.box(g, tlX + tlW - ew, by, ew, 16, eh ? Theme.BAD : Theme.CONTROL);
         g.text(font, exit, tlX + tlW - ew + 6, by + 4, Theme.TEXT, true);
@@ -102,7 +102,7 @@ public final class SessionScreen extends VScreen {
     }
 
     private int button(Gfx g, int x, int y, String label, boolean on, int mx, int my) {
-        int w = font.width(label) + 10;
+        int w = Theme.width(font, label) + 10;
         boolean hov = Theme.inside(mx, my, x, y, w, 16);
         Theme.box(g, x, y, w, 16, on ? (hov ? Theme.lighten(Theme.accent()) : Theme.accent()) : (hov ? Theme.ROW_HOVER : Theme.CONTROL));
         g.text(font, label, x + 5, y + 4, Theme.TEXT, true);
@@ -118,20 +118,20 @@ public final class SessionScreen extends VScreen {
         if (b != 0) return false;
         if (Theme.inside(mx, my, tlX, tlY - 4, tlW, 16)) { dragging = true; return true; }
         int by = tlY + 40, bx = tlX;
-        int w = font.width(p.paused ? "Play" : "Pause") + 10;
+        int w = Theme.width(font, p.paused ? "Play" : "Pause") + 10;
         if (Theme.inside(mx, my, bx, by, w, 16)) { p.togglePause(); return true; }
         bx += w + 6;
         for (int i = 0; i < SessionPlayer.SPEEDS.length; i++) {
-            int sw = font.width(SessionHud.speedLabel(SessionPlayer.SPEEDS[i])) + 10;
+            int sw = Theme.width(font, SessionHud.speedLabel(SessionPlayer.SPEEDS[i])) + 10;
             if (Theme.inside(mx, my, bx, by, sw, 16)) { p.speedIdx = i; return true; }
             bx += sw + 2;
         }
         bx += 6;
-        int nw = font.width("Next player") + 10;
+        int nw = Theme.width(font, "Next player") + 10;
         if (Theme.inside(mx, my, bx, by, nw, 16)) { p.nextPlayer(); return true; }
         bx += nw + 2;
-        if (Theme.inside(mx, my, bx, by, font.width("Free camera") + 10, 16)) { p.freeCamera(); return true; }
-        int ew = font.width("Leave replay") + 12;
+        if (Theme.inside(mx, my, bx, by, Theme.width(font, "Free camera") + 10, 16)) { p.freeCamera(); return true; }
+        int ew = Theme.width(font, "Leave replay") + 12;
         if (Theme.inside(mx, my, tlX + tlW - ew, by, ew, 16)) { Mc.setScreen(null); p.exit(); return true; }
         List<SessionInfo.Marker> ms = SessionHud.markers(p);
         int rowY = listY + 12;

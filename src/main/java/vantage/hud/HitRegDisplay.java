@@ -18,7 +18,7 @@ public final class HitRegDisplay extends HudModule {
 
     @Override public Theme.Icon icon() { return Theme.Icon.BOLT; }
 
-    @Override public int width(Font f) { return f.width("Reg") + 8 + f.width("100% · 999ms") + 8; }
+    @Override public int width(Font f) { return Theme.width(f, "Reg") + 8 + Theme.width(f, "100% · 999ms") + 8; }
 
     @Override public int height(Font f) { return 14; }
 
