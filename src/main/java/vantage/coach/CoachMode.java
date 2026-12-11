@@ -238,7 +238,7 @@ public enum CoachMode {
                     "Leave when you're down a totem and they aren't.",
                     "Keep a totem in your offhand at all times.",
                     "Reset after every pop instead of trading on.")),
-    SMP("SMP", Flag.GAP | Flag.PEARL | Flag.TOTEM | Flag.SHIELD | Flag.MACE | Flag.WIND,
+    SMP("SMP", Flag.GAP | Flag.PEARL | Flag.TOTEM | Flag.SHIELD | Flag.MACE | Flag.WIND | Flag.UTIL,
             cover(Coach.T_MECH, Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
             "SMP: third parties, totems and terrain matter as much as the fight.",
             techniques("Shield|Shield up against charges; axe their shield.",
@@ -254,7 +254,7 @@ public enum CoachMode {
                     "Only take fights you're favoured in: health, gear, height, nobody else near.",
                     "Keep a pearl for escaping, always.",
                     "Disengage early: you keep your loot, they waste theirs.")),
-    DIA_SMP("Dia SMP", Flag.GAP | Flag.PEARL | Flag.TOTEM | Flag.SHIELD | Flag.SPLASH,
+    DIA_SMP("Dia SMP", Flag.GAP | Flag.PEARL | Flag.TOTEM | Flag.SHIELD | Flag.SPLASH | Flag.UTIL,
             cover(Coach.T_MECH, Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
             "Diamond SMP: gear is even, so resources and timing win.",
             techniques("Shield|Shield up as they charge; axe their shield when they turtle.",
@@ -296,7 +296,7 @@ public enum CoachMode {
             strategy("Control height and distance: spear at range, mace from above.",
                     "Keep wind charges for launching.",
                     "Switch spear to mace only when you have the height.")),
-    UHC("UHC", Flag.GAP | Flag.PEARL | Flag.SHIELD,
+    UHC("UHC", Flag.GAP | Flag.PEARL | Flag.SHIELD | Flag.UTIL,
             cover(Coach.T_MECH, Coach.T_READS, Coach.T_ENGAGE, Coach.T_THIRD, Coach.T_DISENGAGE, Coach.T_EDGE),
             "UHC: no natural regen, so every heart and golden apple counts.",
             techniques("Openers|Rod or bow to open, then sword.",
@@ -327,7 +327,9 @@ public enum CoachMode {
 
     /** What a mode reads: the items and actions that matter in it. */
     public static final class Flag {
-        public static final int GAP = 1, DRINK = 2, SPLASH = 4, PEARL = 8, TOTEM = 16, SHIELD = 32, MACE = 64, WIND = 128, SPEAR = 256;
+        public static final int GAP = 1, DRINK = 2, SPLASH = 4, PEARL = 8, TOTEM = 16, SHIELD = 32, MACE = 64, WIND = 128, SPEAR = 256,
+                /** Webs, lava and water buckets: UHC-style utility. */
+                UTIL = 512;
         private Flag() {}
     }
 

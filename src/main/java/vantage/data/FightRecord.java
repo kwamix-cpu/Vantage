@@ -69,6 +69,10 @@ public final class FightRecord {
     public short[] dots;                 // u*100, v*100, hit (1/0) per swing; u -1..1 across, v 0..1 feet to head
     public int[] angleHits, angleSwings; // flat (<12 deg), angled, corner (30-45 deg)
     public String workOn;                // live coaching: what to practise after this fight (wins and losses)                // live coaching: the decision that most likely lost this fight (losses only)
+    // 1.3.3-beta.8: shield, utility and heals (ShieldCoach), 0 in older fights
+    public int disables, disableChances, swordIntoShield, disableFollow, swapMs, swapN, delayPunish, shieldLost;
+    public int utilPlaced, utilLanded, utilPunished, stunWebs, drains, badWater;
+    public int heals, healsHit, healsWasted, healsInFace, preGap, preGapChances;
     public byte[] eg;                    // your hits: did the server register them? 0 unknown, 1 yes, 2 ghost hit, 3 their hit cooldown (HitReg.REG_*)
 
     public transient volatile Arena arenaLive;

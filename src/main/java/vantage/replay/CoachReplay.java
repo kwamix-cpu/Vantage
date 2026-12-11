@@ -159,6 +159,11 @@ public final class CoachReplay {
         if (f.equals("plan:focus")) return "Your focus";
         if (f.equals("zone") || f.startsWith("space:") || f.startsWith("reach:") || f.equals("3block") || f.equals("read:spacer")) return "Distance";
         if (f.startsWith("reset:") || f.startsWith("jr:")) return "Jump resets";
+        if (f.startsWith("shield:")) return "Shield";
+        if (f.startsWith("util:")) return "Utility";
+        if (f.startsWith("gap:")) return "Heals";
+        if (f.startsWith("keys:")) return "Setup";
+        if (f.startsWith("style:")) return "Matchup";
         if (f.startsWith("mom:") || f.startsWith("plan:mo:") || f.equals("plan:autopilot") || f.startsWith("plan:deflect")
                 || f.startsWith("delay:") || f.equals("plan:falling")) return "Momentum";
         if (f.startsWith("read:") || f.startsWith("air:") || f.startsWith("chase:")) return "Read";

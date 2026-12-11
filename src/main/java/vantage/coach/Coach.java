@@ -290,7 +290,7 @@ public final class Coach {
         }
     }
 
-    private static void say(String key, long cooldownMs, int topic, String text, int color, boolean danger) {
+    static void say(String key, long cooldownMs, int topic, String text, int color, boolean danger) {
         if (!topicOn(topic)) return;
         long now = System.currentTimeMillis();
         String family = key.replaceAll(":\\d+$", "");
@@ -358,7 +358,9 @@ public final class Coach {
         if (amount > 0) return true;   // Normal and Lots: every tip can show live, each on its own cooldown
         return key.equals("zone") || key.startsWith("urgent:") || key.startsWith("air:in") || key.startsWith("read:")
                 || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs") || key.startsWith("reset:land") || key.startsWith("jr:") || key.startsWith("plan:")
-                || key.startsWith("delay:") || key.startsWith("ping:");
+                || key.startsWith("delay:") || key.startsWith("ping:")
+                || key.startsWith("shield:lost") || key.startsWith("shield:sword") || key.startsWith("shield:disabled") || key.startsWith("shield:follow")
+                || key.startsWith("gap:hit") || key.startsWith("util:webbed") || key.startsWith("util:theywater") || key.startsWith("util:stun") || key.startsWith("style:");
     }
 
     /** Prompts still on screen, newest first. */
@@ -405,6 +407,11 @@ public final class Coach {
         hCount = Math.min(hCount + 1, HIST);
 
         if (FightTracker.active()) fightTick(me, now);
+        try {
+            ShieldCoach.tick(me, now);
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("shield coach tick failed", t);
+        }
 
         boolean dead = me.isDeadOrDying() || me.getHealth() <= 0;
         if (dead && !wasDead && !FightTracker.active() && now - lastFightEndAt > 3000) {
@@ -617,7 +624,7 @@ public final class Coach {
         if (!isOpp || !Prefs.Coach.READS.on()) return;
 
         if (m.has(CoachMode.Flag.SHIELD) && p.isBlocking()) {
-            say("shield:" + p.getUUID(), 6000, T_READS, p.getName().getString()
+            say("read:shield", 6000, T_READS, p.getName().getString()
                     + " is shielding. Hit the shield with an axe to disable it, or wait it out.", Theme.INFO, false);
         }
         String held = vantage.replay.ReplayItems.mainHandId(p);
@@ -872,6 +879,7 @@ public final class Coach {
         thirdAt = 0;
         ONCE.clear();
         Adapt.fightStart();
+        ShieldCoach.fightStart(mc.player);
         if (System.currentTimeMillis() - lastUnfavouredAt < 10000) tallyUnfavoured++;
         Reads r = reads(target);
         if (r != null) r.fightReset();
@@ -931,14 +939,14 @@ public final class Coach {
         boolean behind = mom < 0 || FightTracker.taken >= FightTracker.hits + 3;
         boolean ahead = mom >= 2 || FightTracker.hits >= FightTracker.taken + 3;
         String[] groups;
-        if (low) groups = new String[]{"When you're low", "Healing", "Escape", "Escapes", "Totems", "Defence"};
+        if (low) groups = new String[]{"When you're low", "Healing", "Heals", "Escape", "Escapes", "Totems", "Defence"};
         else if (FightTracker.elapsed() < 5000) groups = new String[]{"Opening", "Openers", "Fight plan", "Engaging"};
-        else if (behind) groups = new String[]{"When they're on top", "Momentum (Redisgreen)", "Momentum timing", "Jump reset strategy", "Defence", "Deflections"};
-        else if (ahead) groups = new String[]{"Finishing", "Combos", "Crits and combos", "Pressure", "Your hits"};
+        else if (behind) groups = new String[]{"When they're on top", "Shield fights", "Momentum (Redisgreen)", "Momentum timing", "Jump reset strategy", "Defence", "Deflections"};
+        else if (ahead) groups = new String[]{"Finishing", "Disables", "Combos", "Crits and combos", "Pressure", "Your hits"};
         else if (zone == 0) groups = new String[]{"Distance", "Spacing", "Crits", "Crits and combos"};
         else if (zone == 1) groups = new String[]{"Your hits", "Hit timing", "Hit timing and delay combos", "Delay combos", "Exchanges", "Deflections"};
         else if (zone == 2 || zone == 3) groups = new String[]{"Distance", "Spacing", "Exchanges", "Reading them", "Reading", "Their jump resets", "Knockback"};
-        else groups = new String[]{"Mid fight", "Positioning", "Resources", "Fight plan", "Position and ping", "Mace", "Spear", "Axe", "Shield",
+        else groups = new String[]{"Mid fight", "Disables", "Webs and lava", "Draining", "Matchups", "Positioning", "Resources", "Fight plan", "Position and ping", "Mace", "Spear", "Axe", "Shield",
                     "Crystals", "Pearls", "Void", "Blocks", "Utility", "Terrain", "Third players"};
         String pick = pickAdvice(m, groups);
         if (pick == null) pick = pickAdvice(m, new String[]{"Mid fight", "Melee", "Quick reminders", "From the videos", "Movement", "Advanced",
@@ -1399,6 +1407,7 @@ public final class Coach {
         if (kbN > 0) p.add(String.format("they take %.1f blocks of KB", Math.max(0, kbSum / kbN)));
         if (r.taken > 0) p.add(String.format("HP lost %.1f \u2764 (%.1f a hit), lowest %.1f \u2764", r.damageTaken / 2.0, r.damageTaken / 2.0 / r.taken, minHp / 2.0));
         if (autopilotSwings > 0) p.add("autopilot swings " + autopilotSwings);
+        ShieldCoach.breakdown(p);
         return String.join(" | ", p);
     }
 
@@ -1814,6 +1823,7 @@ public final class Coach {
         r.minHp = minHp;
         r.tipsFollowed = Adapt.followedThisFight;
         r.tipsIgnored = Adapt.ignoredThisFight;
+        ShieldCoach.fill(r);
         if (!TIP_T.isEmpty()) {
             r.tipT = TIP_T.stream().mapToInt(Integer::intValue).toArray();
             r.tipColor = TIP_COL.stream().mapToInt(Integer::intValue).toArray();
@@ -1879,6 +1889,7 @@ public final class Coach {
         List<String> out = new ArrayList<>();
         CoachMode m = mode();
         int hits = r.hitsDealt, swings = r.swings;
+        if (m.has(CoachMode.Flag.SHIELD) || m.has(CoachMode.Flag.UTIL) || m.has(CoachMode.Flag.GAP)) ShieldCoach.workOn(out, r);
         if (m.covers(T_MECH)) {
             if (maxOppCombo >= 4) out.add("escaping combos (they hit you " + maxOppCombo + " times in a row): jump reset, hold S, strafe out");
             if (oppCrits >= 3) out.add("not getting crit (" + oppCrits + " of their hits were crits): s-tap or uppercut as they jump");
@@ -2043,6 +2054,9 @@ public final class Coach {
                 reasons.add("they strung " + Math.max(-momentumLow, maxOppCombo) + " hits together on you. Jump reset, hold S and strafe out of a combo instead of swinging back into it.");
             }
         }
+
+        // 6d. shields, utility and heals
+        if (r != null) ShieldCoach.review(reasons);
 
         // 7. high ground
         if (r != null && fightTicks > 40 && higherTicks * 2 > fightTicks) {

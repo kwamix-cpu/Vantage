@@ -15,9 +15,9 @@ public final class Profile {
 
     /** Skill indexes. Wins stays last: the best/weakest picks skip it. */
     public static final int AIM = 0, SPACING = 1, REACH = 2, COMBOS = 3, CRITS = 4, SPRINT = 5, KNOCKBACK = 6, RESETS = 7,
-            TRADING = 8, DEFENCE = 9, FIRST = 10, GAMESENSE = 11, WINS = 12;
+            TRADING = 8, DEFENCE = 9, FIRST = 10, GAMESENSE = 11, DISABLES = 12, UTILITY = 13, HEALS = 14, WINS = 15;
     public static final String[] SKILLS = {"Aim", "Spacing", "Reach", "Combos", "Crits", "Sprint hits", "Knockback", "Jump resets",
-            "Trading", "Defence", "First hits", "Gamesense", "Wins"};
+            "Trading", "Defence", "First hits", "Gamesense", "Disables", "Utility", "Heals", "Wins"};
     public static final String[] HELP = {
             "Accuracy, plus how many of your hits land in the middle of their hitbox",
             "How close your hits are to 3 blocks, how many are 3-block hits, and how rarely you swing out of range",
@@ -30,8 +30,30 @@ public final class Profile {
             "Hits you land compared with hits you take",
             "Health lost per fight, and how many of their hits are crits",
             "How often you land the first hit of an exchange (fights from 1.3.2-beta.8 on)",
-            "Fight IQ: not swinging on autopilot or out of range, deflecting, winning first hits, and following the coach's tips",
+            "Fight IQ: not swinging on autopilot or out of range, deflecting, winning first hits, following up disables, healing with space, and following the coach's tips",
+            "Shield play: disabling their shield instead of swinging into it, following each disable up (sword crit, stun web, lava), and a fast axe-to-sword swap (1.3.3-beta.8 on)",
+            "Webs, lava and water: landing them on the opponent, placing from 4 blocks instead of inside their reach, stun webs and drains (1.3.3-beta.8 on)",
+            "Golden apples and heads: never eating while being hit or in their face, not wasting gaps above 9 hearts, and pre-gapping (1.3.3-beta.8 on)",
             "Fights won out of fights with a result"};
+
+    /** The shield, utility and heal skills only show for kits that use them. */
+    public static boolean applies(int skill, CoachMode kit) {
+        if (kit == null) return true;
+        return switch (skill) {
+            case DISABLES -> kit.has(CoachMode.Flag.SHIELD);
+            case UTILITY -> kit.has(CoachMode.Flag.UTIL);
+            case HEALS -> kit.has(CoachMode.Flag.GAP);
+            default -> true;
+        };
+    }
+
+    /** The skill indexes shown for a kit, in order. */
+    public static int[] visible(CoachMode kit) {
+        int n = 0;
+        int[] out = new int[SKILLS.length];
+        for (int i = 0; i < SKILLS.length; i++) if (applies(i, kit)) out[n++] = i;
+        return java.util.Arrays.copyOf(out, n);
+    }
 
     /** A set of fights reduced to the sums the scores need. */
     public static final class Sums {
@@ -41,6 +63,10 @@ public final class Profile {
         public long durationMs;
         public int misses, oppReachN, oppLongHits, oppJumpResets, oppResetChances, regDelaySum, regDelayN, regCooldown;
         public int resetMsSum, resetMsN, streakSum, minHpN;
+        // 1.3.3-beta.8: shield, utility and heals
+        public int disables, disableChances, swordIntoShield, disableFollow, swapMsSum, swapN, delayPunish, shieldLost;
+        public int utilPlaced, utilLanded, utilPunished, stunWebs, drains, badWater;
+        public int heals, healsHit, healsWasted, healsInFace, preGap, preGapChances;
         public double missReachW, oppReachW, reachMaxBest, minHpSum;
         public double reachW, damage;
         public final int[] aim = new int[4], heat = new int[40], reachHist = new int[5];
@@ -95,6 +121,25 @@ public final class Profile {
                 oppComboSum += best;
                 oppComboFights++;
             }
+            disables += f.disables;
+            disableChances += f.disableChances;
+            swordIntoShield += f.swordIntoShield;
+            disableFollow += f.disableFollow;
+            if (f.swapMs > 0) { swapMsSum += f.swapMs * Math.max(1, f.swapN); swapN += Math.max(1, f.swapN); }
+            delayPunish += f.delayPunish;
+            shieldLost += f.shieldLost;
+            utilPlaced += f.utilPlaced;
+            utilLanded += f.utilLanded;
+            utilPunished += f.utilPunished;
+            stunWebs += f.stunWebs;
+            drains += f.drains;
+            badWater += f.badWater;
+            heals += f.heals;
+            healsHit += f.healsHit;
+            healsWasted += f.healsWasted;
+            healsInFace += f.healsInFace;
+            preGap += f.preGap;
+            preGapChances += f.preGapChances;
             reachW += f.reachAvg * f.hitsDealt;
             damage += f.damageTaken;
             if (f.aim != null) for (int i = 0; i < 4 && i < f.aim.length; i++) aim[i] += f.aim[i];
@@ -166,9 +211,36 @@ public final class Profile {
                 if (firstTotal >= 4) { sum += lin(firstWon / (double) firstTotal, 0.4, 1.0) * 0.15; wt += 0.15; }
                 int tips = tipsFollowed + tipsIgnored;
                 if (tips >= 3) { sum += lin(tipsFollowed / (double) tips, 0.2, 0.9) * 0.2; wt += 0.2; }
+                // UHC and shield modes: secondary every disable, and heal with space
+                if (disables >= 2) { sum += lin(disableFollow / (double) disables, 0.2, 0.9) * 0.15; wt += 0.15; }
+                if (heals >= 2) { sum += (1 - lin((healsInFace + healsHit) / (double) heals, 0, 0.6)) * 0.15; wt += 0.15; }
                 s[GAMESENSE] = pct(sum / wt);
             } else s[GAMESENSE] = -1;
             n[GAMESENSE] = swings; k[GAMESENSE] = 120;
+            if (disableChances >= 3 || disables >= 2) {
+                double rate = lin(disables / (double) Math.max(1, Math.max(disables, disableChances)), 0.1, 0.7);
+                double into = 1 - lin(swordIntoShield / (double) Math.max(1, disableChances + swordIntoShield), 0, 0.5);
+                double follow = disables == 0 ? 0 : lin(disableFollow / (double) disables, 0.2, 0.9);
+                double swap = swapN == 0 ? 0.5 : 1 - lin(swapMsSum / (double) swapN, 150, 650);
+                s[DISABLES] = pct(rate * 0.35 + into * 0.2 + follow * 0.3 + swap * 0.15);
+            } else s[DISABLES] = -1;
+            n[DISABLES] = disableChances + disables; k[DISABLES] = 30;
+            if (utilPlaced >= 3) {
+                double landed = lin(utilLanded / (double) utilPlaced, 0.2, 0.8);
+                double safe = 1 - lin(utilPunished / (double) utilPlaced, 0, 0.4);
+                double tech = Math.min(1, (stunWebs + drains) / (double) Math.max(1, fights) / 2.0);
+                double water = 1 - lin(badWater / (double) Math.max(1, fights), 0, 1);
+                s[UTILITY] = pct(landed * 0.4 + safe * 0.3 + tech * 0.2 + water * 0.1);
+            } else s[UTILITY] = -1;
+            n[UTILITY] = utilPlaced; k[UTILITY] = 20;
+            if (heals >= 2) {
+                double hit = 1 - lin(healsHit / (double) heals, 0, 0.5);
+                double face = 1 - lin(healsInFace / (double) heals, 0, 0.6);
+                double waste = 1 - lin(healsWasted / (double) heals, 0, 0.4);
+                double pre = preGapChances == 0 ? 0.5 : lin(preGap / (double) preGapChances, 0, 0.8);
+                s[HEALS] = pct(hit * 0.35 + face * 0.25 + waste * 0.25 + pre * 0.15);
+            } else s[HEALS] = -1;
+            n[HEALS] = heals; k[HEALS] = 10;
             s[WINS] = wins + losses < 2 ? -1 : pct(lin(wins / (double) (wins + losses), 0.2, 0.9));
             n[WINS] = wins + losses; k[WINS] = 12;
             if (steady) for (int i = 0; i < s.length; i++) {

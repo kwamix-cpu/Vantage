@@ -89,17 +89,18 @@ public final class ProfilePage extends Page {
         Layout sl = top == null ? l : top[0];
         sl.card("Skill profile", kitName + " · " + fights.size() + (fights.size() == 1 ? " fight" : " fights"));
         sl.add(new Overall(snap.overall, snap.recentOverall, snap.beforeOverall));
-        int nSk = Profile.SKILLS.length;
+        int[] shown = Profile.visible(kit);
+        int nSk = shown.length;
         if (wide) {
             // down the left column, then the right, so related skills stay together
             int half = (nSk + 1) / 2;
             for (int i = 0; i < half; i++) {
-                Widget left = bar(i, sc, recent, old, hasOld);
-                Widget right = i + half < nSk ? bar(i + half, sc, recent, old, hasOld) : new Layout.Spacer(16);
+                Widget left = bar(shown[i], sc, recent, old, hasOld);
+                Widget right = i + half < nSk ? bar(shown[i + half], sc, recent, old, hasOld) : new Layout.Spacer(16);
                 sl.row(left, right);
             }
         } else {
-            for (int i = 0; i < nSk; i++) sl.add(bar(i, sc, recent, old, hasOld));
+            for (int i = 0; i < nSk; i++) sl.add(bar(shown[i], sc, recent, old, hasOld));
         }
         sl.add(new Widgets.Note(() -> "Arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them. "
                 + "Tiers: " + Profile.tierTable() + ". "

@@ -64,6 +64,7 @@ public final class Combat {
             FightTracker.noteHit(lastCell, reach);
             AimTrack.swing(self, p, true);
             vantage.coach.Coach.onMyHit(p, q);
+            vantage.coach.ShieldCoach.onAttack(self, p, crit, charged && sprinting);
             perHitChat(q, reach);
         }
     }
