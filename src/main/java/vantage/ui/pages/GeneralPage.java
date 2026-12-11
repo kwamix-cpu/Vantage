@@ -20,12 +20,15 @@ public final class GeneralPage extends Page {
     @Override public String subtitle() { return "Sharing, reset and about"; }
 
     @Override public void build(MenuScreen s, Layout l) {
-        l.card("Sharing");
-        l.add(Widgets.option(Prefs.Share.PAGE_URL));
-        l.end();
+        // two columns: sharing and reset on the left, about on the right
+        Layout[] c = l.columns();
+        Layout a = c[0], b = c[1];
+        a.card("Sharing");
+        a.add(Widgets.option(Prefs.Share.PAGE_URL));
+        a.end();
 
-        l.card("Reset");
-        l.add(new Widgets.ActionRow("Reset every setting", "Puts every option and the HUD layout back to default. Fights and opponents are kept.",
+        a.card("Reset");
+        a.add(new Widgets.ActionRow("Reset every setting", "Puts every option and the HUD layout back to default. Fights and opponents are kept.",
                 confirm ? "Sure?" : "Reset", false, () -> {
             if (!confirm) { confirm = true; s.requestRebuild(); return; }
             confirm = false;
@@ -34,11 +37,11 @@ public final class GeneralPage extends Page {
             s.toast("Every setting is back to default.");
             s.requestRebuild();
         }));
-        l.end();
+        a.end();
 
-        l.card("About");
-        l.add(new Widgets.InfoRow("Vantage", "Fight tracking, HUD, optimizer and replays", () -> vantage.Vantage.VERSION));
-        l.add(new Widgets.InfoRow("Made by", "", () -> "KwamiX", () -> Theme.accentSoft()));
-        l.end();
+        b.card("About");
+        b.add(new Widgets.InfoRow("Vantage", "Fight tracking, HUD, optimizer and replays", () -> vantage.Vantage.VERSION));
+        b.add(new Widgets.InfoRow("Made by", "", () -> "KwamiX", () -> Theme.accentSoft()));
+        l.join(a, b);
     }
 }

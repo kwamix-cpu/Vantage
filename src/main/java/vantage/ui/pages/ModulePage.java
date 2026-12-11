@@ -24,9 +24,12 @@ public final class ModulePage extends Page {
     @Override public String subtitle() { return m.description; }
 
     @Override public void build(MenuScreen s, Layout l) {
-        l.card(null);
-        l.add(Widgets.option(m.enabled));
-        l.end();
+        // two columns: on/off and what it shows on the left, look and placement on the right
+        Layout[] c = l.columns();
+        Layout a = c[0], b = c[1];
+        a.card(null);
+        a.add(Widgets.option(m.enabled));
+        a.end();
 
         if (!m.ownOptions().isEmpty()) {
             l.card("What it shows");
@@ -34,18 +37,18 @@ public final class ModulePage extends Page {
             l.end();
         }
 
-        l.card("Look");
-        l.add(Widgets.option(m.scale));
-        l.add(Widgets.option(m.color));
-        l.add(Widgets.option(m.background));
-        l.add(Widgets.option(m.opacity));
-        l.add(Widgets.option(m.shadow));
-        l.end();
+        b.card("Look");
+        b.add(Widgets.option(m.scale));
+        b.add(Widgets.option(m.color));
+        b.add(Widgets.option(m.background));
+        b.add(Widgets.option(m.opacity));
+        b.add(Widgets.option(m.shadow));
+        b.end();
 
-        l.card("Placement");
-        l.add(Widgets.option(m.anchor));
-        l.row(new Widgets.Button("Move on screen", Theme.Icon.MOVE, true, () -> Mc.setScreen(new HudEditorScreen(s))),
+        b.card("Placement");
+        b.add(Widgets.option(m.anchor));
+        b.row(new Widgets.Button("Move on screen", Theme.Icon.MOVE, true, () -> Mc.setScreen(new HudEditorScreen(s))),
                 new Widgets.Button("Reset placement", Theme.Icon.RESET, false, () -> { m.resetLayout(); s.toast(m.name + " is back in its starting place."); }));
-        l.end();
+        l.join(a, b);
     }
 }

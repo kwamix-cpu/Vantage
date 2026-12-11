@@ -14,10 +14,6 @@ public final class CoachReplaysPage extends Page {
 
     @Override public String subtitle() { return "Watch your fights back with the coach talking you through them"; }
 
-    @Override public int preferredWidth() { return 880; }
-
-    @Override public int preferredHeight() { return 470; }
-
     @Override public void build(MenuScreen s, Layout l) {
         CoachPage.replays(s, l, CoachMode.current());
     }

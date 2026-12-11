@@ -50,7 +50,8 @@ public final class HudPage extends Page {
         l.card(title, right);
         List<Widget> tiles = new ArrayList<>();
         for (HudModule m : modules) tiles.add(new Tile(m, s));
-        l.grid(l.width() >= 390 ? 3 : 2, tiles);
+        // four across at the full menu size, so each group (four modules) is one row
+        l.grid(l.width() >= 560 ? 4 : l.width() >= 390 ? 3 : 2, tiles);
         l.end();
     }
 

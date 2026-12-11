@@ -51,31 +51,34 @@ public final class OverviewPage extends Page {
                 new Widgets.StatGrid("All time", () -> stats(false), colors));
         l.gap(6);
 
+        // two columns: the last fight on the left, quick actions on the right
+        Layout[] c = l.columns();
+        Layout a = c[0], b = c[1];
         FightRecord last = Store.latest();
-        l.card("Last fight", last == null ? null : Theme.ago(last.start));
+        a.card("Last fight", last == null ? null : Theme.ago(last.start));
         if (last == null) {
-            l.add(new Widgets.Note(() -> "No fights yet. Hit a player to start one; it's recorded automatically."));
+            a.add(new Widgets.Note(() -> "No fights yet. Hit a player to start one; it's recorded automatically."));
         } else {
-            l.add(new FightsPage.FightRow(last, s, false));
-            l.row(new Widgets.Button("Coach replay", Theme.Icon.BULB, true, () -> FightsPage.watchCoached(s, last)),
+            a.add(new FightsPage.FightRow(last, s, false));
+            a.row(new Widgets.Button("Coach replay", Theme.Icon.BULB, true, () -> FightsPage.watchCoached(s, last)),
                     new Widgets.Button("Watch in 3D", Theme.Icon.PLAY, false, () -> FightsPage.watch3d(s, last)),
                     new Widgets.Button("Copy link", Theme.Icon.PAGE, false, () -> FightsPage.page(s, last)));
         }
-        l.end();
+        a.end();
 
-        l.card("Quick actions");
+        b.card("Quick actions");
         vantage.coach.Profile.Snapshot snap = vantage.coach.Profile.snapshot(ProfilePage.shownKit());
         String tierLine = snap.overall < 0 ? "No " + (snap.kit == null ? "" : snap.kit.label + " ") + "fights yet"
                 : snap.kitName() + " " + vantage.coach.Profile.tier(snap.overall) + " · " + snap.overall + "/100"
                 + (snap.recentOverall < 0 ? "" : ", last " + Math.min(vantage.coach.Profile.WINDOW, snap.count()) + ": "
                 + vantage.coach.Profile.tier(snap.recentOverall) + " " + snap.recentOverall
                 + (snap.hasTrend() ? " " + vantage.coach.Profile.trend(snap.recentOverall, snap.beforeOverall) : ""));
-        l.add(new Widgets.ActionRow("Tier Ranking", tierLine, "Open", false, () -> s.open(Pages.PROFILE)));
-        l.add(new Widgets.ActionRow("Edit HUD layout", "Move and resize everything on screen", "Edit", true,
+        b.add(new Widgets.ActionRow("Tier Ranking", tierLine, "Open", false, () -> s.open(Pages.PROFILE)));
+        b.add(new Widgets.ActionRow("Edit HUD layout", "Move and resize everything on screen", "Edit", true,
                 () -> Mc.setScreen(new HudEditorScreen(s))));
-        l.add(new Widgets.ActionRow("Coach replays", "Your fights replayed with the coach talking you through them", "Open", false, () -> s.open(Pages.COACH_REPLAYS)));
-        l.add(new Widgets.ActionRow("All fights", Store.fights().size() + " saved", "Open", false, () -> FightLogsPage.open(s, FightLogsPage.FIGHTS)));
-        l.add(new Widgets.ActionRow("Opponents", Store.opponentCount() + " in your notebook", "Open", false, () -> FightLogsPage.open(s, FightLogsPage.OPPONENTS)));
-        l.end();
+        b.add(new Widgets.ActionRow("Coach replays", "Your fights replayed with the coach talking you through them", "Open", false, () -> s.open(Pages.COACH_REPLAYS)));
+        b.add(new Widgets.ActionRow("All fights", Store.fights().size() + " saved", "Open", false, () -> FightLogsPage.open(s, FightLogsPage.FIGHTS)));
+        b.add(new Widgets.ActionRow("Opponents", Store.opponentCount() + " in your notebook", "Open", false, () -> FightLogsPage.open(s, FightLogsPage.OPPONENTS)));
+        l.join(a, b);
     }
 }

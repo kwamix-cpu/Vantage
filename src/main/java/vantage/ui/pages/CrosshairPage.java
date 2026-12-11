@@ -21,11 +21,6 @@ public final class CrosshairPage extends Page {
 
     @Override public String subtitle() { return "Changes colour on a player in reach and when your next hit would crit"; }
 
-    /** Room for three columns on screens that have it, so the page barely scrolls. */
-    @Override public int preferredWidth() { return 880; }
-
-    @Override public int preferredHeight() { return 470; }
-
     @Override public void build(MenuScreen s, Layout l) {
         // the switch and the four-state preview across the top
         l.card(null);

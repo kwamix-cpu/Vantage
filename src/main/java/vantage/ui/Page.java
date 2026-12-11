@@ -11,10 +11,10 @@ public abstract class Page {
 
     public abstract void build(MenuScreen screen, Layout l);
 
-    /** The menu size this page would like, before it is fitted to the screen. Most pages use the standard size. */
-    public int preferredWidth() { return 592; }
+    /** The menu size, before it is fitted to the screen. Every page uses the same size so the window never jumps. */
+    public final int preferredWidth() { return 880; }
 
-    public int preferredHeight() { return 350; }
+    public final int preferredHeight() { return 470; }
 
     /** Pages built from the saved fights (tiers, records) rebuild by themselves when a fight is saved while they're open. */
     public boolean showsFights() { return false; }
