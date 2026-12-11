@@ -27,8 +27,18 @@ public final class Hud {
     public static final ArmorStatus ARMOR = new ArmorStatus();
     public static final PotionEffects EFFECTS = new PotionEffects();
     public static final FpsPing FPS = new FpsPing();
+    // 1.3.3-beta.22: info elements (ideas from EvergreenHUD and PolySprint)
+    public static final Coordinates COORDS = new Coordinates();
+    public static final SpeedHud SPEED = new SpeedHud();
+    public static final ClockHud CLOCK = new ClockHud();
+    public static final DayHud DAY = new DayHud();
+    public static final MemoryHud MEMORY = new MemoryHud();
+    public static final ServerHud SERVER = new ServerHud();
+    public static final PlayTime PLAYTIME = new PlayTime();
+    public static final SprintStatus SPRINT = new SprintStatus();
 
-    public static final List<HudModule> MODULES = List.of(PANEL, HIT, COMBO, DIRECTION, REACH, CPS, HITREG, SUMMARY, COACH, HITMAP, AIMANGLE, PROFILE, KEYS, ARMOR, EFFECTS, FPS);
+    public static final List<HudModule> MODULES = List.of(PANEL, HIT, COMBO, DIRECTION, REACH, CPS, HITREG, SUMMARY, COACH, HITMAP, AIMANGLE, PROFILE, KEYS, ARMOR, EFFECTS, FPS,
+            COORDS, SPEED, CLOCK, DAY, MEMORY, SERVER, PLAYTIME, SPRINT);
 
     private Hud() {}
 

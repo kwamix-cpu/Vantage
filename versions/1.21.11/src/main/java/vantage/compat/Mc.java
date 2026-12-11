@@ -85,4 +85,7 @@ public final class Mc {
 
     /** Frames drawn in the last second. */
     public static int fps() { return Minecraft.getInstance().getFps(); }
+
+    /** Ticks since the world began on its day clock (24000 a day), as you see it. */
+    public static long dayTime(net.minecraft.client.multiplayer.ClientLevel level) { return level.getDayTime(); }
 }

@@ -30,6 +30,8 @@ public final class HudPage extends Page {
     private static final List<HudModule> HITS = List.of(Hud.HIT, Hud.REACH, Hud.HITREG, Hud.CPS);
     private static final List<HudModule> COACHING = List.of(Hud.COACH, Hud.HITMAP, Hud.AIMANGLE, Hud.PROFILE);
     private static final List<HudModule> STATUS = List.of(Hud.KEYS, Hud.ARMOR, Hud.EFFECTS, Hud.FPS);
+    private static final List<HudModule> WORLD = List.of(Hud.COORDS, Hud.SPEED, Hud.DAY, Hud.SPRINT);
+    private static final List<HudModule> INFO = List.of(Hud.CLOCK, Hud.PLAYTIME, Hud.SERVER, Hud.MEMORY);
 
     @Override public void build(MenuScreen s, Layout l) {
         int on = 0;
@@ -39,6 +41,8 @@ public final class HudPage extends Page {
         section(s, l, "Hits and input", null, HITS);
         section(s, l, "Coaching", null, COACHING);
         section(s, l, "Keys and status", null, STATUS);
+        section(s, l, "World and movement", null, WORLD);
+        section(s, l, "Info", null, INFO);
 
         // anything not in a group above (a module added later) still gets a card
         List<HudModule> rest = new ArrayList<>(Hud.MODULES);
@@ -46,6 +50,8 @@ public final class HudPage extends Page {
         rest.removeAll(HITS);
         rest.removeAll(COACHING);
         rest.removeAll(STATUS);
+        rest.removeAll(WORLD);
+        rest.removeAll(INFO);
         if (!rest.isEmpty()) section(s, l, "More", null, rest);
     }
 
