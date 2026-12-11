@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
- * Hit registration statistics (Connection check page): did each hit you landed on your screen actually register on the server?
+ * Hit registration statistics (Optimizer page): did each hit you landed on your screen actually register on the server?
  *
  * Every hit on a player waits for the server's answer. Since 1.19.4 the server sends a damage event for
  * every hit it accepts, naming who dealt it, and Vantage reads that packet the moment it arrives off the

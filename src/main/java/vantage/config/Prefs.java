@@ -167,7 +167,7 @@ public final class Prefs {
     }
 
     public static final class HitReg {
-        public static final BoolOption TCP_NODELAY = new BoolOption("hitreg.tcpNoDelay", "Connection check",
+        public static final BoolOption TCP_NODELAY = new BoolOption("hitreg.tcpNoDelay", "Optimizer",
                 "Keeps vanilla's TCP_NODELAY setting on your own connection if something turns it off. Changes nothing the server sees.", true);
     }
 

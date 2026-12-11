@@ -32,7 +32,7 @@ import vantage.replay.ReplayRecorder;
 import vantage.ui.MenuScreen;
 import vantage.compat.Mc;
 
-/** Vantage 1.1 by KwamiX: fight tracking, HUD, connection check and replays. */
+/** Vantage 1.1 by KwamiX: fight tracking, HUD, optimizer and replays. */
 public class Vantage implements ModInitializer {
     public static final String ID = "vantage";
     /** The version in the jar's fabric.mod.json, so the General page never shows an old number. */

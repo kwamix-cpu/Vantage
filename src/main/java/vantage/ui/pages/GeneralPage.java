@@ -37,7 +37,7 @@ public final class GeneralPage extends Page {
         l.end();
 
         l.card("About");
-        l.add(new Widgets.InfoRow("Vantage", "Fight tracking, HUD, connection check and replays", () -> vantage.Vantage.VERSION));
+        l.add(new Widgets.InfoRow("Vantage", "Fight tracking, HUD, optimizer and replays", () -> vantage.Vantage.VERSION));
         l.add(new Widgets.InfoRow("Made by", "", () -> "KwamiX", () -> Theme.accentSoft()));
         l.end();
     }
