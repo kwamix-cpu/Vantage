@@ -11,9 +11,9 @@ import vantage.ui.Page;
 import vantage.ui.Theme;
 import vantage.ui.Widgets;
 
-/** Connection check (BetterHitReg before 1.3): keeps vanilla's TCP_NODELAY on, and shows how many of them the server accepted. */
+/** Optimizer (BetterHitReg before 1.3): keeps vanilla's TCP_NODELAY on, and shows how many of them the server accepted. */
 public final class HitRegPage extends Page {
-    @Override public String title() { return "Connection check"; }
+    @Override public String title() { return "Optimizer"; }
 
     @Override public Theme.Icon icon() { return Theme.Icon.BOLT; }
 
@@ -53,7 +53,7 @@ public final class HitRegPage extends Page {
                 () -> HitReg.precise() ? Theme.GOOD : Theme.LABEL));
         l.add(new Widgets.Note(() -> "What it does: vanilla Minecraft already turns Nagle's algorithm off (TCP_NODELAY) on "
                 + "your connection, so small packets like attacks aren't held back to be bundled. It only tries once, though, "
-                + "and a proxy or network mod can turn it back on. Connection check looks at your own socket every second and puts "
+                + "and a proxy or network mod can turn it back on. The Optimizer looks at your own socket every second and puts "
                 + "vanilla's setting back if it changed. It also marks your game packets as low-delay traffic, so routers "
                 + "that support it (QoS) send them ahead of downloads and streams on the same line; others ignore it."));
         l.end();

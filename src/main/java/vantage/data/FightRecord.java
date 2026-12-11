@@ -30,7 +30,7 @@ public final class FightRecord {
     public int intervalAvg;
     public int[] aim = new int[4];       // center, edge, high, low
 
-    // hit registration (Connection check page)
+    // hit registration (Optimizer page)
     public int regOk, regFail, regCooldown, regDelay;
 
     // Where the fight happened. Local only: removed from shared pages.
