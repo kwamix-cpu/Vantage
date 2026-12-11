@@ -60,6 +60,9 @@ public final class FightRecord {
     public int firstWon, firstTotal, deflects, oppCrits, oppJumpResets, oppResetChances, autopilot;
     public int[] tipT, tipColor;          // live coach tips during the fight: ms from the start, colour (1.3.2-beta.24 on)
     public String[] tipText;
+    public int[] tipKind;                // per tip: coach topic (low 4 bits) + Coach.K_* flags (1.3.2-beta.28 on)
+    public String[] tipFam;              // per tip: its family, e.g. "reset:late" (1.3.2-beta.28 on)
+    public String breakdown, profileLine; // the after-fight breakdown and profile lines from chat (1.3.2-beta.28 on)
     public int tipsFollowed, tipsIgnored;   // coach tips settled this fight (1.3.2-beta.22 on)
     public float minHp = -1;
     // 1.3.2-beta.9: every swing's spot on their hitbox silhouette, and accuracy by the angle you saw their box at

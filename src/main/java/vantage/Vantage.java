@@ -35,7 +35,7 @@ import vantage.compat.Mc;
 /** Vantage 1.1 by KwamiX: fight tracking, HUD, connection check and replays. */
 public class Vantage implements ModInitializer {
     public static final String ID = "vantage";
-    public static final String VERSION = "1.3.2-beta.27";
+    public static final String VERSION = "1.3.2-beta.28";
     public static final Logger LOG = LoggerFactory.getLogger(ID);
 
     private static KeyMapping openKey;
@@ -48,6 +48,7 @@ public class Vantage implements ModInitializer {
     private static Pending pending = Pending.NONE;
     private static int pendingTicks;
     private static FightRecord pendingReplay;
+    private static boolean pendingCoached;
 
     private static FightRecord worldReplay;
     private static int worldReplayWait;
@@ -143,8 +144,12 @@ public class Vantage implements ModInitializer {
     public static void requestEditor() { schedule(Pending.EDITOR); }
 
     /** Opens the 3D replay a few ticks from now (after chat closes, when run from a command). */
-    public static void requestReplay(FightRecord r) {
+    public static void requestReplay(FightRecord r) { requestReplay(r, false); }
+
+    /** Opens the 3D replay, coached or not, a few ticks from now. */
+    public static void requestReplay(FightRecord r, boolean coached) {
         pendingReplay = r;
+        pendingCoached = coached;
         schedule(Pending.REPLAY);
     }
 
@@ -214,7 +219,7 @@ public class Vantage implements ModInitializer {
             case REPLAY -> {
                 FightRecord r = pendingReplay;
                 pendingReplay = null;
-                String why = Replay3D.open(r, null);
+                String why = pendingCoached ? Replay3D.openCoached(r, null) : Replay3D.open(r, null);
                 if (why != null) say(mc, why);
             }
             default -> {}

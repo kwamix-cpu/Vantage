@@ -19,6 +19,10 @@ public final class ReplayPage extends Page {
     @Override public String subtitle() { return "Recording, 3D camera and MP4 videos"; }
 
     @Override public void build(MenuScreen s, Layout l) {
+        l.card("Coach replays", "your fights, talked through by the coach");
+        l.add(new Widgets.ActionRow("Coach replays", "Every live tip, mistake and good play on the 3D replay's timeline", "Open", true, () -> s.open(Pages.COACH_REPLAYS)));
+        l.end();
+
         l.card("Recording", "blocks and players around each fight");
         l.add(Widgets.option(Prefs.Replay.CAPTURE_CHUNKS));
         l.add(Widgets.option(Prefs.Replay.CAPTURE_BELOW));

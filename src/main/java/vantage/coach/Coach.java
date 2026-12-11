@@ -233,8 +233,62 @@ public final class Coach {
      * the same family replaces the older one. Mechanics tips, which come from conditions that stay true for a
      * while, wait at least 10 s per tip and 3 s between any two, with at most two on screen.
      */
-    private static final java.util.List<Integer> TIP_T = new java.util.ArrayList<>(), TIP_COL = new java.util.ArrayList<>();
-    private static final java.util.List<String> TIP_TEXT = new java.util.ArrayList<>();
+    // Kept for the coach replay: every tip of the fight, the ones shown live and the ones the screen had no room
+    // for (panel filters, tip limits, Few), with its kind (topic + K_* flags) and family.
+    private static final java.util.List<Integer> TIP_T = new java.util.ArrayList<>(), TIP_COL = new java.util.ArrayList<>(), TIP_KIND = new java.util.ArrayList<>();
+    private static final java.util.List<String> TIP_TEXT = new java.util.ArrayList<>(), TIP_FAM = new java.util.ArrayList<>();
+    /** Flags on a kept tip, above the 4 topic bits. */
+    public static final int K_HIDDEN = 16, K_DANGER = 32, K_BEFORE = 64, K_FOLLOWED = 128, K_IGNORED = 256;
+    /** Tips from the 10 s before a fight opened (engage checks, reads), copied in when it starts. */
+    private record Kept(long at, String text, int color, int kind, String family) {}
+    private static final ArrayDeque<Kept> BEFORE = new ArrayDeque<>();
+    private static final Map<String, Long> KEPT_AT = new HashMap<>();
+    private static final Set<String> KEPT_ONCE = new HashSet<>();
+
+    /** Keeps a tip for the replay: each family once per its cooldown (at least 5 s), the same text never twice in 6 s. */
+    private static void keep(String key, String family, boolean once, long cooldownMs, int topic, String text, int color, int flags) {
+        if (topic == T_REVIEW) return;
+        long now = System.currentTimeMillis();
+        if (once) {
+            if (!KEPT_ONCE.add(key)) return;
+        } else {
+            Long last = KEPT_AT.get(family);
+            if (last != null && now - last < Math.max(5000, cooldownMs)) return;
+        }
+        KEPT_AT.put(family, now);
+        int kind = (topic & 15) | flags;
+        if (!FightTracker.active()) {
+            BEFORE.addLast(new Kept(now, text, color, kind, family));
+            while (!BEFORE.isEmpty() && (now - BEFORE.peekFirst().at() > 10000 || BEFORE.size() > 12)) BEFORE.removeFirst();
+            return;
+        }
+        if (TIP_T.size() >= 400) return;
+        int t = (int) (now - FightTracker.start);
+        for (int i = TIP_T.size() - 1; i >= 0 && t - TIP_T.get(i) < 6000; i--) {
+            if (!TIP_TEXT.get(i).equals(text)) continue;
+            if ((flags & K_HIDDEN) == 0) TIP_KIND.set(i, TIP_KIND.get(i) & ~K_HIDDEN);   // it did show live after all
+            return;
+        }
+        TIP_T.add(t);
+        TIP_TEXT.add(text);
+        TIP_COL.add(color);
+        TIP_KIND.add(kind);
+        TIP_FAM.add(family);
+    }
+
+    /** Adapt settled a tip: you did what it said, or didn't. Marked in the replay with the tip it was about. */
+    static void tipSettled(String family, boolean followed) {
+        if (!FightTracker.active() || TIP_T.size() >= 400) return;
+        for (int i = TIP_FAM.size() - 1; i >= 0; i--) {
+            if (!TIP_FAM.get(i).equals(family) || (TIP_KIND.get(i) & (K_FOLLOWED | K_IGNORED | K_HIDDEN)) != 0) continue;
+            TIP_T.add((int) (System.currentTimeMillis() - FightTracker.start));
+            TIP_TEXT.add(TIP_TEXT.get(i));
+            TIP_COL.add(followed ? Theme.GOOD : Theme.WARN);
+            TIP_KIND.add((TIP_KIND.get(i) & 15) | (followed ? K_FOLLOWED : K_IGNORED));
+            TIP_FAM.add(family);
+            return;
+        }
+    }
 
     private static void say(String key, long cooldownMs, int topic, String text, int color, boolean danger) {
         if (!topicOn(topic)) return;
@@ -244,23 +298,32 @@ public final class Coach {
         boolean urgent = key.startsWith("urgent:");
         boolean zoneTip = key.equals("zone");
         int amount = Prefs.Coach.AMOUNT.i();   // 0 few, 1 normal, 2 lots
-        if (topic == T_MECH && !liveTip(key, amount)) return;   // with Few, per-hit stat tips go to the after-fight "work on" instead
-        if (!vantage.hud.Hud.COACH.allows(family)) return;   // switched off on the Coach panel
+        int flags = danger || urgent ? K_DANGER : 0;
+        boolean once = counted || cooldownMs <= 0;
+        // not shown live (no room on screen, or switched off on the panel): still kept for the coach replay
+        if (topic == T_MECH && !liveTip(key, amount)) { keep(key, family, once, cooldownMs, topic, text, color, flags | K_HIDDEN); return; }
+        if (!vantage.hud.Hud.COACH.allows(family)) { keep(key, family, once, cooldownMs, topic, text, color, flags | K_HIDDEN); return; }
         if (topic == T_MECH && !zoneTip) {
             long min = urgent ? (amount == 0 ? 6000 : amount == 1 ? 5000 : 4000) : (amount == 0 ? 10000 : amount == 1 ? 7000 : 4500);
             cooldownMs = Math.max(cooldownMs, min);
             if (amount == 2 && !counted && cooldownMs > 15000) cooldownMs = 15000;   // Lots: no tip waits more than 15 s to come back
         }
         if (topic == T_MECH && !urgent && !zoneTip) {
-            if (now - lastMechAt < (amount == 0 ? 3000 : amount == 1 ? 2000 : 1200)) return;
-            int onScreen = 0;
-            for (Prompt p : PROMPTS) if (p.topic() == T_MECH && !p.family().equals(family)) onScreen++;
-            if (onScreen >= (amount == 0 ? 2 : 3)) return;
+            boolean room = now - lastMechAt >= (amount == 0 ? 3000 : amount == 1 ? 2000 : 1200);
+            if (room) {
+                int onScreen = 0;
+                for (Prompt p : PROMPTS) if (p.topic() == T_MECH && !p.family().equals(family)) onScreen++;
+                room = onScreen < (amount == 0 ? 2 : 3);
+            }
+            if (!room) { keep(key, family, once, cooldownMs, topic, text, color, flags | K_HIDDEN); return; }
         }
         if (topic == T_MECH && !zoneTip && !counted && cooldownMs > 0) {
             cooldownMs = (long) (cooldownMs * Math.min(Adapt.cooldownScale(family), amount == 2 ? 1.5 : 3));
             // you've got this one: Few shows it 1 time in 3, Normal 1 in 2, Lots every time
-            if (!urgent && amount < 2 && Adapt.mastered(family) && (++masteredSkips % (amount == 0 ? 3 : 2)) != 0) return;
+            if (!urgent && amount < 2 && Adapt.mastered(family) && (++masteredSkips % (amount == 0 ? 3 : 2)) != 0) {
+                keep(key, family, once, cooldownMs, topic, text, color, flags | K_HIDDEN);
+                return;
+            }
         }
         if (counted || cooldownMs <= 0) {
             // a count prompt (2nd heal, 3rd pop) shows once per count, replacing the last one rather than stacking
@@ -275,11 +338,9 @@ public final class Coach {
         long life = vantage.hud.Hud.COACH.tipMs();
         PROMPTS.addFirst(new Prompt(text, color, now, topic, topic == T_REVIEW ? Math.max(12000, life * 2) : life, family));
         if ((topic == T_MECH || topic == T_READS) && !zoneTip) lastTipAt = now;
-        if (topic != T_REVIEW && FightTracker.active() && TIP_T.size() < 200) {   // kept for the coach replay
-            TIP_T.add((int) (now - FightTracker.start));
-            TIP_TEXT.add(text);
-            TIP_COL.add(color);
-        }
+        KEPT_ONCE.remove(key);
+        KEPT_AT.remove(family);
+        keep(key, family, once, cooldownMs, topic, text, color, flags);   // shown live: kept for the coach replay
         if (topic == T_MECH) {
             lastMechAt = now;
             Adapt.shown(family, momentum());
@@ -736,6 +797,21 @@ public final class Coach {
         TIP_T.clear();
         TIP_TEXT.clear();
         TIP_COL.clear();
+        TIP_KIND.clear();
+        TIP_FAM.clear();
+        KEPT_AT.clear();
+        KEPT_ONCE.clear();
+        // what the coach said in the run-up (engage checks, reads), at the start of the replay
+        long nowStart = System.currentTimeMillis();
+        for (Kept k : BEFORE) {
+            if (nowStart - k.at() > 10000) continue;
+            TIP_T.add(0);
+            TIP_TEXT.add(k.text());
+            TIP_COL.add(k.color());
+            TIP_KIND.add(k.kind() | K_BEFORE);
+            TIP_FAM.add(k.family());
+        }
+        BEFORE.clear();
         startArmorPct = myArmorPct;
         edgeWarnedThisFight = backOffWarned = chaseWarned = habitWarned = false;
         backOffAt = 0;
@@ -1739,6 +1815,8 @@ public final class Coach {
             r.tipT = TIP_T.stream().mapToInt(Integer::intValue).toArray();
             r.tipColor = TIP_COL.stream().mapToInt(Integer::intValue).toArray();
             r.tipText = TIP_TEXT.toArray(new String[0]);
+            r.tipKind = TIP_KIND.stream().mapToInt(Integer::intValue).toArray();
+            r.tipFam = TIP_FAM.toArray(new String[0]);
         }
         Adapt.save();
         if (r.result == FightRecord.ENDED) return null;
@@ -1764,9 +1842,13 @@ public final class Coach {
         boolean won = r.result == FightRecord.WIN;
         say("workon:" + System.currentTimeMillis(), 0, T_REVIEW, (won ? "Won. " : "") + "Work on: " + work, won ? Theme.GOOD : Theme.accent(), false);
         Mc.chat(Component.literal("\u00a75[Vantage Coach] " + (won ? "\u00a7aWon vs \u00a7f" + r.opponent + "\u00a7a. " : "")
-                + "\u00a7bWork on: \u00a7f" + work));
-        if (mode().covers(T_MECH)) Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a77" + breakdown(r)));
+                + "\u00a7bWork on: \u00a7f" + work + (r.has3d() ? " \u00a78(/vantage coach to watch it coached)" : "")));
+        if (mode().covers(T_MECH)) {
+            r.breakdown = breakdown(r);
+            Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a77" + r.breakdown));
+        }
         String prof = Profile.afterFight(r);
+        r.profileLine = prof;
         if (prof != null) Mc.chat(Component.literal("\u00a75[Vantage Coach] \u00a7d" + prof));
     }
 
@@ -1844,7 +1926,7 @@ public final class Coach {
         if (!Prefs.Coach.REVIEW.on()) return;
         say("review:" + lastReviewAt, 0, T_REVIEW, "Why you lost: " + why, Theme.WARN, false);
         Mc.chat(Component.literal("§5[Vantage Coach] §eWhy you lost" + (r != null ? " vs §f" + r.opponent + "§e" : "")
-                + ": §f" + why + (r != null && r.has3d() ? " §8(watch it back in Fight Logs)" : "")));
+                + ": §f" + why + (r != null && r.has3d() ? " §8(watch it coached: Coach Replays in the menu, or /vantage coach)" : "")));
     }
 
     /** Seconds before now of the oldest history entry matching, or -1. */

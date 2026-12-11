@@ -11,7 +11,7 @@ import vantage.ui.Widgets;
 
 /** Live coaching: your gamemode, what the coach covers and has learned, and every coaching setting, in tabs. */
 public final class CoachPage extends Page {
-    private static final String[] TABS = {"Overview", "Techniques", "Advice", "Strategy", "Replays", "Settings"};
+    private static final String[] TABS = {"Overview", "Replays", "Techniques", "Advice", "Strategy", "Settings"};
     private static int tab;
     /** Advice groups shown open; the rest are folded to their heading. */
     private static final java.util.Set<String> OPEN = new java.util.HashSet<>();
@@ -49,14 +49,15 @@ public final class CoachPage extends Page {
 
     @Override public void build(MenuScreen s, Layout l) {
         CoachMode m = CoachMode.current();
-        gamemode(s, l, m);
+        // the tabs first, so Replays is never below the fold
         l.add(new Widgets.Chips(TABS, () -> tab, i -> { tab = i; s.requestRebuild(); }));
         l.gap(6);
+        gamemode(s, l, m);
         switch (tab) {
-            case 1 -> grouped(s, l, "Techniques", m.label + " · " + m.techniques.length, m.techniques, false);
-            case 2 -> grouped(s, l, "Advice", m.covers(Coach.T_MECH) ? "live, by distance and situation" : "what the coach tells you", m.advice, true);
-            case 3 -> grouped(s, l, "Strategy", "how to approach " + m.label, m.strategy, false);
-            case 4 -> replays(s, l, m);
+            case 1 -> replays(s, l, m);
+            case 2 -> grouped(s, l, "Techniques", m.label + " · " + m.techniques.length, m.techniques, false);
+            case 3 -> grouped(s, l, "Advice", m.covers(Coach.T_MECH) ? "live, by distance and situation" : "what the coach tells you", m.advice, true);
+            case 4 -> grouped(s, l, "Strategy", "how to approach " + m.label, m.strategy, false);
             case 5 -> settings(s, l, m);
             default -> overview(s, l, m);
         }
@@ -81,13 +82,27 @@ public final class CoachPage extends Page {
     private static void overview(MenuScreen s, Layout root, CoachMode m) {
         Layout[] c = cols(root, 2);
         Layout l = c[0];
+        // the coached replay of your latest fight, first thing on the page
+        vantage.data.FightRecord last = latestRecorded(m);
+        l.card("Coach replay", last == null ? "no recorded fights yet" : "your latest fight, talked through");
+        if (last == null) {
+            l.add(new Widgets.Note(() -> "Have a fight and watch it back here: every tip the coach gave, your mistakes and good plays, on the timeline."));
+        } else {
+            vantage.replay.CoachReplay cr = vantage.replay.CoachReplay.build(last);
+            l.add(new Widgets.ActionRow(last.resultText() + "  vs " + last.opponent, Theme.ago(last.start) + " · " + summary(cr), "Watch", true, () -> {
+                String why = vantage.replay.Replay3D.openCoached(last, s);
+                if (why != null) s.toast(why);
+            }));
+        }
+        l.add(new Widgets.ActionRow("All coach replays", "Your last 10 recorded fights, coached", "Open", false, () -> { tab = 1; s.requestRebuild(); }));
+        l.end();
+
         // what's live for this mode, and how much there is to read
         l.card("Coaching for " + m.label, m.techniques.length + " techniques · " + m.advice.length + " tips · " + m.strategy.length + " plans");
         l.add(new Widgets.Note(() -> "Live: " + covered(m) + "."));
-        l.add(new Widgets.ActionRow("Techniques", "What to practise in " + m.label + ", grouped", "Open", false, () -> { tab = 1; s.requestRebuild(); }));
-        l.add(new Widgets.ActionRow("Advice", "Every tip the coach can give, and when", "Open", false, () -> { tab = 2; s.requestRebuild(); }));
-        l.add(new Widgets.ActionRow("Strategy", "How to approach the mode", "Open", false, () -> { tab = 3; s.requestRebuild(); }));
-        l.add(new Widgets.ActionRow("Coach replays", "Watch your fights back with the coach talking you through them", "Open", false, () -> { tab = 4; s.requestRebuild(); }));
+        l.add(new Widgets.ActionRow("Techniques", "What to practise in " + m.label + ", grouped", "Open", false, () -> { tab = 2; s.requestRebuild(); }));
+        l.add(new Widgets.ActionRow("Advice", "Every tip the coach can give, and when", "Open", false, () -> { tab = 3; s.requestRebuild(); }));
+        l.add(new Widgets.ActionRow("Strategy", "How to approach the mode", "Open", false, () -> { tab = 4; s.requestRebuild(); }));
         l.end();
 
         // your profile in this kit, at a glance
@@ -145,27 +160,41 @@ public final class CoachPage extends Page {
         l.add(new Widgets.ActionRow("   " + mod.name + " settings", what, "Edit", false, () -> s.open(new ModulePage(mod))));
     }
 
+    /** The newest fight with a 3D recording, in this kit if there is one, or null. */
+    static vantage.data.FightRecord latestRecorded(CoachMode m) {
+        java.util.List<vantage.data.FightRecord> l = recorded(m, 1);
+        return l.isEmpty() ? null : l.get(0);
+    }
+
+    /** Up to max recent fights with a 3D recording, newest first: this kit's, or any kit's when it has none. */
+    static java.util.List<vantage.data.FightRecord> recorded(CoachMode m, int max) {
+        java.util.List<vantage.data.FightRecord> list = new java.util.ArrayList<>();
+        for (vantage.data.FightRecord f : vantage.coach.Profile.recent(m)) if (f.has3d() && list.size() < max) list.add(f);
+        if (list.isEmpty()) {
+            java.util.List<vantage.data.FightRecord> all = vantage.data.Store.fights();
+            for (vantage.data.FightRecord f : all) if (f.has3d()) list.add(f);
+            list.sort((a, b) -> Long.compare(b.start, a.start));
+            if (list.size() > max) list = new java.util.ArrayList<>(list.subList(0, max));
+        }
+        return list;
+    }
+
+    /** "2 mistakes · 3 good · 5 tips" for a coach replay. */
+    static String summary(vantage.replay.CoachReplay cr) {
+        int bad = cr.count(vantage.replay.CoachReplay.BAD), good = cr.count(vantage.replay.CoachReplay.GOOD), tips = cr.count(vantage.replay.CoachReplay.TIP);
+        return bad + (bad == 1 ? " mistake" : " mistakes") + " · " + good + " good" + (tips > 0 ? " · " + tips + (tips == 1 ? " coach tip" : " coach tips") : "");
+    }
+
     /** Your recent fights with a 3D recording, each opening the coach replay. */
-    private static void replays(MenuScreen s, Layout root, CoachMode m) {
+    static void replays(MenuScreen s, Layout root, CoachMode m) {
         Layout[] c = cols(root, 2);
         Layout l = c[0];
-        java.util.List<vantage.data.FightRecord> list = new java.util.ArrayList<>();
-        boolean kitOnly = true;
-        for (vantage.data.FightRecord f : vantage.coach.Profile.recent(m)) if (f.has3d() && list.size() < 10) list.add(f);
-        if (list.isEmpty()) {
-            // nothing in this kit yet: any fight with a 3D recording, newest first
-            kitOnly = false;
-            java.util.List<vantage.data.FightRecord> all = vantage.data.Store.fights();
-            for (int i = all.size() - 1; i >= 0 && list.size() < 10; i--) if (all.get(i).has3d()) list.add(all.get(i));
-            list.sort((a, b) -> Long.compare(b.start, a.start));
-        }
+        java.util.List<vantage.data.FightRecord> list = recorded(m, 10);
+        boolean kitOnly = !list.isEmpty() && vantage.coach.Profile.recent(m).contains(list.get(0));
         l.card("Coach replays", list.isEmpty() ? "no recorded fights yet" : (kitOnly ? m.label + " · " : "all kits · ") + "last " + list.size());
         if (list.isEmpty()) l.add(new Widgets.Note(() -> "Fights record for the 3D replay as you play. Have a fight and it shows up here."));
         for (vantage.data.FightRecord f : list) {
-            vantage.replay.CoachReplay cr = vantage.replay.CoachReplay.build(f);
-            int bad = cr.count(vantage.replay.CoachReplay.BAD), good = cr.count(vantage.replay.CoachReplay.GOOD), tips = cr.count(vantage.replay.CoachReplay.TIP);
-            String desc = Theme.ago(f.start) + " · " + bad + (bad == 1 ? " mistake" : " mistakes") + " · " + good + " good"
-                    + (tips > 0 ? " · " + tips + (tips == 1 ? " tip" : " tips") : "");
+            String desc = Theme.ago(f.start) + " · " + summary(vantage.replay.CoachReplay.build(f));
             l.add(new Widgets.ActionRow(f.resultText() + "  vs " + f.opponent, desc, "Watch", f == list.get(0), () -> {
                 String why = vantage.replay.Replay3D.openCoached(f, s);
                 if (why != null) s.toast(why);
@@ -175,14 +204,15 @@ public final class CoachPage extends Page {
 
         l = c[1];
         l.card("How it works", "the 3D replay, coached");
-        l.add(new Bullet("The coach goes through the fight's hits, misses and jump resets and marks the moments that mattered on the timeline: green for good plays, red for mistakes, blue for things to notice, and your accent colour for the tips it gave you live."));
+        l.add(new Bullet("The coach goes through the fight's hits, misses and jump resets and marks the moments that mattered on the timeline: green for good plays, red for mistakes, blue for things to notice, and your accent colour for coach tips."));
+        l.add(new Bullet("Everything the live coach does is in it, at the moment it happened: every live tip (technique, distance, jump resets, momentum, reads, edges, third players, back off), what it said before the fight started, tips it had no room to show on screen, whether you followed each tip, and the after-fight review (why you lost, work on, the numbers, your profile)."));
         l.add(new Bullet("As the replay reaches a moment, a card says what happened and what to do instead."));
         l.add(new Bullet("On key mistakes (getting comboed, crit out, swinging out of range, late jump resets) it pauses so you can look around. P carries on."));
         l.add(new Bullet("J and L jump to the previous and next moment. M turns pausing on or off. Every other replay key works as usual."));
         l.add(Widgets.option(Prefs.Coach.REPLAY_PAUSE));
         l.end();
         l.card("Fair play");
-        l.add(new Widgets.Note(() -> "It only uses what your client recorded in the fight: your hits and theirs, distances, your misses and resets. Tips are saved from fights from this version on."));
+        l.add(new Widgets.Note(() -> "It only uses what your client recorded in the fight: your hits and theirs, distances, your misses and resets. Live tips are saved from 1.3.2-beta.24 on; tip kinds, tips not shown on screen, followed tips and the full review from beta.28 on."));
         l.end();
         joinCols(root, c);
     }

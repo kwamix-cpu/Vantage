@@ -32,6 +32,12 @@ public final class FightsPage extends Page {
         if (why != null) s.toast(why);
     }
 
+    /** The 3D replay with the coach talking you through it. */
+    static void watchCoached(MenuScreen s, FightRecord f) {
+        String why = Replay3D.openCoached(f, s);
+        if (why != null) s.toast(why);
+    }
+
     /** Copies a link to this fight on the stats page. */
     static void page(MenuScreen s, FightRecord f) {
         if (vantage.share.ShareLinks.share(vantage.share.ShareLinks.fight(f), "Fight")) s.toast("Link copied. Paste it anywhere.");
@@ -138,7 +144,7 @@ public final class FightsPage extends Page {
 
     /** One fight: result, opponent, key stats, and replay buttons. */
     static final class FightRow extends Widget {
-        private static final int WIDE_BW = 40, SLIM_BW = 18;
+        private static final int WIDE_BW = 46, SLIM_BW = 18;
         final FightRecord f;
         final MenuScreen s;
         final boolean deletable;
@@ -156,7 +162,7 @@ public final class FightsPage extends Page {
 
         private int bw() { return slim() ? SLIM_BW : WIDE_BW; }
 
-        private int bx(int i) { return x + w - 6 - (2 - i) * (bw() + 3); }
+        private int bx(int i) { return x + w - 6 - (3 - i) * (bw() + 3); }
 
         @Override public void render(Ctx c) {
             Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
@@ -179,8 +185,9 @@ public final class FightsPage extends Page {
                         f.review != null && !f.review.isBlank() ? Theme.WARN : Theme.INFO);
             }
             Theme.right(c.g, c.font, Theme.ago(f.start), bx(0) - 6, y + 6, Theme.fade(Theme.DIM, 0.8f));
-            button(c, 0, "3D", Theme.Icon.PLAY, f.has3d());
-            button(c, 1, "Link", Theme.Icon.PAGE, true);
+            button(c, 0, "Coach", Theme.Icon.BULB, f.has3d());
+            button(c, 1, "3D", Theme.Icon.PLAY, f.has3d());
+            button(c, 2, "Link", Theme.Icon.PAGE, true);
         }
 
         private void button(Ctx c, int i, String text, Theme.Icon icon, boolean enabled) {
@@ -215,8 +222,9 @@ public final class FightsPage extends Page {
                 return true;
             }
             int by = y + 9, BW = bw();
-            if (Theme.inside(c.mx, c.my, bx(0), by, BW, 16) && f.has3d()) { clickSound(); watch3d(s, f); return true; }
-            if (Theme.inside(c.mx, c.my, bx(1), by, BW, 16)) { clickSound(); page(s, f); return true; }
+            if (Theme.inside(c.mx, c.my, bx(0), by, BW, 16) && f.has3d()) { clickSound(); watchCoached(s, f); return true; }
+            if (Theme.inside(c.mx, c.my, bx(1), by, BW, 16) && f.has3d()) { clickSound(); watch3d(s, f); return true; }
+            if (Theme.inside(c.mx, c.my, bx(2), by, BW, 16)) { clickSound(); page(s, f); return true; }
             return false;
         }
 
@@ -224,8 +232,10 @@ public final class FightsPage extends Page {
             int by = y + 9, BW = bw();
             if (Theme.inside(c.mx, c.my, x + 6, y + 5, 40, 12)) return "Click to correct the result (ended, win, loss)";
             if (Theme.inside(c.mx, c.my, bx(0), by, BW, 16))
+                return f.has3d() ? "Coach replay: the 3D replay with every coach tip, mistake and good play on the timeline" : "This fight was recorded before 3D replays existed";
+            if (Theme.inside(c.mx, c.my, bx(1), by, BW, 16))
                 return f.has3d() ? "Watch the fight in 3D, in the world" : "This fight was recorded before 3D replays existed";
-            if (Theme.inside(c.mx, c.my, bx(1), by, BW, 16)) return "Copy a link to this fight's stats page to send to friends";
+            if (Theme.inside(c.mx, c.my, bx(2), by, BW, 16)) return "Copy a link to this fight's stats page to send to friends";
             if (note(f) != null && c.my >= y + 30) {
                 String t = "";
                 if (f.review != null && !f.review.isBlank()) t += "Why you lost: " + f.review;

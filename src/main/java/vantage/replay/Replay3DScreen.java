@@ -248,14 +248,14 @@ public class Replay3DScreen extends VScreen {
             return;
         }
         CoachReplay.Moment m = c.moments.get(i);
-        java.util.List<String> lines = Theme.wrap(font, m.advice(), cw - 16);
+        java.util.List<String> lines = wrapParas(m.advice(), cw - 16);
         boolean paused = c.pausedOn == i && !r.playing;
         int h = 22 + lines.size() * 11 + (paused ? 13 : 0) + 14;
         Theme.glass(g, x, y, cw, h, Theme.BG);
         Theme.topEdge(g, x, y, cw, h, 2, m.col());
-        String kind = m.kind() == CoachReplay.GOOD ? "GOOD" : m.kind() == CoachReplay.BAD ? "MISTAKE" : m.kind() == CoachReplay.TIP ? "LIVE TIP" : "NOTE";
+        String kind = kindLabel(m);
         g.text(font, kind, x + 8, y + 7, m.col(), true);
-        String title = m.title() + "  " + Theme.clock(m.at());
+        String title = Theme.fit(font, m.title(), cw - 16 - Theme.width(font, kind + "  ") - Theme.width(font, "  " + Theme.clock(m.at()))) + "  " + Theme.clock(m.at());
         g.text(font, title, x + 8 + Theme.width(font, kind + "  "), y + 7, Theme.TEXT, true);
         int ly = y + 20;
         for (String line : lines) {
@@ -267,6 +267,38 @@ public class Replay3DScreen extends VScreen {
             ly += 13;
         }
         g.text(font, keys, x + 8, ly + 2, Theme.DIM, true);
+        // what else happened at the same moment, so no feedback hides behind another card
+        int cy = y + h + 4;
+        for (int j : c.alongside(i)) {
+            CoachReplay.Moment o = c.moments.get(j);
+            java.util.List<String> ol = wrapParas(o.advice(), cw - 16);
+            if (ol.size() > 3) ol = ol.subList(0, 3);
+            int oh = 20 + ol.size() * 11;
+            if (cy + oh > vh - 60) break;
+            Theme.glass(g, x, cy, cw, oh, Theme.BG);
+            Theme.topEdge(g, x, cy, cw, oh, 1, o.col());
+            String ok = kindLabel(o);
+            g.text(font, ok, x + 8, cy + 6, o.col(), true);
+            g.text(font, Theme.fit(font, o.title(), cw - 16 - Theme.width(font, ok + "  ")), x + 8 + Theme.width(font, ok + "  "), cy + 6, Theme.TEXT, true);
+            int oy = cy + 18;
+            for (String line : ol) {
+                g.text(font, line, x + 8, oy, Theme.LABEL, true);
+                oy += 11;
+            }
+            cy += oh + 4;
+        }
+    }
+
+    private static String kindLabel(CoachReplay.Moment m) {
+        if (m.kind() == CoachReplay.TIP) return m.title().startsWith("Coach noticed") ? "COACH" : "LIVE TIP";
+        return m.kind() == CoachReplay.GOOD ? "GOOD" : m.kind() == CoachReplay.BAD ? "MISTAKE" : "NOTE";
+    }
+
+    /** Wraps text that may hold several paragraphs (split on new lines). */
+    private java.util.List<String> wrapParas(String text, int w) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String p : text.split("\n")) out.addAll(Theme.wrap(font, p, w));
+        return out;
     }
 
     /** J / L: the previous or next coach moment, paused there. */
