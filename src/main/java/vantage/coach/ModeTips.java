@@ -14,25 +14,25 @@ final class ModeTips {
 
     /** Melee basics that apply in every mode with sword or axe fights. */
     private static final String[] MELEE_TECH = {
-            "Melee basics|W-tap: let go of W for a moment after each hit so the next one is a sprint hit.",
-            "Melee basics|S-tap: tap S after your hit to make space when they rush you.",
-            "Melee basics|Jump reset: jump the moment their hit lands to take less knockback.",
+            "@SPRINT Melee basics|W-tap: let go of W for a moment after each hit so the next one is a sprint hit.",
+            "@SPRINT Melee basics|S-tap: tap S after your hit to make space when they rush you.",
+            "@RESETS Melee basics|Jump reset: jump the moment their hit lands to take less knockback.",
             "Melee basics|Crit: jump and hit on the way down for 50% more damage.",
             "Melee basics|3-block hit: hit at the very edge of reach as they step in.",
-            "Melee basics|Deflect: sprint-hit right after they hit you; you recover first.",
+            "@KNOCKBACK Melee basics|Deflect: sprint-hit right after they hit you; you recover first.",
             "Melee basics|Strafe: move sideways while you fight so their aim has to work.",
             "Melee basics|Hit select: swing on time, not as fast as you can click."};
     private static final String[] MELEE_ADVICE = {
-            "Melee|Hit first, then w-tap: the first hit of an exchange decides most trades.",
+            "@SPRINT Melee|Hit first, then w-tap: the first hit of an exchange decides most trades.",
             "Melee|They hit last: hit right after their next hit, not into it.",
             "Melee|Equal momentum coming in: swing a hair after they do.",
-            "Melee|Getting comboed: jump reset, hold S, strafe out of their line.",
-            "Melee|They crit you a lot: deflect, or s-tap as they jump so the crit lands short.",
+            "@RESETS Melee|Getting comboed: jump reset, hold S, strafe out of their line.",
+            "@KNOCKBACK Melee|They crit you a lot: deflect, or s-tap as they jump so the crit lands short.",
             "Melee|Swinging out of range: wait for them to step in.",
             "Melee|Too close: back out to about 3 blocks.",
             "Melee|They whiff: punish it with a sprint hit.",
             "Melee|Let the cooldown fill: one full hit beats two early ones.",
-            "Melee|Keep moving in when hit: standing still takes more knockback."};
+            "@KNOCKBACK Melee|Keep moving in when hit: standing still takes more knockback."};
 
 
     // ------------------------------------------------------------------ shields (Axe, UHC, SMP, Dia SMP)
@@ -158,7 +158,8 @@ final class ModeTips {
     /** Modes with webs, lava, water and golden apples: UHC, SMP and Dia SMP. */
     static boolean util(String mode) { return mode.equals("UHC") || mode.equals("SMP") || mode.equals("DIA_SMP"); }
 
-    static boolean melee(String mode) { return !mode.equals("CRYSTAL") && !mode.equals("SWORD"); }
+    /** Shared melee basics: every kit with melee trades except Sword (which has its own). Mace kits fight from the air. */
+    static boolean melee(String mode) { return !mode.equals("CRYSTAL") && !mode.equals("SWORD") && !mode.equals("MACE") && !mode.equals("SPEAR_MACE"); }
 
     static String[] join(String[] a, String[] b) {
         List<String> l = new ArrayList<>(Arrays.asList(a));

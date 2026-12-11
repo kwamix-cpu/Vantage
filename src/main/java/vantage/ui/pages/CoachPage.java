@@ -57,9 +57,9 @@ public final class CoachPage extends Page {
         gamemode(s, l, m);
         switch (tab) {
             case 1 -> replays(s, l, m);
-            case 2 -> grouped(s, l, "Techniques", m.label + " · " + m.techniques.length, m.techniques, false);
-            case 3 -> grouped(s, l, "Advice", m.covers(Coach.T_MECH) ? "live, by distance and situation" : "what the coach tells you", m.advice, true);
-            case 4 -> grouped(s, l, "Strategy", "how to approach " + m.label, m.strategy, false);
+            case 2 -> grouped(s, l, "Techniques", m.label + " · " + m.techniques().length, m.techniques(), false);
+            case 3 -> grouped(s, l, "Advice", m.covers(Coach.T_MECH) ? "live, by distance and situation" : "what the coach tells you", m.advice(), true);
+            case 4 -> grouped(s, l, "Strategy", "how to approach " + m.label, m.strategy(), false);
             case 5 -> settings(s, l, m);
             default -> overview(s, l, m);
         }
@@ -106,7 +106,7 @@ public final class CoachPage extends Page {
         l.end();
 
         // what's live for this mode, and how much there is to read
-        l.card("Coaching for " + m.label, m.techniques.length + " techniques · " + m.advice.length + " tips · " + m.strategy.length + " plans");
+        l.card("Coaching for " + m.label, m.techniques().length + " techniques · " + m.advice().length + " tips · " + m.strategy().length + " plans");
         l.add(new Widgets.Note(() -> "Live: " + covered(m) + "."));
         l.add(new Widgets.ActionRow("Techniques", "What to practise in " + m.label + ", grouped", "Open", false, () -> { tab = 2; s.requestRebuild(); }));
         l.add(new Widgets.ActionRow("Advice", "Every tip the coach can give, and when", "Open", false, () -> { tab = 3; s.requestRebuild(); }));

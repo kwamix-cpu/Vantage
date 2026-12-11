@@ -294,6 +294,7 @@ public final class Coach {
         if (!topicOn(topic)) return;
         long now = System.currentTimeMillis();
         String family = key.replaceAll(":\\d+$", "");
+        if (!Kit.fits(family, mode())) return;   // only coaching that fits this kit (Kit matrix)
         boolean counted = !family.equals(key);
         boolean urgent = key.startsWith("urgent:");
         boolean zoneTip = key.equals("zone");
@@ -445,6 +446,11 @@ public final class Coach {
     }
 
     public static CoachMode mode() { return CoachMode.current(); }
+
+    /** Does the current kit score this Profile skill? (Kit matrix, 1.3.3-beta.13.) */
+    private static boolean k(int skill) { return Kit.has(skill, mode()); }
+
+    private static boolean melee() { return Kit.melee(mode()); }
 
     private static void readInventory(Player me) {
         int g = 0, p = 0, s = 0, e = 0, tot = 0;
@@ -970,9 +976,9 @@ public final class Coach {
     private static String pickAdvice(CoachMode m, String[] groups) {
         List<String> fits = new ArrayList<>();
         if (groups == null) {
-            for (String a : m.advice) if (!QUIET_SHOWN.contains(a)) fits.add(a);
+            for (String a : m.advice()) if (!QUIET_SHOWN.contains(a)) fits.add(a);
         } else {
-            for (String g : groups) for (String a : m.advice) if (a.startsWith(g + "|") && !QUIET_SHOWN.contains(a)) fits.add(a);
+            for (String g : groups) for (String a : m.advice()) if (a.startsWith(g + "|") && !QUIET_SHOWN.contains(a)) fits.add(a);
         }
         return fits.isEmpty() ? null : fits.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(fits.size()));
     }
@@ -1403,17 +1409,18 @@ public final class Coach {
         p.add("hits " + r.hitsDealt + "-" + r.taken);
         if (r.swings > 0) p.add("accuracy " + r.hitsDealt * 100 / r.swings + "%");
         int ex = exchangesWon + exchangesLost;
-        if (ex > 0) p.add("first hits " + exchangesWon + "/" + ex);
+        boolean mel = melee();
+        if (mel && ex > 0) p.add("first hits " + exchangesWon + "/" + ex);
         int sp = closeTicks + goodTicks + farTicks;
-        if (sp > 0) p.add("in range " + goodTicks * 100 / sp + "%, too close " + closeTicks * 100 / sp + "%");
-        if (r.hitsDealt > 0) p.add("crits " + r.crits + ", sprint hits " + r.sprints + ", 3-block " + r.threeBlock);
-        p.add("best combo " + r.bestCombo + ", theirs " + maxOppCombo);
-        if (r.resetsTried > 0) p.add("resets " + r.resetsOk + "/" + r.resetsTried);
-        if (oppResetChances > 0) p.add("their resets " + oppJumpResets + "/" + oppResetChances);
-        if (deflects > 0 || oppCrits > 0) p.add("deflects " + deflects + ", their crits " + oppCrits);
-        if (kbN > 0) p.add(String.format("they take %.1f blocks of KB", Math.max(0, kbSum / kbN)));
+        if (mel && sp > 0) p.add("in range " + goodTicks * 100 / sp + "%, too close " + closeTicks * 100 / sp + "%");
+        if (r.hitsDealt > 0 && k(Profile.CRITS)) p.add("crits " + r.crits + (k(Profile.SPRINT) ? ", sprint hits " + r.sprints : "") + (mel ? ", 3-block " + r.threeBlock : ""));
+        if (k(Profile.COMBOS)) p.add("best combo " + r.bestCombo + ", theirs " + maxOppCombo);
+        if (k(Profile.RESETS) && r.resetsTried > 0) p.add("resets " + r.resetsOk + "/" + r.resetsTried);
+        if (k(Profile.RESETS) && oppResetChances > 0) p.add("their resets " + oppJumpResets + "/" + oppResetChances);
+        if (mel && (deflects > 0 || oppCrits > 0)) p.add("deflects " + deflects + ", their crits " + oppCrits);
+        if (k(Profile.KNOCKBACK) && kbN > 0) p.add(String.format("they take %.1f blocks of KB", Math.max(0, kbSum / kbN)));
         if (r.taken > 0) p.add(String.format("HP lost %.1f \u2764 (%.1f a hit), lowest %.1f \u2764", r.damageTaken / 2.0, r.damageTaken / 2.0 / r.taken, minHp / 2.0));
-        if (autopilotSwings > 0) p.add("autopilot swings " + autopilotSwings);
+        if (mel && autopilotSwings > 0) p.add("autopilot swings " + autopilotSwings);
         ShieldCoach.breakdown(p);
         GuideCoach.breakdown(p);
         return String.join(" | ", p);
@@ -1422,15 +1429,15 @@ public final class Coach {
     /** What went well, so the "work on" isn't only the bad parts. */
     static String strength(FightRecord r) {
         int hits = r.hitsDealt, ex = exchangesWon + exchangesLost, sp = closeTicks + goodTicks + farTicks;
-        if (r.bestCombo >= 5) return r.bestCombo + "-hit combo";
-        if (deflects >= 3) return "deflections (" + deflects + ")";
-        if (ex >= 4 && exchangesWon * 100 / ex >= 65) return "first hits (" + exchangesWon + "/" + ex + ")";
-        if (r.resetsTried >= 4 && r.resetsOk * 100 / r.resetsTried >= 70) return "jump reset timing (" + r.resetsOk + "/" + r.resetsTried + ")";
-        if (hits >= 6 && r.crits * 100 / hits >= 30) return "crits (" + r.crits + "/" + hits + ")";
-        if (r.swings >= 8 && hits * 100 / r.swings >= 75) return "accuracy (" + hits * 100 / r.swings + "%)";
-        if (hits >= 4 && r.threeBlock * 100 / hits >= 40) return "3-block hits (" + r.threeBlock + ")";
-        if (sp >= 100 && goodTicks * 100 / sp >= 60) return "spacing (" + goodTicks * 100 / sp + "% in range)";
-        if (behindHitBack >= 3 && behindHitBack > behindHitAgain) return "hitting back after their hit (" + behindHitBack + ")";
+        if (k(Profile.COMBOS) && r.bestCombo >= 5) return r.bestCombo + "-hit combo";
+        if (k(Profile.KNOCKBACK) && deflects >= 3) return "deflections (" + deflects + ")";
+        if (melee() && ex >= 4 && exchangesWon * 100 / ex >= 65) return "first hits (" + exchangesWon + "/" + ex + ")";
+        if (k(Profile.RESETS) && r.resetsTried >= 4 && r.resetsOk * 100 / r.resetsTried >= 70) return "jump reset timing (" + r.resetsOk + "/" + r.resetsTried + ")";
+        if (k(Profile.CRITS) && hits >= 6 && r.crits * 100 / hits >= 30) return "crits (" + r.crits + "/" + hits + ")";
+        if (k(Profile.AIM) && r.swings >= 8 && hits * 100 / r.swings >= 75) return "accuracy (" + hits * 100 / r.swings + "%)";
+        if (k(Profile.SPACING) && hits >= 4 && r.threeBlock * 100 / hits >= 40) return "3-block hits (" + r.threeBlock + ")";
+        if (k(Profile.SPACING) && sp >= 100 && goodTicks * 100 / sp >= 60) return "spacing (" + goodTicks * 100 / sp + "% in range)";
+        if (melee() && behindHitBack >= 3 && behindHitBack > behindHitAgain) return "hitting back after their hit (" + behindHitBack + ")";
         return null;
     }
 
@@ -1900,43 +1907,43 @@ public final class Coach {
         if (m.has(CoachMode.Flag.SHIELD) || m.has(CoachMode.Flag.UTIL) || m.has(CoachMode.Flag.GAP)) ShieldCoach.workOn(out, r);
         GuideCoach.workOn(out);
         if (m.covers(T_MECH)) {
-            if (maxOppCombo >= 4) out.add("escaping combos (they hit you " + maxOppCombo + " times in a row): jump reset, hold S, strafe out");
-            if (oppCrits >= 3) out.add("not getting crit (" + oppCrits + " of their hits were crits): s-tap or uppercut as they jump");
-            if (r.taken >= 4 && r.resetsTried == 0) out.add("jump resets (none in " + r.taken + " hits taken)");
-            else if (r.resetsTried >= 3 && r.resetsOk * 2 < r.resetsTried) out.add("jump reset timing (" + r.resetsOk + "/" + r.resetsTried + " on time)");
-            if (swings >= 8 && hits * 100 / swings < 55) out.add("accuracy (" + hits * 100 / swings + "%): hit select and track their chest");
-            if (r.overReach >= 3) out.add("waiting for range (" + r.overReach + " swings out of reach)");
-            if (hits >= 6 && r.reachAvg > 0 && r.reachAvg < 2.6) out.add(String.format("spacing: your hits landed at %.2f, aim for about 3", r.reachAvg));
-            if (hits >= 8 && r.bestCombo <= 2) out.add("starting combos (best was " + r.bestCombo + "): hit first, then w-tap");
+            if (k(Profile.KNOCKBACK) && maxOppCombo >= 4) out.add("escaping combos (they hit you " + maxOppCombo + " times in a row): jump reset, hold S, strafe out");
+            if (melee() && oppCrits >= 3) out.add("not getting crit (" + oppCrits + " of their hits were crits): s-tap or uppercut as they jump");
+            if (k(Profile.RESETS) && r.taken >= 4 && r.resetsTried == 0) out.add("jump resets (none in " + r.taken + " hits taken)");
+            else if (k(Profile.RESETS) && r.resetsTried >= 3 && r.resetsOk * 2 < r.resetsTried) out.add("jump reset timing (" + r.resetsOk + "/" + r.resetsTried + " on time)");
+            if (k(Profile.AIM) && swings >= 8 && hits * 100 / swings < 55) out.add("accuracy (" + hits * 100 / swings + "%): hit select and track their chest");
+            if (k(Profile.SPACING) && r.overReach >= 3) out.add("waiting for range (" + r.overReach + " swings out of reach)");
+            if (k(Profile.SPACING) && hits >= 6 && r.reachAvg > 0 && r.reachAvg < 2.6) out.add(String.format("spacing: your hits landed at %.2f, aim for about 3", r.reachAvg));
+            if (k(Profile.COMBOS) && hits >= 8 && r.bestCombo <= 2) out.add("starting combos (best was " + r.bestCombo + "): hit first, then w-tap");
             else if (combosBroken + combosDropped >= 2) out.add("holding combos (" + (combosBroken + combosDropped) + " lost): w-tap each hit, sprint back in");
-            if (hits >= 8 && r.sprints * 100 / hits < 40) out.add("w-tapping (" + r.sprints + "/" + hits + " sprint hits)");
-            if (hits >= 8 && r.crits == 0) out.add("crits (none landed): jump-hit on free hits");
-            if (airHitsTaken >= 2) out.add("not jumping into hits (" + airHitsTaken + " taken in the air)");
-            if (hits >= 6 && r.threeBlock == 0) out.add("3-block hits (none): hit at the edge of reach as they step in");
-            if (oppResetChances >= 5 && oppJumpResets * 100 / oppResetChances >= 40 && r.intervalAvg > 0 && r.intervalAvg < 550)
+            if (k(Profile.SPRINT) && hits >= 8 && r.sprints * 100 / hits < 40) out.add("w-tapping (" + r.sprints + "/" + hits + " sprint hits)");
+            if (k(Profile.CRITS) && hits >= 8 && r.crits == 0) out.add("crits (none landed): jump-hit on free hits");
+            if (k(Profile.KNOCKBACK) && airHitsTaken >= 2) out.add("not jumping into hits (" + airHitsTaken + " taken in the air)");
+            if (k(Profile.SPACING) && hits >= 6 && r.threeBlock == 0) out.add("3-block hits (none): hit at the edge of reach as they step in");
+            if (k(Profile.COMBOS) && oppResetChances >= 5 && oppJumpResets * 100 / oppResetChances >= 40 && r.intervalAvg > 0 && r.intervalAvg < 550)
                 out.add("adapting to their jump resets (" + oppJumpResets + "/" + oppResetChances + "): delay your hits until they land");
-            if (aimMisses >= 4) out.add("aim tracking (" + aimMisses + " misses while they were in range)");
-            if (knockOutOfRange >= 2) out.add("sprint cuts (your knockback sent them out of range " + knockOutOfRange + " times)");
+            if (k(Profile.AIM) && aimMisses >= 4) out.add("aim tracking (" + aimMisses + " misses while they were in range)");
+            if (k(Profile.SPRINT) && knockOutOfRange >= 2) out.add("sprint cuts (your knockback sent them out of range " + knockOutOfRange + " times)");
             String skipped = Adapt.ignoredLine();
             if (skipped != null) out.add(skipped);
-            if (autopilotSwings >= 3) out.add("reading momentum (" + autopilotSwings + " autopilot swings after their hit knocked you out of range)");
-            if (behindHitAgain >= 3 && behindHitAgain > behindHitBack) out.add("hitting after their hit (" + behindHitAgain + " times they hit you twice in a row): swing right after theirs lands");
-            if (r.taken >= 4 && r.damageTaken / r.taken > 3.0) out.add(String.format("taking big hits (%.1f \u2764 a hit): don't trade into crits, space and deflect", r.damageTaken / 2.0 / r.taken));
+            if (melee() && autopilotSwings >= 3) out.add("reading momentum (" + autopilotSwings + " autopilot swings after their hit knocked you out of range)");
+            if (melee() && behindHitAgain >= 3 && behindHitAgain > behindHitBack) out.add("hitting after their hit (" + behindHitAgain + " times they hit you twice in a row): swing right after theirs lands");
+            if (melee() && r.taken >= 4 && r.damageTaken / r.taken > 3.0) out.add(String.format("taking big hits (%.1f \u2764 a hit): don't trade into crits, space and deflect", r.damageTaken / 2.0 / r.taken));
             if (r.result == FightRecord.WIN && minHp <= 4) out.add(String.format("closing out fights (you won on %.1f \u2764): play safe once you're ahead", minHp / 2.0));
             int spT = closeTicks + goodTicks + farTicks;
-            if (spT >= 100 && closeTicks * 100 / spT >= 35) out.add("spacing (" + closeTicks * 100 / spT + "% of the fight too close): back out to about 3 blocks");
-            if (oppCrits >= 3 && deflects == 0) out.add("deflecting their crits (" + oppCrits + " crits, no deflections)");
-            if (fallingTotal >= 3) out.add("knockback timing (" + fallingTotal + " sprint hits on falling players): wait until they land or rise");
-            if (flyoutTotal >= 2) out.add("holding combos when they fly out (" + flyoutTotal + "): sprint sweep or lunge");
-            if (slowTotal + strafeTotal >= 4) out.add("momentum when hit (" + (slowTotal + strafeTotal) + " hits taken standing or strafing): keep moving in");
-            if (risingTotal >= 3) out.add("jump timing (" + risingTotal + " hits taken while rising)");
-            if (earlyResets >= 3) out.add("jump reset timing (" + earlyResets + " early): jump on impact, don't spam");
-            if (weakHits >= 3) out.add("hit timing (" + weakHits + " hits before your sword recharged): let the cooldown fill");
+            if (k(Profile.SPACING) && spT >= 100 && closeTicks * 100 / spT >= 35) out.add("spacing (" + closeTicks * 100 / spT + "% of the fight too close): back out to about 3 blocks");
+            if (k(Profile.KNOCKBACK) && oppCrits >= 3 && deflects == 0) out.add("deflecting their crits (" + oppCrits + " crits, no deflections)");
+            if (k(Profile.KNOCKBACK) && fallingTotal >= 3) out.add("knockback timing (" + fallingTotal + " sprint hits on falling players): wait until they land or rise");
+            if (k(Profile.COMBOS) && flyoutTotal >= 2) out.add("holding combos when they fly out (" + flyoutTotal + "): sprint sweep or lunge");
+            if (k(Profile.KNOCKBACK) && slowTotal + strafeTotal >= 4) out.add("momentum when hit (" + (slowTotal + strafeTotal) + " hits taken standing or strafing): keep moving in");
+            if (k(Profile.KNOCKBACK) && risingTotal >= 3) out.add("jump timing (" + risingTotal + " hits taken while rising)");
+            if (k(Profile.RESETS) && earlyResets >= 3) out.add("jump reset timing (" + earlyResets + " early): jump on impact, don't spam");
+            if (melee() && weakHits >= 3) out.add("hit timing (" + weakHits + " hits before your sword recharged): let the cooldown fill");
             int ex = exchangesWon + exchangesLost;
-            if (ex >= 4 && exchangesLost * 100 / ex >= 60) out.add("first hits (they won " + exchangesLost + " of " + ex + " exchanges): wait at 3.2 and let them step in");
-            if (oppResetChances >= 4 && oppJumpResets * 100 / oppResetChances >= 40 && groundedComboHits > airComboHits * 2 && groundedComboHits >= 3)
+            if (melee() && ex >= 4 && exchangesLost * 100 / ex >= 60) out.add("first hits (they won " + exchangesLost + " of " + ex + " exchanges): wait at 3.2 and let them step in");
+            if (k(Profile.COMBOS) && oppResetChances >= 4 && oppJumpResets * 100 / oppResetChances >= 40 && groundedComboHits > airComboHits * 2 && groundedComboHits >= 3)
                 out.add("delay combos (" + groundedComboHits + " combo hits landed on the ground, where they could reset)");
-            if (r.intervalAvg > 750 && hits >= 6) out.add("faster follow-ups (" + r.intervalAvg + " ms between hits): double hits");
+            if (k(Profile.COMBOS) && r.intervalAvg > 750 && hits >= 6) out.add("faster follow-ups (" + r.intervalAvg + " ms between hits): double hits");
         } else {
             Reads rd = reads(FightTracker.target());
             if (m.heals() && rd != null && rd.fightHeals() >= 2 && myHealsUsed == 0) out.add("healing between exchanges (they healed " + rd.fightHeals() + "x, you didn't)");
@@ -1945,12 +1952,12 @@ public final class Coach {
             if (maxChase > 24) out.add("not over-chasing (" + Math.round(maxChase) + " blocks)");
             if (thirdName != null) out.add("watching for third players (" + thirdName + " joined)");
             if (edgeWarnedThisFight) out.add("keeping fights off edges");
-            if (swings >= 8 && hits * 100 / swings < 55) out.add("accuracy (" + hits * 100 / swings + "%)");
-            if (r.taken >= 4 && r.resetsTried == 0) out.add("jump resets (none in " + r.taken + " hits taken)");
+            if (k(Profile.AIM) && swings >= 8 && hits * 100 / swings < 55) out.add("accuracy (" + hits * 100 / swings + "%)");
+            if (k(Profile.RESETS) && r.taken >= 4 && r.resetsTried == 0) out.add("jump resets (none in " + r.taken + " hits taken)");
         }
         if (out.isEmpty()) {
             if (r.result != FightRecord.WIN) return null;
-            return "nothing stood out. Keep it up" + (r.bestCombo >= 4 ? ": your " + r.bestCombo + "-hit combo was the difference." : ".");
+            return "nothing stood out. Keep it up" + (k(Profile.COMBOS) && r.bestCombo >= 4 ? ": your " + r.bestCombo + "-hit combo was the difference." : ".");
         }
         String st = m.covers(T_MECH) ? strength(r) : null;
         String tail = st == null ? "" : " Strong: " + st + ".";
@@ -2034,32 +2041,32 @@ public final class Coach {
         // 6c. sword mechanics
         if (r != null && mode().covers(T_MECH)) {
             int total = closeTicks + goodTicks + farTicks;
-            if (total > 40 && closeTicks * 100 / total >= 45) {
+            if (k(Profile.SPACING) && total > 40 && closeTicks * 100 / total >= 45) {
                 reasons.add("you spent " + closeTicks * 100 / total + "% of the fight inside " + SPACE_CLOSE + " blocks. Keep about 3 blocks and make them come to you.");
             }
-            if (r.oppReachN >= 3 && r.oppReachAvg - r.reachAvg > 0.25) {
+            if (k(Profile.SPACING) && r.oppReachN >= 3 && r.oppReachAvg - r.reachAvg > 0.25) {
                 reasons.add(String.format("they out-reached you (%.2f vs %.2f). Space so they whiff first.", r.oppReachAvg, r.reachAvg));
             }
-            if (r.taken >= 4 && r.resetsTried == 0) {
+            if (k(Profile.RESETS) && r.taken >= 4 && r.resetsTried == 0) {
                 reasons.add("you took " + r.taken + " hits and never jump reset. Jump as you're hit to cut knockback.");
-            } else if (lateResets + earlyResets >= 2 && lateResets + earlyResets > r.resetsOk) {
+            } else if (k(Profile.RESETS) && lateResets + earlyResets >= 2 && lateResets + earlyResets > r.resetsOk) {
                 reasons.add("your jump resets were off (" + lateResets + " late, " + earlyResets + " early). Jump the moment the hit lands.");
             }
-            if (r.bestCombo <= 2 && r.hitsDealt >= 8) {
+            if (k(Profile.COMBOS) && r.bestCombo <= 2 && r.hitsDealt >= 8) {
                 reasons.add("you never strung more than " + r.bestCombo + " hits together. Hit first and w-tap to start combos instead of trading.");
-            } else if (combosBroken + combosDropped >= 2) {
+            } else if (k(Profile.COMBOS) && combosBroken + combosDropped >= 2) {
                 reasons.add("you lost " + (combosBroken + combosDropped) + " combos (" + combosBroken + " broken by their hit, " + combosDropped
                         + " let go). Keep w-tapping and stay in range to hold them.");
             }
-            if (oppCrits >= 4 && oppCrits * 2 >= r.taken) {
+            if (melee() && oppCrits >= 4 && oppCrits * 2 >= r.taken) {
                 reasons.add(oppCrits + " of their " + r.taken + " hits were crits. Back out with S as they jump in, or hit them first while they're in the air.");
             }
-            if (oppResetChances >= 5 && oppJumpResets * 100 / oppResetChances >= 40) {
+            if (k(Profile.COMBOS) && oppResetChances >= 5 && oppJumpResets * 100 / oppResetChances >= 40) {
                 reasons.add("they jump reset " + oppJumpResets + " of your " + oppResetChances + " hits"
                         + (oppJumpResets > 0 && oppResetTimingSum / (double) oppJumpResets <= 1.5 ? ", well timed" : "")
                         + ". Delay your hits until they've jumped, or win with spacing instead of trades.");
             }
-            if (momentumLow <= -4) {
+            if (k(Profile.KNOCKBACK) && momentumLow <= -4) {
                 reasons.add("they strung " + Math.max(-momentumLow, maxOppCombo) + " hits together on you. Jump reset, hold S and strafe out of a combo instead of swinging back into it.");
             }
         }
@@ -2069,7 +2076,7 @@ public final class Coach {
         if (r != null) GuideCoach.review(reasons);
 
         // 7. high ground
-        if (r != null && fightTicks > 40 && higherTicks * 2 > fightTicks) {
+        if (r != null && mode() != CoachMode.CRYSTAL && fightTicks > 40 && higherTicks * 2 > fightTicks) {
             reasons.add("they held the high ground most of the fight. Get level or higher before trading.");
         }
 

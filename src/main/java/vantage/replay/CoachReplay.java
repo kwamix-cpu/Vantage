@@ -1,5 +1,9 @@
 package vantage.replay;
 
+import vantage.coach.CoachMode;
+import vantage.coach.Kit;
+import vantage.coach.Profile;
+
 import vantage.coach.Coach;
 import vantage.combat.HitQuality;
 import vantage.data.FightRecord;
@@ -38,6 +42,10 @@ public final class CoachReplay {
         int missRun = 0, missRunStart = 0, farMisses = 0, farMissStart = 0;
         double farReach = 0;
         int threeBlocks = 0, longTaken = 0;
+        // only moments that fit the fight's kit (Kit matrix, 1.3.3-beta.13): no jump resets or combos in Crystal
+        CoachMode kit = kitOf(r);
+        boolean melee = Kit.melee(kit), combos = Kit.has(Profile.COMBOS, kit), resets = Kit.has(Profile.RESETS, kit),
+                sprint = Kit.has(Profile.SPRINT, kit), kb = Kit.has(Profile.KNOCKBACK, kit), aim = Kit.has(Profile.AIM, kit);
         for (int i = 0; i < n; i++) {
             int t = r.et[i], k = r.ek[i];
             int q = r.eq != null && i < r.eq.length ? r.eq[i] : 0;
@@ -46,60 +54,61 @@ public final class CoachReplay {
             if (k == 0 || k == 1) lastExchange = t;
             if (k == 0) {
                 // your hit
-                if (exchange) out.add(new Moment(t, GOOD, "You won the first hit", "Now w-tap and keep them at the edge of your reach.", false, 0));
+                if (exchange && melee) out.add(new Moment(t, GOOD, "You won the first hit", sprint ? "Now w-tap and keep them at the edge of your reach." : "Now keep them at the edge of your reach.", false, 0));
                 if (theirRun >= 3) theirRun = 0;
                 theirRun = 0;
                 resetsInRun = badResetsInRun = 0;
                 yourRun++;
                 if (yourRun == 3) yourRunAt = out.size();
-                if (yourRun >= 3) {
+                if (yourRun >= 3 && combos) {
                     Moment m = new Moment(t, GOOD, yourRun + "-hit combo",
                             "This is the plan: w-tap every hit and strafe with them so they can't turn.", false, 0);
                     if (yourRunAt >= 0 && yourRunAt < out.size() && out.get(yourRunAt).title().endsWith("-hit combo")) out.set(yourRunAt, new Moment(out.get(yourRunAt).at(), GOOD, m.title(), m.advice(), false, 0));
                     else { yourRunAt = out.size(); out.add(m); }
                 }
                 HitQuality hq = HitQuality.byCode(q);
-                if (hq.threeBlock() && threeBlocks++ < 6)
+                if (melee && hq.threeBlock() && threeBlocks++ < 6)
                     out.add(new Moment(t, GOOD, "3-block hit", "Perfect spacing: they can't hit back from there.", false, hq.color()));
                 missRun = 0;
             } else if (k == 1) {
                 // their hit on you
-                if (exchange) out.add(new Moment(t, BAD, "They won the first hit",
+                if (exchange && melee) out.add(new Moment(t, BAD, "They won the first hit",
                         "Hold at 3.2 and hit as they step in. Don't walk into their swing.", false, 0));
                 yourRun = 0;
                 yourRunAt = -1;
                 if (theirRun == 0) theirRunStart = t;
                 theirRun++;
-                if (theirRun == 3) {
-                    String adv = badResetsInRun > 0 ? "Your jump resets were off: jump the moment their hit lands, then hold S and strafe out of their line."
+                if (theirRun == 3 && kb) {
+                    String adv = !resets ? "Strafe out of their line and back off before trading again."
+                            : badResetsInRun > 0 ? "Your jump resets were off: jump the moment their hit lands, then hold S and strafe out of their line."
                             : resetsInRun == 0 ? "No jump resets: jump as each hit lands to cut the knockback, then strafe out."
                             : "Strafe out of their line and s-tap so their next hit lands short.";
                     out.add(new Moment(t, BAD, "They're comboing you", adv, true, 0));
-                } else if (theirRun > 3) {
+                } else if (theirRun > 3 && kb) {
                     Moment last = out.get(out.size() - 1);
                     if (last.title().startsWith("They're comboing you") || last.title().startsWith("Comboed"))
                         out.set(out.size() - 1, new Moment(last.at(), BAD, "Comboed: " + theirRun + " hits in a row", last.advice(), true, 0));
                 }
-                if ((q & Track.T_LONG) != 0 && longTaken++ < 4)
+                if (melee && (q & Track.T_LONG) != 0 && longTaken++ < 4)
                     out.add(new Moment(t, INFO, String.format("They hit you from %.1f blocks", reach > 0 ? reach : 3.0),
                             "You walked into their range: stop at 3.2 and let them come to you.", false, 0));
                 if ((q & Track.T_CRIT) != 0) {
                     critRun = t - lastCritAt < 3000 ? critRun + 1 : 1;
                     lastCritAt = t;
-                    if (critRun == 2) out.add(new Moment(t, BAD, "Crit out",
+                    if (critRun == 2 && melee) out.add(new Moment(t, BAD, "Crit out",
                             "They're critting you: back off with S as they jump, or sprint-hit right after their hit to deflect.", true, 0));
                 }
             } else if (k == 2) {
                 // your miss
                 if (missRun == 0 || t - missRunStart > 1500) { missRun = 0; missRunStart = t; }
                 missRun++;
-                if (missRun == 3) out.add(new Moment(t, BAD, "Spamming: 3 misses",
+                if (missRun == 3 && aim) out.add(new Moment(t, BAD, "Spamming: 3 misses",
                         "Hit select: fewer swings, timed as they step in, land more and keep your knockback.", false, 0));
                 if (reach > 3.2) {
                     if (farMisses == 0 || t - farMissStart > 2000) { farMisses = 0; farMissStart = t; farReach = 0; }
                     farMisses++;
                     farReach = Math.max(farReach, reach);
-                    if (farMisses == 2) out.add(new Moment(t, BAD, String.format("Swinging out of range (%.1f)", farReach),
+                    if (farMisses == 2 && melee) out.add(new Moment(t, BAD, String.format("Swinging out of range (%.1f)", farReach),
                             "Wait at 3.2 and let them step in: swing when they're at 3.", true, 0));
                 }
             } else if (k == 3 || k == 4) {
@@ -107,7 +116,7 @@ public final class CoachReplay {
                 if (k == 4) {
                     badResetsInRun++;
                     int ms = (int) Math.round(reach);
-                    if (resetFails++ < 4) out.add(new Moment(t, BAD, ms > 0 ? "Jump reset late (+" + ms + " ms)" : "Jump reset early (" + ms + " ms)",
+                    if (resets && resetFails++ < 4) out.add(new Moment(t, BAD, ms > 0 ? "Jump reset late (+" + ms + " ms)" : "Jump reset early (" + ms + " ms)",
                             ms > 0 ? "Jump the moment their hit lands, not after." : "Wait for the hit, then jump.", resetFails <= 2, 0));
                 }
             }
@@ -119,6 +128,7 @@ public final class CoachReplay {
                 int col = r.tipColor != null && i < r.tipColor.length ? r.tipColor[i] : Theme.accentSoft();
                 int kind = r.tipKind != null && i < r.tipKind.length ? r.tipKind[i] : 0;
                 String fam = r.tipFam != null && i < r.tipFam.length && r.tipFam[i] != null ? r.tipFam[i] : "";
+                if (!fam.isEmpty() && !Kit.fits(fam, kit)) continue;   // older fights: drop tips that don't fit the kit
                 String cat = category(fam, kind & 15);
                 String text = r.tipText[i];
                 if ((kind & Coach.K_FOLLOWED) != 0) {
@@ -150,6 +160,15 @@ public final class CoachReplay {
                     adv.toString(), r.review != null && !r.review.isBlank(), 0));
         }
         return new CoachReplay(out);
+    }
+
+    /** The kit a fight was tagged with (Sword when it wasn't). */
+    private static CoachMode kitOf(FightRecord r) {
+        try {
+            return r.mode == null ? CoachMode.SWORD : CoachMode.valueOf(r.mode);
+        } catch (IllegalArgumentException e) {
+            return CoachMode.SWORD;
+        }
     }
 
     /** What a tip was about, from its family and topic, for the card's title. */

@@ -336,9 +336,9 @@ public enum CoachMode {
     }
 
     public final String label, summary;
-    /** "Group|text" entries, shown under their group on the Coach page. */
-    public final String[] techniques;
-    public final String[] advice, strategy;
+    /** "Group|text" entries, shown under their group on the Coach page. Shared lines may carry a skill tag (see Kit.filter). */
+    private final String[] rawTechniques, rawAdvice, rawStrategy;
+    private String[] techniques, advice, strategy;
     public final int flags;
     private final int topics;
 
@@ -347,10 +347,17 @@ public enum CoachMode {
         this.flags = flags | (flags & Flag.GAP) / Flag.GAP * Flag.DRINK;  // gapple modes also count drunk potions
         this.topics = topics;
         this.summary = summary;
-        this.techniques = ModeTips.join(techniques[0], ModeTips.techniques(name()));
-        this.advice = ModeTips.join(advice[0], ModeTips.advice(name()));
-        this.strategy = ModeTips.join(strategy[0], ModeTips.strategy(name()));
+        this.rawTechniques = ModeTips.join(techniques[0], ModeTips.techniques(name()));
+        this.rawAdvice = ModeTips.join(advice[0], ModeTips.advice(name()));
+        this.rawStrategy = ModeTips.join(strategy[0], ModeTips.strategy(name()));
     }
+
+    /** This kit's techniques, with shared lines that don't fit the kit left out (Kit matrix). */
+    public String[] techniques() { return techniques != null ? techniques : (techniques = Kit.filter(rawTechniques, this)); }
+
+    public String[] advice() { return advice != null ? advice : (advice = Kit.filter(rawAdvice, this)); }
+
+    public String[] strategy() { return strategy != null ? strategy : (strategy = Kit.filter(rawStrategy, this)); }
 
     private static int cover(int... topics) {
         int m = 0;
