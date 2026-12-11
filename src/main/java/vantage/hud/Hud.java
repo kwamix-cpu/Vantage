@@ -23,8 +23,12 @@ public final class Hud {
     public static final HitMap HITMAP = new HitMap();
     public static final AimAngle AIMANGLE = new AimAngle();
     public static final ProfileHud PROFILE = new ProfileHud();
+    public static final Keystrokes KEYS = new Keystrokes();
+    public static final ArmorStatus ARMOR = new ArmorStatus();
+    public static final PotionEffects EFFECTS = new PotionEffects();
+    public static final FpsPing FPS = new FpsPing();
 
-    public static final List<HudModule> MODULES = List.of(PANEL, HIT, COMBO, DIRECTION, REACH, CPS, HITREG, SUMMARY, COACH, HITMAP, AIMANGLE, PROFILE);
+    public static final List<HudModule> MODULES = List.of(PANEL, HIT, COMBO, DIRECTION, REACH, CPS, HITREG, SUMMARY, COACH, HITMAP, AIMANGLE, PROFILE, KEYS, ARMOR, EFFECTS, FPS);
 
     private Hud() {}
 
@@ -35,6 +39,8 @@ public final class Hud {
         if (mc.level == null || mc.player == null) return;
         if (vantage.session.SessionPlayer.active() != null) return; // watching a session: the replay is the picture
         if (Mc.screen() instanceof HudEditorScreen) return; // the editor draws previews itself
+        // the menu is see-through: modules drawn behind it showed through its rows as stray text
+        if (Mc.screen() instanceof vantage.ui.MenuScreen) return;
         Font font = mc.font;
         int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
         for (HudModule m : MODULES) {

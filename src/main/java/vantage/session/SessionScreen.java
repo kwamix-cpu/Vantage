@@ -39,7 +39,7 @@ public final class SessionScreen extends VScreen {
         if (SessionPlayer.active() != p) { onClose(); return; }
         int w = panelW(), x = (width - w) / 2, y = 20;
         int h = height - 40;
-        Theme.glass(g, x, y, w, h, Theme.BG);
+        Theme.overlay(g, x, y, w, h);
         g.text(font, p.info.title() + "  ·  " + new java.text.SimpleDateFormat("d MMM yyyy, HH:mm").format(new java.util.Date(p.info.started)),
                 x + 10, y + 10, Theme.TEXT, true);
         String size = SessionFiles.size(p.info.bytes);
@@ -50,9 +50,9 @@ public final class SessionScreen extends VScreen {
         tlW = w - 20;
         tlY = y + 32;
         long dur = Math.max(1, p.duration());
-        Theme.box(g, tlX, tlY, tlW, 8, Theme.OFF);
+        Theme.pill(g, tlX, tlY + 2, tlW, 4, Theme.OFF);
         int prog = (int) (Math.min(1, p.clock() / (double) dur) * tlW);
-        if (prog > 0) Theme.box(g, tlX, tlY, Math.max(2, prog), 8, Theme.accent());
+        if (prog > 0) Theme.gradientPill(g, tlX, tlY + 2, Math.max(4, prog), 4, Theme.accent(), Theme.mix(Theme.accent(), Theme.accent2(), prog / (float) tlW));
         List<SessionInfo.Marker> ms = SessionHud.markers(p);
         for (SessionInfo.Marker m : ms) {
             int mx2 = tlX + (int) (m.t / (double) dur * tlW);

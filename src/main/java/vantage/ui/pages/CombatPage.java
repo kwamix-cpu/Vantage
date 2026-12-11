@@ -60,7 +60,7 @@ public final class CombatPage extends Page {
         int testX() { return x + w - 52; }
 
         @Override public void render(Ctx c) {
-            Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
+            Theme.card(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER), hover > 0.5f);
             Theme.leftEdge(c.g, x, y, w, h, 2, q.color());
             Theme.text(c.g, c.font, q.label, x + 8, y + 5, q.color());
             Theme.text(c.g, c.font, q.threeBlock() ? "Perfect hit" : q == HitQuality.WEAK ? "Uncharged swing" : "Charged hit",

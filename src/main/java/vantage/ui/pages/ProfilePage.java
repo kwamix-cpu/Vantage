@@ -517,7 +517,7 @@ public final class ProfilePage extends Page {
         }
 
         @Override public void render(Ctx c) {
-            Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
+            Theme.card(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER), hover > 0.5f);
             int col = gradeColor(score);
             Theme.box(c.g, x + 4, y + 4, 22, 14, Theme.fade(col, 0.3f));
             Theme.centered(c.g, c.font, Profile.tier(score), x + 15, y + 7, col);

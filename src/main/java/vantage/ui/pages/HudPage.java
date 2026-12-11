@@ -24,11 +24,12 @@ public final class HudPage extends Page {
 
     @Override public Theme.Icon icon() { return Theme.Icon.HUD; }
 
-    @Override public String subtitle() { return "Click a bar to show or hide · click a card for its settings"; }
+    @Override public String subtitle() { return "Flip a switch to show or hide · click a card for its settings"; }
 
     private static final List<HudModule> FIGHT = List.of(Hud.PANEL, Hud.SUMMARY, Hud.DIRECTION, Hud.COMBO);
     private static final List<HudModule> HITS = List.of(Hud.HIT, Hud.REACH, Hud.HITREG, Hud.CPS);
     private static final List<HudModule> COACHING = List.of(Hud.COACH, Hud.HITMAP, Hud.AIMANGLE, Hud.PROFILE);
+    private static final List<HudModule> STATUS = List.of(Hud.KEYS, Hud.ARMOR, Hud.EFFECTS, Hud.FPS);
 
     @Override public void build(MenuScreen s, Layout l) {
         int on = 0;
@@ -37,12 +38,14 @@ public final class HudPage extends Page {
         section(s, l, "During a fight", on + " of " + Hud.MODULES.size() + " shown", FIGHT);
         section(s, l, "Hits and input", null, HITS);
         section(s, l, "Coaching", null, COACHING);
+        section(s, l, "Keys and status", null, STATUS);
 
         // anything not in a group above (a module added later) still gets a card
         List<HudModule> rest = new ArrayList<>(Hud.MODULES);
         rest.removeAll(FIGHT);
         rest.removeAll(HITS);
         rest.removeAll(COACHING);
+        rest.removeAll(STATUS);
         if (!rest.isEmpty()) section(s, l, "More", null, rest);
     }
 
@@ -56,49 +59,45 @@ public final class HudPage extends Page {
     }
 
     /**
-     * A module card: a live preview of what it draws on top, and a bar along the bottom with its name that
-     * fills with the accent colour when it's shown. Click the bar to show or hide it, the preview for settings.
+     * A module card, like the mockup's HUD module tiles: the module's icon, name and an on/off switch along
+     * the top, and a live preview of what it draws under them. Click the switch to show or hide it, anywhere
+     * else for its settings.
      */
     static final class Tile extends Widget {
-        static final int PREVIEW_H = 52, BAR_H = 20;
+        static final int HEAD_H = 20, PREVIEW_H = 52;
         final HudModule m;
         final MenuScreen s;
-        /** Bar fill, kept across rebuilds so it still fades after a toggle. */
+        /** Switch position, kept across rebuilds so it still slides after a toggle. */
         static final java.util.Map<HudModule, Float> ANIM = new java.util.HashMap<>();
         float anim;
 
         Tile(HudModule m, MenuScreen s) {
-            super(PREVIEW_H + BAR_H);
+            super(HEAD_H + PREVIEW_H);
             this.m = m;
             this.s = s;
             this.anim = ANIM.getOrDefault(m, m.enabled.on() ? 1f : 0f);
         }
 
-        int barY() { return y + h - BAR_H; }
+        int switchX() { return x + w - 8 - 24; }
 
-        boolean overBar(Ctx c) { return Theme.inside(c.mx, c.my, x, barY(), w, BAR_H); }
+        boolean overSwitch(Ctx c) { return Theme.inside(c.mx, c.my, switchX() - 4, y, 32, HEAD_H); }
 
         @Override public void render(Ctx c) {
-            boolean on = m.enabled.on(), hot = over(c), barHot = overBar(c);
+            boolean on = m.enabled.on(), hot = over(c), swHot = overSwitch(c);
             anim += ((on ? 1 : 0) - anim) * Math.min(1, c.dt * 14);
             ANIM.put(m, anim);
-            int by = barY();
 
-            // the card, lighter towards the top
-            Theme.box(c.g, x, y, w, h, hot && !barHot ? Theme.ROW_HOVER : Theme.ROW);
-            Theme.boxPart(c.g, x, y, w, h, 0x0AFFFFFF, x, y, x + w, y + PREVIEW_H / 2);
-            Theme.boxPart(c.g, x, y, w, h, 0x08FFFFFF, x, y, x + w, y + PREVIEW_H / 4);
-            preview(c, x, y, w, PREVIEW_H);
-            if (anim < 0.99f) Theme.boxPart(c.g, x, y, w, h, Theme.alpha(0x11171C, Math.round((1 - anim) * 150)), x, y, x + w, by);
-            if (hot && !barHot) Theme.icon(c.g, Theme.Icon.GEAR, x + w - 12, y + 4, Theme.LABEL);
+            Theme.card(c.g, x, y, w, h, hot && !swHot ? Theme.ROW_HOVER : Theme.ROW, hot);
+            // the preview sits in a darker well under the title row
+            int px = x + 6, py = y + HEAD_H, pw = w - 12, ph = PREVIEW_H - 6;
+            Theme.box(c.g, px, py, pw, ph, 0x40000000);
+            preview(c, px, py, pw, ph);
+            if (anim < 0.99f) Theme.box(c.g, px, py, pw, ph, Theme.alpha(0x0C1219, Math.round((1 - anim) * 140)));
 
-            // the bar: accent when shown, grey when hidden
-            int off = barHot ? Theme.lighten(Theme.CONTROL) : Theme.CONTROL;
-            int onCol = barHot ? Theme.lighten(Theme.accent()) : Theme.accent();
-            Theme.boxPart(c.g, x, y, w, h, Theme.mix(off, onCol, anim), x, by, x + w, y + h);
-            if (anim > 0.5f) Theme.boxPart(c.g, x, y, w, h, 0x10FFFFFF, x, by, x + w, by + BAR_H / 2);
-            Theme.icon(c.g, m.icon(), x + 6, by + 6, on ? 0xFFFFFFFF : Theme.DIM);
-            Theme.text(c.g, c.font, Theme.fit(c.font, m.name, w - 22), x + 18, by + 6, on ? 0xFFFFFFFF : Theme.LABEL);
+            Theme.icon(c.g, m.icon(), x + 7, y + 6, on ? Theme.accentSoft() : Theme.DIM);
+            Theme.text(c.g, c.font, Theme.fit(c.font, m.name, w - 56), x + 19, y + 6, on ? Theme.TEXT : Theme.LABEL);
+            Widgets.switchKnob(c.g, switchX(), y + 4, anim, true);
+            if (hot && !swHot) Theme.icon(c.g, Theme.Icon.GEAR, x + w - 14, y + h - 14, Theme.LABEL);
         }
 
         /** The module's own drawing, scaled down to fit and centred. Never lets a drawing error break the menu. */
@@ -128,13 +127,13 @@ public final class HudPage extends Page {
         @Override public boolean click(Ctx c, int b) {
             if (b != 0) return false;
             clickSound();
-            if (overBar(c)) { m.enabled.toggle(); s.requestRebuild(); }
+            if (overSwitch(c)) { m.enabled.toggle(); s.requestRebuild(); }
             else s.open(new ModulePage(m));
             return true;
         }
 
         @Override public String tooltip(Ctx c) {
-            return overBar(c) ? (m.enabled.on() ? "Click to hide " : "Click to show ") + m.name.toLowerCase() : m.description + " · click for settings";
+            return overSwitch(c) ? (m.enabled.on() ? "Click to hide " : "Click to show ") + m.name.toLowerCase() : m.description + " · click for settings";
         }
     }
 }

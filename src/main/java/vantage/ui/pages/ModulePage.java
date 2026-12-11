@@ -32,9 +32,11 @@ public final class ModulePage extends Page {
         a.end();
 
         if (!m.ownOptions().isEmpty()) {
-            l.card("What it shows");
-            for (Option<?> o : m.ownOptions()) l.add(Widgets.option(o));
-            l.end();
+            // in the left column, under the on/off switch: added to the page's own layout, these rows ran
+            // across both columns from the top and drew over the Look settings
+            a.card("What it shows");
+            for (Option<?> o : m.ownOptions()) a.add(Widgets.option(o));
+            a.end();
         }
 
         b.card("Look");

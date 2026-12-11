@@ -237,7 +237,7 @@ public final class FightsPage extends Page {
         }
 
         @Override public void render(Ctx c) {
-            Theme.box(c.g, x, y, w, h, hoverColor(c, open ? Theme.ROW_HOVER : Theme.ROW, Theme.ROW_HOVER));
+            Theme.card(c.g, x, y, w, h, hoverColor(c, open ? Theme.ROW_HOVER : Theme.ROW, Theme.ROW_HOVER), hover > 0.5f);
             int rec = g.wins() > g.losses() ? Theme.GOOD : g.wins() < g.losses() ? Theme.BAD : Theme.LABEL;
             Theme.leftEdge(c.g, x, y, w, h, 2, open ? Theme.accent() : rec);
             Theme.text(c.g, c.font, open ? "\u25bc" : "\u25b6", x + 8, y + 10, Theme.LABEL);
@@ -303,14 +303,16 @@ public final class FightsPage extends Page {
         private int bx(int i) { return x + w - 6 - (3 - i) * (bw() + 3); }
 
         @Override public void render(Ctx c) {
-            Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
+            Theme.card(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER), hover > 0.5f);
             Theme.leftEdge(c.g, x, y, w, h, 2, f.resultColor());
             boolean resHot = Theme.inside(c.mx, c.my, x + 6, y + 5, 40, 12);
             Theme.box(c.g, x + 6, y + 5, 40, 12, Theme.fade(f.resultColor(), resHot ? 0.45f : 0.25f));
             Theme.centered(c.g, c.font, f.resultText(), x + 26, y + 7, f.resultColor());
             int tx = x + 52, maxW = bx(0) - tx - 6;
             String kit = kitLabel(f);
-            Theme.text(c.g, c.font, Theme.fit(c.font, f.opponent + (kit == null ? "" : " \u00b7 " + kit), maxW), tx, y + 6, Theme.TEXT);
+            String ago = Theme.ago(f.start);
+            // the name keeps clear of the "10m ago" on its right
+            Theme.text(c.g, c.font, Theme.fit(c.font, f.opponent + (kit == null ? "" : " \u00b7 " + kit), maxW - Theme.width(c.font, ago) - 6), tx, y + 6, Theme.TEXT);
             String stats = slim()
                     ? f.hitsDealt + " hits · " + (f.accuracy() < 0 ? "-" : f.accuracy() + "%") + " · "
                     + reachFmt.of("%.2f", f.reachAvg) + " reach · " + Theme.clock(f.durationMs)
@@ -322,7 +324,7 @@ public final class FightsPage extends Page {
                 Theme.text(c.g, c.font, Theme.fit(c.font, note, w - (tx - x) - 8), tx, y + 32,
                         f.review != null && !f.review.isBlank() ? Theme.WARN : Theme.INFO);
             }
-            Theme.right(c.g, c.font, Theme.ago(f.start), bx(0) - 6, y + 6, Theme.fade(Theme.DIM, 0.8f));
+            Theme.right(c.g, c.font, ago, bx(0) - 6, y + 6, Theme.fade(Theme.DIM, 0.8f));
             button(c, 0, "Coach", Theme.Icon.BULB, f.has3d());
             button(c, 1, "3D", Theme.Icon.PLAY, f.has3d());
             button(c, 2, "Link", Theme.Icon.PAGE, true);

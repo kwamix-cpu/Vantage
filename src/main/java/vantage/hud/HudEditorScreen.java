@@ -90,13 +90,13 @@ public class HudEditorScreen extends VScreen {
 
         String help = "Drag to move · corner or scroll: size · double-click: settings · right-click: hide · R: reset";
         int hw = Theme.width(font, help) + 16;
-        Theme.box(g, width / 2 - hw / 2, 6, hw, 16, Theme.floating(0xE0101318));
+        Theme.frame(g, width / 2 - hw / 2, 6, hw, 16, Theme.overlayFill(), Theme.BORDER);
         Theme.centered(g, font, help, width / 2, 10, Theme.TEXT);
         if (selected != null) {
             String sel = selected.name + " · " + selected.scale.i() + "% · " + HudModule.ANCHORS[selected.anchor.i()]
                     + " · arrows nudge, + / - size, 0 = 100%";
             int sw = Theme.width(font, sel) + 16;
-            Theme.box(g, width / 2 - sw / 2, btnY() - 22, sw, 16, Theme.floating(0xE0101318));
+            Theme.frame(g, width / 2 - sw / 2, btnY() - 22, sw, 16, Theme.overlayFill(), Theme.BORDER);
             Theme.centered(g, font, sel, width / 2, btnY() - 18, Theme.accentSoft());
         }
         button(g, doneX(), "Done", true, mx, my);
@@ -106,8 +106,12 @@ public class HudEditorScreen extends VScreen {
 
     private void button(Gfx g, int x, String text, boolean primary, int mx, int my) {
         boolean hot = Theme.inside(mx, my, x, btnY(), 60, 18);
-        int bg = primary ? (hot ? Theme.lighten(Theme.accent()) : Theme.accent()) : (hot ? Theme.BUTTON_HOVER : Theme.BUTTON);
-        Theme.box(g, x, btnY(), 60, 18, bg);
+        if (primary) {
+            int a = hot ? Theme.lighten(Theme.accent()) : Theme.accent();
+            Theme.gradientBox(g, x, btnY(), 60, 18, a, Theme.mix(a, Theme.accent2(), 0.55f));
+        } else {
+            Theme.card(g, x, btnY(), 60, 18, hot ? Theme.BUTTON_HOVER : Theme.overlayFill(), hot);
+        }
         Theme.centered(g, font, text, x + 30, btnY() + 5, Theme.TEXT);
     }
 
