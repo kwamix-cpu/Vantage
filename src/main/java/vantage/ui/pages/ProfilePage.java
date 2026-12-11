@@ -103,7 +103,7 @@ public final class ProfilePage extends Page {
 
         l.card("Numbers", kitName);
         l.add(new Widgets.StatGrid("Totals", () -> new String[]{
-                "Record", all.wins + "W " + all.losses + "L",
+                "Record", record(all),
                 "Accuracy", Theme.pct(all.hits, all.swings),
                 "Hits / taken", all.hits + " / " + all.taken,
                 "Crits", Theme.pct(all.crits, all.hits),
@@ -123,12 +123,18 @@ public final class ProfilePage extends Page {
                 any = true;
                 Profile.Sums ks = Profile.sum(fl, 0, fl.size());
                 int o = ks.overall();
-                l.add(new KitRow(m.label, fl.size() + (fl.size() == 1 ? " fight" : " fights") + " · " + ks.wins + "W " + ks.losses + "L · "
+                l.add(new KitRow(m.label, fl.size() + (fl.size() == 1 ? " fight" : " fights") + " · " + record(ks) + " · "
                         + Theme.pct(ks.hits, ks.swings) + " acc", o, () -> { kitSel = m.ordinal() + 1; s.requestRebuild(); }));
             }
             if (!any) l.add(new Widgets.Note(() -> "No tagged fights yet. Fights are tagged with the gamemode picked on the Coach page."));
             l.end();
         }
+    }
+
+    /** Wins and losses, plus fights that ended with neither (they left, or the fight timed out), so it adds up. */
+    private static String record(Profile.Sums s) {
+        int none = s.fights - s.wins - s.losses;
+        return s.wins + "W " + s.losses + "L" + (none > 0 ? " · " + none + " no result" : "");
     }
 
     private static int total(int[] a) { int t = 0; for (int v : a) t += v; return t; }
