@@ -104,7 +104,7 @@ public final class CoachPage extends Page {
             int overall = vantage.coach.Profile.overall(sc);
             int fLo = lo, fHi = hi;
             l.add(new Widgets.StatGrid("At a glance", () -> new String[]{
-                    "Overall", vantage.coach.Profile.grade(overall) + (overall < 0 ? "" : " " + overall),
+                    "Overall", vantage.coach.Profile.tier(overall) + (overall < 0 ? "" : " · " + overall),
                     "Best", fHi < 0 ? "-" : vantage.coach.Profile.SKILLS[fHi] + " " + vantage.coach.Profile.grade(sc[fHi]),
                     "Weakest", fLo < 0 ? "-" : vantage.coach.Profile.SKILLS[fLo] + " " + vantage.coach.Profile.grade(sc[fLo])},
                     0, Theme.GOOD, Theme.WARN));
