@@ -66,7 +66,9 @@ public final class ProfilePage extends Page {
         for (int i = 0; i < Profile.SKILLS.length; i++) {
             l.add(new SkillBar(Profile.SKILLS[i], Profile.HELP[i], sc[i], recent[i], before.fights > 0 ? old[i] : -1));
         }
-        l.add(new Widgets.Note(() -> "Arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them."));
+        l.add(new Widgets.Note(() -> "Arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them. "
+                + "Tiers: LT5 0, HT5 18, LT4 32, HT4 45, LT3 58, HT3 70, LT2 80, HT2 87, LT1 93, HT1 97. "
+                + "Scores from only a few fights are pulled toward the middle until there's enough to go on."));
         l.end();
 
         // progress: each fight's score, oldest to newest
@@ -106,12 +108,33 @@ public final class ProfilePage extends Page {
                 "Record", record(all),
                 "Accuracy", Theme.pct(all.hits, all.swings),
                 "Hits / taken", all.hits + " / " + all.taken,
+                "Avg reach", all.hits == 0 ? "-" : String.format("%.2f", all.reach()),
+                "CPS", all.cps() <= 0 ? "-" : String.format("%.1f", all.cps()),
+                "Best combo / fight", all.fights == 0 ? "-" : String.format("%.1f", all.comboSum / (double) all.fights),
                 "Crits", Theme.pct(all.crits, all.hits),
                 "Sprint hits", Theme.pct(all.sprints, all.hits),
                 "3-block", Theme.pct(all.three, all.hits),
-                "Resets on time", Theme.pct(all.resetsOk, all.resetsTried),
+                "Jump resets", all.resetsTried == 0 ? "-" : all.resetsOk + "/" + all.resetsTried + " on time",
+                "Reset rate", Theme.pct(all.resetsTried, all.taken),
+                "Their longest combo", all.oppComboFights == 0 ? "-" : String.format("%.1f / fight", all.oppComboSum / (double) all.oppComboFights),
                 "First hits", all.firstTotal == 0 ? "-" : Theme.pct(all.firstWon, all.firstTotal),
-                "HP lost / fight", all.fights == 0 ? "-" : String.format("%.1f ❤", all.damage / 2.0 / all.fights)}));
+                "Deflects", String.valueOf(all.deflects),
+                "Their crits", Theme.pct(all.oppCrits, all.taken),
+                "HP lost / fight", all.fights == 0 ? "-" : String.format("%.1f ❤", all.damage / 2.0 / all.fights),
+                "Hits registered", all.regOk + all.regFail == 0 ? "-" : Theme.pct(all.regOk, all.regOk + all.regFail),
+                "Coach tips followed", all.tipsFollowed + all.tipsIgnored == 0 ? "-" : all.tipsFollowed + "/" + (all.tipsFollowed + all.tipsIgnored),
+                "Centre hits", Theme.pct(all.aim[0], all.aim[0] + all.aim[1] + all.aim[2] + all.aim[3]),
+                "Longest reach", all.reachMaxBest <= 0 ? "-" : String.format("%.2f", all.reachMaxBest),
+                "Miss reach", all.misses == 0 ? "-" : String.format("%.2f", all.missReachW / all.misses),
+                "Reset timing", all.resetMsN == 0 ? "-" : Math.round(all.resetMsSum / (double) all.resetMsN) + " ms off",
+                "Best hit streak / fight", all.fights == 0 ? "-" : String.format("%.1f", all.streakSum / (double) all.fights),
+                "Avg fight", all.fights == 0 ? "-" : String.format("%.0f s", all.durationMs / 1000.0 / all.fights),
+                "Their reach", all.oppReachN == 0 ? "-" : String.format("%.2f", all.oppReachW / all.oppReachN),
+                "Their 3+ block hits", String.valueOf(all.oppLongHits),
+                "Their jump resets", Theme.pct(all.oppJumpResets, all.oppResetChances),
+                "Lowest HP / fight", all.minHpN == 0 ? "-" : String.format("%.1f \u2764", all.minHpSum / 2.0 / all.minHpN),
+                "Hit reg delay", all.regDelayN == 0 ? "-" : Math.round(all.regDelaySum / (double) all.regDelayN) + " ms",
+                "Ghost hits", String.valueOf(all.regFail)}));
         l.end();
 
         if (kit == null) {
