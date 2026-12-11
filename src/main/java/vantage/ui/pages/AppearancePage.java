@@ -16,25 +16,28 @@ public final class AppearancePage extends Page {
     @Override public String subtitle() { return "Accent colour and how menus look"; }
 
     @Override public void build(MenuScreen s, Layout l) {
-        l.card("Colour");
-        l.add(Widgets.option(Prefs.Appearance.ACCENT));
-        l.end();
+        // two columns: colour and menu style on the left, what's behind the menu and its feel on the right
+        Layout[] c = l.columns();
+        Layout a = c[0], b = c[1];
+        a.card("Colour");
+        a.add(Widgets.option(Prefs.Appearance.ACCENT));
+        a.end();
 
-        l.card("Menu style");
-        l.add(Widgets.option(Prefs.Appearance.MENU_SCALE));
-        l.add(Widgets.option(Prefs.Appearance.OPACITY));
-        l.add(Widgets.option(Prefs.Appearance.ROUNDED));
-        l.add(Widgets.option(Prefs.Appearance.RADIUS));
-        l.end();
+        a.card("Menu style");
+        a.add(Widgets.option(Prefs.Appearance.MENU_SCALE));
+        a.add(Widgets.option(Prefs.Appearance.OPACITY));
+        a.add(Widgets.option(Prefs.Appearance.ROUNDED));
+        a.add(Widgets.option(Prefs.Appearance.RADIUS));
+        a.end();
 
-        l.card("Behind the menu");
-        l.add(Widgets.option(Prefs.Appearance.BLUR));
-        l.add(Widgets.option(Prefs.Appearance.DIM));
-        l.end();
+        b.card("Behind the menu");
+        b.add(Widgets.option(Prefs.Appearance.BLUR));
+        b.add(Widgets.option(Prefs.Appearance.DIM));
+        b.end();
 
-        l.card("Feel");
-        l.add(Widgets.option(Prefs.Appearance.SOUNDS));
-        l.add(Widgets.option(Prefs.Appearance.ANIMATIONS));
-        l.end();
+        b.card("Feel");
+        b.add(Widgets.option(Prefs.Appearance.SOUNDS));
+        b.add(Widgets.option(Prefs.Appearance.ANIMATIONS));
+        l.join(a, b);
     }
 }

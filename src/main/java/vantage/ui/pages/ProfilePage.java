@@ -31,11 +31,6 @@ public final class ProfilePage extends Page {
 
     @Override public String subtitle() { return "Your skill grades, per kit, and how they're moving"; }
 
-    /** Wide like the Coach and Crosshair pages, so grades, charts and numbers sit in columns. */
-    @Override public int preferredWidth() { return 880; }
-
-    @Override public int preferredHeight() { return 470; }
-
     private static CoachMode kit() { return kitSel <= 0 ? null : CoachMode.values()[kitSel - 1]; }
 
     /**

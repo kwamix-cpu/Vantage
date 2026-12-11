@@ -24,11 +24,6 @@ public final class CoachPage extends Page {
 
     @Override public String subtitle() { return "Live gamesense coaching from what you can see and hear"; }
 
-    /** Wide like the Crosshair page, so tips and settings sit in columns instead of one long list. */
-    @Override public int preferredWidth() { return 880; }
-
-    @Override public int preferredHeight() { return 470; }
-
     /** Three columns when the menu is wide enough, else two. */
     private static int columns(Layout l) { return l.width() >= 600 ? 3 : 2; }
 

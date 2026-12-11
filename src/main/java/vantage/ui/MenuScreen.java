@@ -147,12 +147,12 @@ public class MenuScreen extends VScreen {
         rebuild();
     }
 
-    /** Sizes the window for the open page (some pages ask for a bigger menu), fitted to the screen. */
+    /** Sizes the window (the same for every page), fitted to the screen. */
     private void fitWindow() {
         Page p = current();
-        ww = Math.min(Math.max(592, p.preferredWidth()), vw - 12);
+        ww = Math.min(p.preferredWidth(), vw - 12);
         // tall enough for every sidebar entry above the layout buttons, when the screen has the room
-        wh = Math.min(Math.max(Math.max(350, p.preferredHeight()), NAV_TOP + navNeed(ITEM_STEP, LABEL_H) + NAV_FOOT), vh - 12);
+        wh = Math.min(Math.max(p.preferredHeight(), NAV_TOP + navNeed(ITEM_STEP, LABEL_H) + NAV_FOOT), vh - 12);
         wx = (vw - ww) / 2;
         wy = (vh - wh) / 2;
         cx = wx + SIDE_W + 12;
