@@ -193,6 +193,11 @@ public class Vantage implements ModInitializer {
         }
         FightTracker.tick(mc);
         try {
+            vantage.coach.ModeDetect.tick(mc);
+        } catch (Throwable t) {
+            LOG.debug("gamemode detect failed", t);
+        }
+        try {
             vantage.coach.Coach.tick(mc);
         } catch (Throwable t) {
             LOG.debug("coach tick failed", t);

@@ -72,10 +72,16 @@ public final class CoachPage extends Page {
             String[] names = new String[n];
             for (int i = 0; i < n; i++) names[i] = modes[from + i].label;
             l.add(new Widgets.Chips(names, () -> Prefs.Coach.MODE.i() - from,
-                    i -> { Prefs.Coach.MODE.set(from + i); s.requestRebuild(); }));
+                    i -> { vantage.coach.ModeDetect.manualPick(from + i); s.requestRebuild(); }));
             l.gap(3);
         }
-        l.add(new Widgets.Note(() -> m.summary));
+        l.add(Widgets.option(Prefs.Coach.AUTO_MODE));
+        l.add(new Widgets.Note(() -> {
+            if (!Prefs.Coach.AUTO_MODE.on()) return m.summary;
+            CoachMode d = vantage.coach.ModeDetect.detected();
+            return (d == null ? "Your kit doesn't look like a mode yet; it switches when you get one. "
+                    : "Your kit looks like " + d.label + ". ") + m.summary;
+        }));
         l.end();
     }
 

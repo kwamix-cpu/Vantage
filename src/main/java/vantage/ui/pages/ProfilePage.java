@@ -19,6 +19,7 @@ import java.util.List;
  */
 public final class ProfilePage extends Page {
     private static int kitSel;      // 0 = all kits, else CoachMode ordinal + 1
+    private static int followed = -1; // the auto switch this page last followed
     private static final int WINDOW = 10;
 
     @Override public String title() { return "Profile"; }
@@ -35,6 +36,11 @@ public final class ProfilePage extends Page {
     private static CoachMode kit() { return kitSel <= 0 ? null : CoachMode.values()[kitSel - 1]; }
 
     @Override public void build(MenuScreen s, Layout l) {
+        // follow the mode you're playing: the first time you open it, and after each automatic switch
+        if (vantage.coach.ModeDetect.on() && followed != vantage.coach.ModeDetect.switches()) {
+            followed = vantage.coach.ModeDetect.switches();
+            kitSel = CoachMode.current().ordinal() + 1;
+        }
         CoachMode[] modes = CoachMode.values();
         String[] names = new String[modes.length + 1];
         names[0] = "All kits";
@@ -56,8 +62,8 @@ public final class ProfilePage extends Page {
         if (fights.isEmpty()) {
             l.card("Skill profile", kitName);
             l.add(new Widgets.Note(() -> kit == null ? "No fights yet. Your profile fills in as you fight."
-                    : "No " + kit.label + " fights yet. Fights are tagged with the gamemode picked on the Coach page "
-                    + "(from 1.3.2-beta.8 on), so pick " + kit.label + " there before you play it."));
+                    : "No " + kit.label + " fights yet. Fights are tagged with the Coach page's gamemode, which "
+                    + "switches to what you're playing (or pick " + kit.label + " there before you play it)."));
             l.end();
             return;
         }
