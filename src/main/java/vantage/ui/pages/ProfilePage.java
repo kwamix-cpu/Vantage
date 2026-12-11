@@ -106,12 +106,21 @@ public final class ProfilePage extends Page {
                 "Record", record(all),
                 "Accuracy", Theme.pct(all.hits, all.swings),
                 "Hits / taken", all.hits + " / " + all.taken,
+                "Avg reach", all.hits == 0 ? "-" : String.format("%.2f", all.reach()),
+                "CPS", all.cps() <= 0 ? "-" : String.format("%.1f", all.cps()),
+                "Best combo / fight", all.fights == 0 ? "-" : String.format("%.1f", all.comboSum / (double) all.fights),
                 "Crits", Theme.pct(all.crits, all.hits),
                 "Sprint hits", Theme.pct(all.sprints, all.hits),
                 "3-block", Theme.pct(all.three, all.hits),
-                "Resets on time", Theme.pct(all.resetsOk, all.resetsTried),
+                "Jump resets", all.resetsTried == 0 ? "-" : all.resetsOk + "/" + all.resetsTried + " on time",
+                "Reset rate", Theme.pct(all.resetsTried, all.taken),
+                "Their longest combo", all.oppComboFights == 0 ? "-" : String.format("%.1f / fight", all.oppComboSum / (double) all.oppComboFights),
                 "First hits", all.firstTotal == 0 ? "-" : Theme.pct(all.firstWon, all.firstTotal),
-                "HP lost / fight", all.fights == 0 ? "-" : String.format("%.1f ❤", all.damage / 2.0 / all.fights)}));
+                "Deflects", String.valueOf(all.deflects),
+                "Their crits", Theme.pct(all.oppCrits, all.taken),
+                "HP lost / fight", all.fights == 0 ? "-" : String.format("%.1f ❤", all.damage / 2.0 / all.fights),
+                "Hits registered", all.regOk + all.regFail == 0 ? "-" : Theme.pct(all.regOk, all.regOk + all.regFail),
+                "Coach tips followed", all.tipsFollowed + all.tipsIgnored == 0 ? "-" : all.tipsFollowed + "/" + (all.tipsFollowed + all.tipsIgnored)}));
         l.end();
 
         if (kit == null) {

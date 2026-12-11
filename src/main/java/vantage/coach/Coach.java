@@ -1722,6 +1722,8 @@ public final class Coach {
         r.oppResetChances = oppResetChances;
         r.autopilot = autopilotSwings;
         r.minHp = minHp;
+        r.tipsFollowed = Adapt.followedThisFight;
+        r.tipsIgnored = Adapt.ignoredThisFight;
         Adapt.save();
         if (r.result == FightRecord.ENDED) return null;
         String work = Prefs.Coach.REVIEW.on() ? workOn(r) : null;

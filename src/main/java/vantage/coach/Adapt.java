@@ -82,13 +82,18 @@ public final class Adapt {
 
     /** Which profile skill (Profile.SKILLS index) a tip is about, or -1. */
     static int skillOf(String f) {
-        if (f.startsWith("aim:") || f.equals("hitselect") || f.equals("read:strafe")) return 0;
-        if (f.equals("zone") || f.startsWith("space:") || f.equals("3block") || f.startsWith("reach:") || f.equals("read:spacer") || f.equals("plan:recombo")) return 1;
-        if (f.startsWith("combo:") || f.equals("wtap") || f.equals("plan:flyout") || f.startsWith("delay:") || f.equals("sprintcut") || f.equals("doublehit") || f.equals("plan:broke")) return 2;
-        if (f.startsWith("crit:") || f.equals("chase:crit")) return 3;
-        if (f.startsWith("reset:") || f.startsWith("jr:") || f.equals("urgent:comboed") || f.equals("plan:momentum") || f.equals("plan:rising") || f.equals("plan:strafekb")) return 4;
-        if (f.startsWith("mom:") || f.startsWith("plan:mo:") || f.equals("plan:autopilot") || f.equals("plan:deflect") || f.equals("urgent:critout") || f.equals("plan:falling")) return 5;
-        if (f.equals("plan:first") || f.equals("plan:firstwon") || f.equals("read:opener")) return 6;
+        if (f.startsWith("aim:") || f.equals("hitselect") || f.equals("read:strafe")) return Profile.AIM;
+        if (f.startsWith("reach:")) return Profile.REACH;
+        if (f.equals("zone") || f.startsWith("space:") || f.equals("3block") || f.equals("read:spacer") || f.equals("plan:recombo")) return Profile.SPACING;
+        if (f.equals("wtap") || f.equals("sprintcut")) return Profile.SPRINT;
+        if (f.startsWith("combo:") || f.equals("plan:flyout") || f.startsWith("delay:") || f.equals("doublehit") || f.equals("plan:broke")) return Profile.COMBOS;
+        if (f.startsWith("crit:") || f.equals("chase:crit")) return Profile.CRITS;
+        if (f.startsWith("reset:") || f.startsWith("jr:")) return Profile.RESETS;
+        if (f.equals("urgent:comboed") || f.equals("plan:momentum") || f.equals("plan:rising") || f.equals("plan:strafekb")) return Profile.KNOCKBACK;
+        if (f.equals("urgent:critout") || f.equals("plan:heal") || f.equals("backoff")) return Profile.DEFENCE;
+        if (f.startsWith("mom:") || f.startsWith("plan:mo:") || f.equals("plan:autopilot") || f.equals("plan:deflect") || f.equals("plan:falling")
+                || f.startsWith("read:") || f.equals("plan:tip")) return Profile.GAMESENSE;
+        if (f.equals("plan:first") || f.equals("plan:firstwon") || f.equals("read:opener")) return Profile.FIRST;
         return -1;
     }
 
@@ -174,12 +179,17 @@ public final class Adapt {
             t.outcome(followed);
             if (followed && mom > w.mom()) t.helped++;
             if (!followed) IGNORED_THIS_FIGHT.merge(w.family(), 1, Integer::sum);
+            if (followed) followedThisFight++; else ignoredThisFight++;
             dirty = true;
         }
     }
 
+    /** Coach tips settled this fight: followed, and not. Saved on the fight for the Gamesense skill. */
+    static int followedThisFight, ignoredThisFight;
+
     /** A new fight: forget what was being watched. */
     public static void fightStart() {
+        followedThisFight = ignoredThisFight = 0;
         WATCHING.clear();
         IGNORED_THIS_FIGHT.clear();
         skills = null;
@@ -203,12 +213,17 @@ public final class Adapt {
         for (int i = 0; i < sc.length - 1; i++) if (sc[i] >= 0 && (lo < 0 || sc[i] < sc[lo])) lo = i;
         if (lo < 0 || sc[lo] >= 50) return null;
         String tip = switch (lo) {
-            case 0 -> "track their chest and swing less, but on time";
-            case 1 -> "hold about 3 blocks and let them step in";
-            case 2 -> "w-tap every hit to hold combos";
-            case 3 -> "jump for crits on free hits";
-            case 4 -> "jump reset on impact, not before";
-            case 5 -> "hit right after their hit, not into it";
+            case Profile.AIM -> "track their chest and swing less, but on time";
+            case Profile.SPACING -> "hold about 3 blocks and let them step in";
+            case Profile.REACH -> "hit first at 2.8 to 3 blocks as they step in";
+            case Profile.COMBOS -> "w-tap every hit to hold combos";
+            case Profile.CRITS -> "jump for crits on free hits";
+            case Profile.SPRINT -> "let go of W for a moment after each hit so the next is a sprint hit";
+            case Profile.KNOCKBACK -> "when they combo you, jump reset, hold S and strafe out";
+            case Profile.RESETS -> "jump reset on impact, not before";
+            case Profile.TRADING -> "hit right after their hit, not into it";
+            case Profile.DEFENCE -> "back out before trading low, and s-tap their crits";
+            case Profile.GAMESENSE -> "read who has the momentum before every swing, and don't swing out of range";
             default -> "wait at 3.2 and take the first hit";
         };
         return "Your weakest lately: " + Profile.SKILLS[lo] + " (" + Profile.grade(sc[lo]) + "). This fight: " + tip + ".";
