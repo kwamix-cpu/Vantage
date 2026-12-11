@@ -685,4 +685,62 @@ public final class Widgets {
             return false;
         }
     }
+
+    /** A one-line text box (a search field). Click to type; Esc or a click elsewhere stops typing. */
+    public static final class TextBox extends Widget {
+        /** The id of the text box being typed in, or null. Kept across rebuilds. */
+        public static String focused;
+        final String id, placeholder;
+        final java.util.function.Supplier<String> get;
+        final java.util.function.Consumer<String> set;
+
+        public TextBox(String id, String placeholder, java.util.function.Supplier<String> get, java.util.function.Consumer<String> set) {
+            super(18);
+            this.id = id;
+            this.placeholder = placeholder;
+            this.get = get;
+            this.set = set;
+        }
+
+        boolean on() { return id.equals(focused); }
+
+        @Override public void render(Ctx c) {
+            boolean on = on();
+            Theme.box(c.g, x, y, w, h, on ? Theme.ROW_HOVER : hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
+            if (on) Theme.leftEdge(c.g, x, y, w, h, 2, Theme.accent());
+            String t = get.get();
+            Theme.icon(c.g, Theme.Icon.LIST, x + 6, y + 5, Theme.LABEL);
+            if (t.isEmpty() && !on) {
+                Theme.text(c.g, c.font, placeholder, x + 18, y + 5, Theme.DIM);
+            } else {
+                String shown = Theme.fitLeft(c.font, t, w - 28);
+                Theme.text(c.g, c.font, shown, x + 18, y + 5, Theme.TEXT);
+                if (on && (System.currentTimeMillis() / 500) % 2 == 0)
+                    c.g.fill(x + 18 + Theme.width(c.font, shown) + 1, y + 4, x + 18 + Theme.width(c.font, shown) + 2, y + 14, Theme.TEXT);
+            }
+            if (!t.isEmpty()) Theme.text(c.g, c.font, "\u00d7", x + w - 10, y + 5, Theme.LABEL);
+        }
+
+        @Override public boolean click(Ctx c, int b) {
+            if (b == 0 && !get.get().isEmpty() && c.mx >= x + w - 14) { set.accept(""); clickSound(); return true; }
+            focused = id;
+            return true;
+        }
+
+        @Override public boolean typed(Ctx c, int cp) {
+            if (!on() || cp < 32 || cp == 127) return false;
+            String t = get.get();
+            if (t.length() < 24) set.accept(t + new String(Character.toChars(cp)));
+            return true;
+        }
+
+        @Override public boolean key(Ctx c, int key) {
+            if (!on()) return false;
+            if (key == 259) { String t = get.get(); if (!t.isEmpty()) set.accept(t.substring(0, t.length() - 1)); return true; }  // Backspace
+            if (key == 256 || key == 257 || key == 335) { focused = null; return true; }  // Esc, Enter
+            return key >= 32 && key <= 96;   // letters and numbers type here, not as keybinds
+        }
+
+        @Override public String tooltip(Ctx c) { return on() ? null : "Click to search"; }
+    }
 }
