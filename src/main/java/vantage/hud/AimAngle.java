@@ -48,7 +48,7 @@ public final class AimAngle extends HudModule {
         Minecraft mc = Minecraft.getInstance();
         Player t = p ? null : AimTrack.target(mc);
         AimTrack.Aim a = p ? new AimTrack.Aim(0.3f, 0.6f, 4.2f, -1.5f, 31f, 0.37f, 2.9)
-                : t == null || mc.player == null ? null : AimTrack.aim(mc.player, t);
+                : t == null || mc.player == null ? null : AimTrack.aim(mc.player, t, AimTrack.partialTick());
         int tx = topDown.on() ? VIEW + 8 : 6;
         if (topDown.on()) drawTop(g, a, mc, t, p, 4, (h - VIEW) / 2);
         if (a == null) {
@@ -77,7 +77,9 @@ public final class AimAngle extends HudModule {
         if (p) ang = Math.toRadians(31);
         else if (a == null || t == null || mc.player == null) ang = 0;
         else {
-            double lx = t.getX() - mc.player.getX(), lz = t.getZ() - mc.player.getZ();
+            float pt = AimTrack.partialTick();
+            net.minecraft.world.phys.Vec3 tp = t.getPosition(pt), mp = mc.player.getPosition(pt);
+            double lx = tp.x - mp.x, lz = tp.z - mp.z;
             ang = -Math.atan2(lx, lz);
         }
         double s = 9;

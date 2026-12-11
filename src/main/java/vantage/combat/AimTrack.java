@@ -26,7 +26,15 @@ public final class AimTrack {
     private static int head, count;
     public static long lastDotAt;
 
+    /** This fight's swings and hits (or the last fight's, between fights): every swing counts, not just the dots shown. */
+    private static int fightSwings, fightHits;
+    private static long fightStart = -1;
+
     public static synchronized void add(Dot d) {
+        long st = FightTracker.start;
+        if (st != fightStart) { fightStart = st; fightSwings = fightHits = 0; }
+        fightSwings++;
+        if (d.hit()) fightHits++;
         DOTS[head] = d;
         head = (head + 1) % MAX;
         count = Math.min(count + 1, MAX);
@@ -41,14 +49,38 @@ public final class AimTrack {
         return out;
     }
 
-    public static synchronized void clear() { head = count = 0; }
+    public static synchronized void clear() { head = count = 0; fightSwings = fightHits = 0; }
+
+    public static synchronized int fightSwings() { return fightSwings; }
+
+    public static synchronized int fightHits() { return fightHits; }
+
+    /** When the swings counted by fightSwings started (FightTracker.start of that fight). */
+    public static synchronized long fightStart() { return fightStart; }
+
+    /** How far the frame is between two game ticks, so HUDs move smoothly instead of 20 steps a second. */
+    public static float partialTick() {
+        try {
+            return Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
+        } catch (Throwable t) {
+            return 1f;
+        }
+    }
 
     /** Where the player's look ray crosses the target's silhouette, and the angles around it. */
-    public static Aim aim(Player self, Entity target) {
-        double yaw = Math.toRadians(self.getYRot()), pitch = Math.toRadians(self.getXRot());
+    public static Aim aim(Player self, Entity target) { return aim(self, target, 1f); }
+
+    /**
+     * The same, at a point between ticks: positions and rotations are blended from last tick to this one like
+     * the game draws them, so a HUD calling this every frame doesn't step and shake.
+     */
+    public static Aim aim(Player self, Entity target, float pt) {
+        float selfYaw = self.getViewYRot(pt), selfPitch = self.getViewXRot(pt);
+        double yaw = Math.toRadians(selfYaw), pitch = Math.toRadians(selfPitch);
         double dx = -Math.sin(yaw) * Math.cos(pitch), dy = -Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
-        double ox = self.getX(), oy = self.getEyeY(), oz = self.getZ();
-        double cx = target.getX(), cz = target.getZ(), minY = target.getY(), h = Math.max(1e-6, target.getBbHeight());
+        net.minecraft.world.phys.Vec3 eye = self.getEyePosition(pt), at = target.getPosition(pt);
+        double ox = eye.x, oy = eye.y, oz = eye.z;
+        double cx = at.x, cz = at.z, minY = at.y, h = Math.max(1e-6, target.getBbHeight());
         double hw = target.getBbWidth() / 2.0;
 
         // horizontal direction from you to them: the silhouette faces this way
@@ -70,10 +102,10 @@ public final class AimTrack {
         }
         // angles from your crosshair to the centre of their box
         double centreYaw = Math.toDegrees(Math.atan2(-lx, lz));
-        float yawOff = (float) wrap(centreYaw - self.getYRot());
+        float yawOff = (float) wrap(centreYaw - selfYaw);
         double cy = minY + h / 2 - oy;
         float centrePitch = (float) -Math.toDegrees(Math.atan2(cy, len));
-        float pitchOff = centrePitch - self.getXRot();
+        float pitchOff = centrePitch - selfPitch;
         // 0 = facing a flat side, 45 = looking at a corner
         double a = Math.toDegrees(Math.atan2(Math.abs(lx), Math.abs(lz)));
         float view = (float) Math.min(a, 90 - a);

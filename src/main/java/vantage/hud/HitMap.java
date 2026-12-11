@@ -19,10 +19,12 @@ public final class HitMap extends HudModule {
             5, 0, 60, 1, v -> v == 0 ? "Never" : v + " s"));
     final BoolOption crosshair = own(new BoolOption("hud.hitmap.cross", "Live crosshair", "Show where your crosshair is on their box right now", true));
     final BoolOption fade = own(new BoolOption("hud.hitmap.fade", "Fade old dots", "Older swings fade out", true));
-    final BoolOption stats = own(new BoolOption("hud.hitmap.stats", "Hit rate", "Show hits out of the swings shown", true));
+    final BoolOption stats = own(new BoolOption("hud.hitmap.stats", "Hit rate", "Hits out of every swing this fight (the last fight between fights)", true));
+    final BoolOption thisFight = own(new BoolOption("hud.hitmap.fight", "Only this fight", "Show only the dots from the fight you're in (the last fight between fights)", true));
 
     private static final int W = 72, H = 96, BOX_W = 30, BOX_H = 72;
-    private long lastSeen;
+    private long lastSeen, smoothAt;
+    private float su = Float.NaN, sv;
 
     HitMap() {
         super("hitmap", "Hit map", "Their hitbox with a dot for each swing: green hits, red misses", false, 3, 6, -20, true, 0);
@@ -57,6 +59,12 @@ public final class HitMap extends HudModule {
         g.fill(bx + 1, by + BOX_H / 4, bx + BOX_W - 1, by + BOX_H / 4 + 1, Theme.fade(0xFFFFFFFF, 0.15f));
 
         AimTrack.Dot[] ds = p ? demo() : AimTrack.recent(dots.i());
+        if (!p && thisFight.on() && AimTrack.fightStart() > 0) {
+            long from = AimTrack.fightStart();
+            int k = 0;
+            while (k < ds.length && ds[k].at() < from) k++;
+            ds = java.util.Arrays.copyOfRange(ds, k, ds.length);
+        }
         int hits = 0;
         long now = System.currentTimeMillis();
         for (int i = 0; i < ds.length; i++) {
@@ -74,7 +82,21 @@ public final class HitMap extends HudModule {
         if (crosshair.on()) {
             AimTrack.Aim a = p ? new AimTrack.Aim(0.25f, 0.7f, 0, 0, 20, 0.2f, 3) : liveAim();
             if (a != null && a.u() < 8) {
-                int x = cx + Math.round(a.u() * BOX_W / 2f), y = by + BOX_H - Math.round(a.v() * BOX_H);
+                float u = a.u(), v = a.v();
+                if (!p) {
+                    // a light glide on top of the per-frame position, so mouse noise doesn't shake the cross
+                    long t = System.currentTimeMillis();
+                    if (Float.isNaN(su) || t - smoothAt > 250) { su = u; sv = v; }
+                    else {
+                        float k = Math.min(1f, (t - smoothAt) / 40f);
+                        su += (u - su) * k;
+                        sv += (v - sv) * k;
+                    }
+                    smoothAt = t;
+                    u = su;
+                    v = sv;
+                }
+                int x = cx + Math.round(u * BOX_W / 2f), y = by + BOX_H - Math.round(v * BOX_H);
                 x = Math.max(3, Math.min(W - 4, x));
                 y = Math.max(3, Math.min(H - 4, y));
                 g.fill(x - 3, y, x + 4, y + 1, 0xFFFFFFFF);
@@ -82,15 +104,16 @@ public final class HitMap extends HudModule {
             }
         }
         if (stats.on()) {
-            String s = ds.length == 0 ? "No swings yet" : hits + "/" + ds.length + " hit";
-            centered(g, f, s, W / 2, H + 1, ds.length == 0 ? Theme.DIM : highlight());
+            int sw = p ? ds.length : AimTrack.fightSwings(), ht = p ? hits : AimTrack.fightHits();
+            String s = sw == 0 ? "No swings yet" : ht + "/" + sw + " \u00b7 " + Math.round(ht * 100f / sw) + "%";
+            centered(g, f, s, W / 2, H + 1, sw == 0 ? Theme.DIM : highlight());
         }
     }
 
     private static AimTrack.Aim liveAim() {
         Minecraft mc = Minecraft.getInstance();
         Player t = AimTrack.target(mc);
-        return t == null || mc.player == null ? null : AimTrack.aim(mc.player, t);
+        return t == null || mc.player == null ? null : AimTrack.aim(mc.player, t, AimTrack.partialTick());
     }
 
     private static AimTrack.Dot[] demo() {
