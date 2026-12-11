@@ -360,7 +360,8 @@ public final class Coach {
                 || key.startsWith("chase:") || key.startsWith("mom:flip") || key.startsWith("reset:theirs") || key.startsWith("reset:land") || key.startsWith("jr:") || key.startsWith("plan:")
                 || key.startsWith("delay:") || key.startsWith("ping:")
                 || key.startsWith("shield:lost") || key.startsWith("shield:sword") || key.startsWith("shield:disabled") || key.startsWith("shield:follow")
-                || key.startsWith("gap:hit") || key.startsWith("util:webbed") || key.startsWith("util:theywater") || key.startsWith("util:stun") || key.startsWith("style:");
+                || key.startsWith("gap:hit") || key.startsWith("util:webbed") || key.startsWith("util:theywater") || key.startsWith("util:stun") || key.startsWith("style:")
+                || key.startsWith("gap:cancel") || key.startsWith("slam:miss") || key.startsWith("pot:face") || key.startsWith("mend:time") || key.startsWith("setup:");
     }
 
     /** Prompts still on screen, newest first. */
@@ -411,6 +412,11 @@ public final class Coach {
             ShieldCoach.tick(me, now);
         } catch (Throwable t) {
             vantage.Vantage.LOG.debug("shield coach tick failed", t);
+        }
+        try {
+            GuideCoach.tick(me, now);
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("guide coach tick failed", t);
         }
 
         boolean dead = me.isDeadOrDying() || me.getHealth() <= 0;
@@ -880,6 +886,7 @@ public final class Coach {
         ONCE.clear();
         Adapt.fightStart();
         ShieldCoach.fightStart(mc.player);
+        GuideCoach.fightStart(mc.player);
         if (System.currentTimeMillis() - lastUnfavouredAt < 10000) tallyUnfavoured++;
         Reads r = reads(target);
         if (r != null) r.fightReset();
@@ -1408,6 +1415,7 @@ public final class Coach {
         if (r.taken > 0) p.add(String.format("HP lost %.1f \u2764 (%.1f a hit), lowest %.1f \u2764", r.damageTaken / 2.0, r.damageTaken / 2.0 / r.taken, minHp / 2.0));
         if (autopilotSwings > 0) p.add("autopilot swings " + autopilotSwings);
         ShieldCoach.breakdown(p);
+        GuideCoach.breakdown(p);
         return String.join(" | ", p);
     }
 
@@ -1890,6 +1898,7 @@ public final class Coach {
         CoachMode m = mode();
         int hits = r.hitsDealt, swings = r.swings;
         if (m.has(CoachMode.Flag.SHIELD) || m.has(CoachMode.Flag.UTIL) || m.has(CoachMode.Flag.GAP)) ShieldCoach.workOn(out, r);
+        GuideCoach.workOn(out);
         if (m.covers(T_MECH)) {
             if (maxOppCombo >= 4) out.add("escaping combos (they hit you " + maxOppCombo + " times in a row): jump reset, hold S, strafe out");
             if (oppCrits >= 3) out.add("not getting crit (" + oppCrits + " of their hits were crits): s-tap or uppercut as they jump");
@@ -2057,6 +2066,7 @@ public final class Coach {
 
         // 6d. shields, utility and heals
         if (r != null) ShieldCoach.review(reasons);
+        if (r != null) GuideCoach.review(reasons);
 
         // 7. high ground
         if (r != null && fightTicks > 40 && higherTicks * 2 > fightTicks) {

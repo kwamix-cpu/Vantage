@@ -34,7 +34,7 @@ public final class Profile {
             "Hits you land compared with hits you take",
             "Health lost per fight, and how many of their hits are crits",
             "How often you land the first hit of an exchange (fights from 1.3.2-beta.8 on)",
-            "Fight IQ: not swinging on autopilot or out of range, deflecting, winning first hits, following up disables, healing with space, and following the coach's tips",
+            "Fight IQ from your own decisions: not swinging on autopilot or out of range, deflecting, winning first hits, following up disables, healing with space and at the right time, placing utility safely and re-totemming fast. Following the coach's tips counts only a little (1.3.3-beta.12 on)",
             "Shield play: disabling their shield instead of swinging into it, following each disable up (sword crit, stun web, lava), and a fast axe-to-sword swap (1.3.3-beta.8 on)",
             "Webs, lava and water: landing them on the opponent, placing from 4 blocks instead of inside their reach, stun webs and drains (1.3.3-beta.8 on)",
             "Golden apples and heads: never eating while being hit or in their face, not wasting gaps above 9 hearts, and pre-gapping (1.3.3-beta.8 on)",
@@ -208,7 +208,7 @@ public final class Profile {
         public int[] scores() { return scores(true); }
 
         /**
-         * Score per skill. The curves are set so 100 is about the best a top player does (HT1 is 97+), and with
+         * Score per skill. The curves are set so 100 is about the best a top player does (HT1 is 94+), and with
          * {@code steady} a score built on few hits or fights is pulled toward 45 until there's enough to trust it,
          * so a lucky few exchanges can't make you HT1.
          */
@@ -251,16 +251,24 @@ public final class Profile {
             s[FIRST] = firstTotal < 4 ? -1 : pct(lin(firstWon / (double) firstTotal, 0.4, 1.0));
             n[FIRST] = firstTotal; k[FIRST] = 40;
             if (swings >= 10) {
+                // Fight IQ from your own decisions (1.3.3-beta.12): swinging with intent and in range, reading momentum
+                // (deflects, first hits), following up your disables, healing with space and at the right time, placing
+                // utility outside their reach, and re-totemming. Following the coach's tips only counts a little.
                 double sum = 0, wt = 0;
-                sum += (1 - lin(autopilot / (double) swings, 0, 0.1)) * 0.25; wt += 0.25;
-                sum += (1 - lin(over / (double) swings, 0, 0.15)) * 0.2; wt += 0.2;
-                if (taken >= 5) { sum += lin(deflects / (double) taken, 0, 0.3) * 0.2; wt += 0.2; }
-                if (firstTotal >= 4) { sum += lin(firstWon / (double) firstTotal, 0.4, 1.0) * 0.15; wt += 0.15; }
+                sum += (1 - lin(autopilot / (double) swings, 0, 0.15)) * 0.2; wt += 0.2;
+                sum += (1 - lin(over / (double) swings, 0, 0.2)) * 0.15; wt += 0.15;
+                if (taken >= 5) { sum += lin(deflects / (double) taken, 0, 0.25) * 0.15; wt += 0.15; }
+                if (firstTotal >= 4) { sum += lin(firstWon / (double) firstTotal, 0.3, 0.9) * 0.15; wt += 0.15; }
+                if (disables >= 2) { sum += lin(disableFollow / (double) disables, 0.15, 0.8) * 0.12; wt += 0.12; }
+                // disengaging to heal: heals not eaten in their face or while being hit
+                if (heals >= 2) { sum += (1 - lin((healsInFace + healsHit) / (double) heals, 0, 0.7)) * 0.15; wt += 0.15; }
+                // resource timing: gaps and pots not wasted at high health
+                int used = heals + potsThrown;
+                if (used >= 3) { sum += (1 - lin((healsWasted + potsWasted) / (double) used, 0.05, 0.5)) * 0.12; wt += 0.12; }
+                if (utilPlaced >= 3) { sum += (1 - lin(utilPunished / (double) utilPlaced, 0, 0.5)) * 0.08; wt += 0.08; }
+                if (retotemN >= 2) { sum += (1 - lin(retotemMs / (double) retotemN, 300, 2000)) * 0.08; wt += 0.08; }
                 int tips = tipsFollowed + tipsIgnored;
-                if (tips >= 3) { sum += lin(tipsFollowed / (double) tips, 0.2, 0.9) * 0.2; wt += 0.2; }
-                // UHC and shield modes: secondary every disable, and heal with space
-                if (disables >= 2) { sum += lin(disableFollow / (double) disables, 0.2, 0.9) * 0.15; wt += 0.15; }
-                if (heals >= 2) { sum += (1 - lin((healsInFace + healsHit) / (double) heals, 0, 0.6)) * 0.15; wt += 0.15; }
+                if (tips >= 3) { sum += lin(tipsFollowed / (double) tips, 0.1, 0.8) * 0.05; wt += 0.05; }
                 s[GAMESENSE] = pct(sum / wt);
             } else s[GAMESENSE] = -1;
             n[GAMESENSE] = swings; k[GAMESENSE] = 120;
@@ -396,9 +404,10 @@ public final class Profile {
 
     /**
      * The lowest score for each tier. The top is steep, like real tier lists: most players sit in tiers 3 to 5,
-     * and HT1 (97+) or LT1 (93+) take near-perfect numbers over many fights.
+     * and HT1 (94+) or LT1 (88+) take near-perfect numbers over many fights. Eased in 1.3.3-beta.12 (was 18, 32,
+     * 45, 58, 70, 80, 87, 93, 97), so solid play reaches the middle tiers sooner.
      */
-    public static final int[] TIER_MIN = {0, 18, 32, 45, 58, 70, 80, 87, 93, 97};
+    public static final int[] TIER_MIN = {0, 15, 28, 40, 52, 63, 73, 81, 88, 94};
 
     private static double lin(double v, double lo, double hi) { return Math.max(0, Math.min(1, (v - lo) / (hi - lo))); }
 

@@ -42,7 +42,7 @@ public final class CoachPanel extends HudModule {
     final BoolOption kMomentum = own(new BoolOption("hud.coach.k.momentum", "Momentum and timing", "Who hit last, hit select, deflect, autopilot", true));
     final BoolOption kResets = own(new BoolOption("hud.coach.k.resets", "Jump resets", "When to reset, and how they reset", true));
     final BoolOption kReads = own(new BoolOption("hud.coach.k.reads", "Reads", "Their habits: strafe, rhythm, opener, knockback, heals, pearls", true));
-    final BoolOption kShield = own(new BoolOption("hud.coach.k.shield", "Shield, utility and heals", "Disables, your shield, webs, lava, water and when you eat (UHC and shield modes)", true));
+    final BoolOption kShield = own(new BoolOption("hud.coach.k.shield", "Shield, utility and heals", "Disables, your shield, webs, lava, water, when you eat, pot and mend", true));
     final BoolOption kPlans = own(new BoolOption("hud.coach.k.plans", "Fight plan", "Opening, ahead, behind, combos, positioning", true));
     final BoolOption kAfter = own(new BoolOption("hud.coach.k.after", "After the fight", "Why you lost and what to work on", true));
     final BoolOption idle = own(new BoolOption("hud.coach.idle", "Show between fights",
@@ -73,7 +73,8 @@ public final class CoachPanel extends HudModule {
         if (family.startsWith("reset:") || family.startsWith("jr:")) return kResets.on();
         if (family.startsWith("plan:mo:") || family.startsWith("mom:") || family.equals("plan:autopilot") || family.startsWith("plan:deflect")
                 || family.startsWith("delay:") || family.equals("plan:falling")) return kMomentum.on();
-        if (family.startsWith("shield:") || family.startsWith("util:") || family.startsWith("gap:") || family.startsWith("keys:")) return kShield.on();
+        if (family.startsWith("shield:") || family.startsWith("util:") || family.startsWith("gap:") || family.startsWith("keys:")
+                || family.startsWith("pot:") || family.startsWith("mend:")) return kShield.on();
         if (family.startsWith("style:")) return kReads.on();
         if (family.startsWith("read:") || family.startsWith("air:") || family.startsWith("chase:")) return kReads.on();
         return kPlans.on();

@@ -106,6 +106,7 @@ public class Vantage implements ModInitializer {
         });
         net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, level, hand) -> {
             if (player == Minecraft.getInstance().player) vantage.coach.ShieldCoach.onUseItem(player, hand);
+            if (player == Minecraft.getInstance().player) vantage.coach.GuideCoach.onUseItem(player, hand);
             return InteractionResult.PASS;
         });
 

@@ -164,6 +164,14 @@ public final class CoachReplay {
         if (f.startsWith("gap:")) return "Heals";
         if (f.startsWith("keys:")) return "Setup";
         if (f.startsWith("style:")) return "Matchup";
+        if (f.startsWith("pot:")) return "Potting";
+        if (f.startsWith("mend:")) return "Armour";
+        if (f.startsWith("slam:")) return "Mace";
+        if (f.startsWith("range:")) return "Ranged";
+        if (f.startsWith("totem:")) return "Totems";
+        if (f.startsWith("axe:")) return "Axe";
+        if (f.startsWith("crystal:")) return "Crystal";
+        if (f.startsWith("setup:")) return "Setup";
         if (f.startsWith("mom:") || f.startsWith("plan:mo:") || f.equals("plan:autopilot") || f.startsWith("plan:deflect")
                 || f.startsWith("delay:") || f.equals("plan:falling")) return "Momentum";
         if (f.startsWith("read:") || f.startsWith("air:") || f.startsWith("chase:")) return "Read";
