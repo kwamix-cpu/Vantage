@@ -35,7 +35,7 @@ public final class Widgets {
                 : (hot ? Theme.ROW_HOVER : Theme.CONTROL);
         Theme.box(g, x, y, w, h, bg);
         if (enabled) Theme.gloss(g, x, y, w, h);
-        int tw = f.width(text) + (icon != null ? 11 : 0);
+        int tw = Theme.width(f, text) + (icon != null ? 11 : 0);
         int tx = x + (w - tw) / 2;
         int col = enabled ? Theme.TEXT : Theme.DIM;
         if (icon != null) {
@@ -43,6 +43,20 @@ public final class Widgets {
             tx += 11;
         }
         Theme.text(g, f, text, tx, y + (h - 8) / 2, col);
+    }
+
+    private static final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<String> HEX = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+
+    /** "#RRGGBB" for a colour, remembered: colour rows show the same few every frame. */
+    static String hex(int argb) {
+        int rgb = argb & 0xFFFFFF;
+        String s = HEX.get(rgb);
+        if (s == null) {
+            if (HEX.size() > 256) HEX.clear();   // dragging in the picker makes many
+            s = String.format("#%06X", rgb);
+            HEX.put(rgb, s);
+        }
+        return s;
     }
 
     // ------------------------------------------------------------------ option rows
@@ -185,7 +199,7 @@ public final class Widgets {
         @Override public void render(Ctx c) {
             Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
             String v = o.text();
-            lastValueW = c.font.width(v);
+            lastValueW = Theme.width(c.font, v);
             Theme.text(c.g, c.font, label, x + PAD, y + 6, Theme.TEXT);
             for (int i = 0; i < lines.size(); i++) Theme.text(c.g, c.font, lines.get(i), x + PAD, y + 17 + i * 10, Theme.DIM);
             Theme.right(c.g, c.font, v, x + w - PAD, y + 6, Theme.accentSoft());
@@ -233,7 +247,7 @@ public final class Widgets {
 
         @Override void sizeControl(Font f) {
             int longest = 0;
-            for (String n : o.names) longest = Math.max(longest, f.width(n));
+            for (String n : o.names) longest = Math.max(longest, Theme.width(f, n));
             controlW = Math.min(w / 2, longest + 30);
         }
 
@@ -273,7 +287,7 @@ public final class Widgets {
             boolean hot = Theme.inside(c.mx, c.my, bx, by, controlW, 16);
             Theme.box(c.g, bx, by, controlW, 16, hot ? Theme.ROW_HOVER : Theme.CONTROL);
             Theme.box(c.g, bx + 3, by + 3, 10, 10, o.argb());
-            String name = o.get() == ColorOption.ACCENT ? "Accent" : String.format("#%06X", o.argb() & 0xFFFFFF);
+            String name = o.get() == ColorOption.ACCENT ? "Accent" : hex(o.argb());
             Theme.text(c.g, c.font, name, bx + 17, by + 4, Theme.LABEL);
         }
 
@@ -361,7 +375,7 @@ public final class Widgets {
             // the picked colour and its hex code
             int by = hy + HUE_H + 4;
             Theme.box(c.g, sx, by, 12, 12, o.argb());
-            Theme.text(c.g, c.font, String.format("#%06X", o.argb() & 0xFFFFFF), sx + 16, by + 2, Theme.LABEL);
+            Theme.text(c.g, c.font, hex(o.argb()), sx + 16, by + 2, Theme.LABEL);
         }
 
         @Override public boolean click(Ctx c, int button) {
@@ -448,7 +462,7 @@ public final class Widgets {
         }
 
         @Override void sizeControl(Font f) {
-            controlW = Math.min(w / 2, Math.max(60, f.width(value.get()) + 4));
+            controlW = Math.min(w / 2, Math.max(60, Theme.width(f, value.get()) + 4));
         }
 
         @Override public void render(Ctx c) {
@@ -470,7 +484,7 @@ public final class Widgets {
             this.primary = primary;
         }
 
-        int bw(Font f) { return Math.max(56, f.width(button) + 16); }
+        int bw(Font f) { return Math.max(56, Theme.width(f, button) + 16); }
 
         @Override void sizeControl(Font f) { controlW = bw(f); }
 
@@ -614,13 +628,13 @@ public final class Widgets {
 
         int chipX(Font f, int i) {
             int xx = x;
-            for (int k = 0; k < i; k++) xx += f.width(names[k]) + 16;
+            for (int k = 0; k < i; k++) xx += Theme.width(f, names[k]) + 16;
             return xx;
         }
 
         @Override public void render(Ctx c) {
             for (int i = 0; i < names.length; i++) {
-                int cx = chipX(c.font, i), cw = c.font.width(names[i]) + 12;
+                int cx = chipX(c.font, i), cw = Theme.width(c.font, names[i]) + 12;
                 boolean sel = selected.getAsInt() == i, hot = Theme.inside(c.mx, c.my, cx, y, cw, h);
                 Theme.pill(c.g, cx, y, cw, h, sel ? Theme.accent() : hot ? Theme.ROW_HOVER : Theme.ROW);
                 if (sel) Theme.gloss(c.g, cx, y, cw, h);
@@ -630,7 +644,7 @@ public final class Widgets {
 
         @Override public boolean click(Ctx c, int b) {
             for (int i = 0; i < names.length; i++) {
-                int cx = chipX(c.font, i), cw = c.font.width(names[i]) + 12;
+                int cx = chipX(c.font, i), cw = Theme.width(c.font, names[i]) + 12;
                 if (Theme.inside(c.mx, c.my, cx, y, cw, h)) {
                     choose.accept(i);
                     clickSound();

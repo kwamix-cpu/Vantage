@@ -264,7 +264,7 @@ public class MenuScreen extends VScreen {
         Theme.right(g, font, hint, wx + ww - 12, wy + wh - 13, Theme.DIM);
         if (toast != null && System.currentTimeMillis() - toastAt < 5000) {
             String t = Theme.fit(font, toast, ww - SIDE_W - 120);
-            Theme.box(g, cx - 2, wy + wh - 16, font.width(t) + 10, 13, Theme.ROW);
+            Theme.box(g, cx - 2, wy + wh - 16, Theme.width(font, t) + 10, 13, Theme.ROW);
             Theme.text(g, font, t, cx + 3, wy + wh - 13, Theme.WARN);
         }
 
@@ -294,10 +294,12 @@ public class MenuScreen extends VScreen {
 
     private int navMaxScroll() { return Math.max(0, NAV_TOP + navNeed(ITEM_STEP, LABEL_H) - (wh - NAV_FOOT)); }
 
+    private int[] navYs = new int[0];
+
     /** The y of each sidebar entry, in page order, with room for the section labels. */
     private int[] navYs() {
         navScroll = Math.max(0, Math.min(navMaxScroll(), navScroll));
-        int[] ys = new int[pages.size()];
+        int[] ys = navYs.length == pages.size() ? navYs : (navYs = new int[pages.size()]);
         int y = wy + NAV_TOP - navScroll;
         for (int i = 0; i < pages.size(); i++) {
             if (Pages.groupLabel(pages.get(i)) != null) y += LABEL_H;
@@ -388,9 +390,19 @@ public class MenuScreen extends VScreen {
         Theme.centered(g, font, "×", wx + ww - 19, wy + 16, Theme.TEXT);
     }
 
+    /** The last tooltip's lines: the same tooltip stays up for many frames, so it's wrapped once. */
+    private String tipText;
+    private int tipW;
+    private List<String> tipLines;
+
     private void drawTooltip(Gfx g, String tip, int mx, int my) {
-        int w = Math.min(220, font.width(tip) + 10);
-        List<String> lines = wrap(tip, w - 10);
+        int w = Math.min(220, Theme.width(font, tip) + 10);
+        if (!tip.equals(tipText) || w != tipW) {
+            tipText = tip;
+            tipW = w;
+            tipLines = wrap(tip, w - 10);
+        }
+        List<String> lines = tipLines;
         int h = lines.size() * 10 + 6;
         int x = Math.min(mx + 10, vw - w - 4), y = Math.min(my + 12, vh - h - 4);
         Theme.frame(g, x, y, w, h, Theme.POPUP, Theme.LINE);

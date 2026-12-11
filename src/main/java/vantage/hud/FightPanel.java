@@ -48,6 +48,7 @@ public final class FightPanel extends HudModule {
     final BoolOption dividers = own(new BoolOption("hud.panel.dividers", "Row lines", "Faint lines between rows", false));
     final BoolOption[] rows = new BoolOption[ROWS.length];
     private long lastActive;
+    private final vantage.ui.Fmt reachFmt = new vantage.ui.Fmt(), missFmt = new vantage.ui.Fmt(), kbFmt = new vantage.ui.Fmt();
 
     FightPanel() {
         super("panel", "Fight panel", "Live stats for the fight you're in", true, 0, 6, 6, true, 0);
@@ -115,7 +116,7 @@ public final class FightPanel extends HudModule {
         int crits = p ? 2 : FightTracker.crits, sprints = p ? 2 : FightTracker.sprints, three = p ? 3 : FightTracker.threeBlock;
         int hl = Theme.mix(highlight(), 0xFFFFFFFF, 0.35f);
         if (rows[0].on()) out.add(new Row("Hits", hits + "/" + swings + " · " + Theme.pct(hits, swings), Theme.HITS));
-        if (rows[1].on()) out.add(new Row("Reach", String.format("%.2f · %.2f", p ? 2.66 : FightTracker.reachAvg(), p ? 2.98 : FightTracker.reachMax), hl));
+        if (rows[1].on()) out.add(new Row("Reach", reachFmt.of("%.2f · %.2f", p ? 2.66 : FightTracker.reachAvg(), p ? 2.98 : FightTracker.reachMax), hl));
         if (rows[2].on()) out.add(new Row("Combo", (p ? 7 : FightTracker.combo) + " · best " + (p ? 7 : FightTracker.bestCombo), hl));
         if (rows[3].on()) out.add(new Row("Streak", (p ? 7 : FightTracker.streak) + " · best " + (p ? 7 : FightTracker.bestStreak), hl));
         if (rows[4].on()) out.add(new Row("Crits", crits + " · " + Theme.pct(crits, hits), Theme.PINK));
@@ -145,7 +146,7 @@ public final class FightPanel extends HudModule {
         if (rows[11].on()) {
             double avg = p ? 3.12 : FightTracker.missReachAvg();
             int over = p ? 1 : FightTracker.overReach;
-            out.add(new Row("Miss reach", avg == 0 ? "-" : String.format("%.2f · %d over", avg, over), over > 0 ? Theme.WARN : Theme.LABEL));
+            out.add(new Row("Miss reach", avg == 0 ? "-" : missFmt.of("%.2f · %d over", avg, over), over > 0 ? Theme.WARN : Theme.LABEL));
         }
         if (rows[12].on()) {
             int ok = p ? 9 : HitReg.ok, tried = p ? 10 : HitReg.ok + HitReg.fail, d = p ? 84 : HitReg.delayAvg();
@@ -175,7 +176,7 @@ public final class FightPanel extends HudModule {
         }
         if (rows[20].on()) {
             double kb = p ? 1.8 : vantage.coach.Coach.kbRead();
-            out.add(new Row("Knockback", kb < 0 ? "-" : String.format("%.1f blocks", Math.max(0, kb)), hl));
+            out.add(new Row("Knockback", kb < 0 ? "-" : kbFmt.of("%.1f blocks", Math.max(0, kb)), hl));
         }
         if (rows[21].on()) {
             String ping = p ? "12 · 48 ms" : pings();
@@ -205,12 +206,12 @@ public final class FightPanel extends HudModule {
         if (header.on()) {
             String name = p ? "Opponent" : FightTracker.opponent.name;
             text(g, f, "vs", 6, 5, Theme.DIM);
-            text(g, f, Theme.fit(f, name, w - 60), 6 + f.width("vs "), 5, Theme.TEXT);
+            text(g, f, Theme.fit(f, name, w - 60), 6 + Theme.width(f, "vs "), 5, Theme.TEXT);
             if (clock.on() && (p || FightTracker.active())) {
                 String time = Theme.clock(p ? 4000 : FightTracker.elapsed());
                 right(g, f, time, w - 6, 5, Theme.TEXT);
                 boolean blink = (System.currentTimeMillis() / 500) % 2 == 0;
-                Theme.box(g, w - 12 - f.width(time), 7, 4, 4, blink ? Theme.BAD : Theme.fade(Theme.BAD, 0.35f));
+                Theme.box(g, w - 12 - Theme.width(f, time), 7, 4, 4, blink ? Theme.BAD : Theme.fade(Theme.BAD, 0.35f));
             }
             int line = 16;
             if (kit.on()) {
@@ -229,7 +230,7 @@ public final class FightPanel extends HudModule {
                 int cx = 6 + (i % 2) * (colW + 2), yy = y + (i / 2) * sp;
                 String lab = shortLabel(r.label());
                 text(g, f, lab, cx, yy, Theme.LABEL);
-                right(g, f, Theme.fit(f, r.value(), colW - f.width(lab) - 6), cx + colW - 2, yy, valueColour(r.color()));
+                right(g, f, Theme.fit(f, r.value(), colW - Theme.width(f, lab) - 6), cx + colW - 2, yy, valueColour(r.color()));
             }
             y += ((rs.size() + 1) / 2) * sp;
         } else {
@@ -237,7 +238,7 @@ public final class FightPanel extends HudModule {
                 Row r = rs.get(i);
                 String lab = compact() ? shortLabel(r.label()) : r.label();
                 text(g, f, lab, 6, y, Theme.LABEL);
-                right(g, f, Theme.fit(f, r.value(), w - 18 - f.width(lab)), w - 6, y, valueColour(r.color()));
+                right(g, f, Theme.fit(f, r.value(), w - 18 - Theme.width(f, lab)), w - 6, y, valueColour(r.color()));
                 if (dividers.on() && i < rs.size() - 1) g.fill(6, y + sp - 2, w - 6, y + sp - 1, Theme.fade(Theme.LINE, 0.5f));
                 y += sp;
             }

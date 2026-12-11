@@ -39,7 +39,7 @@ public final class SessionHud {
         if (SessionRecorder.recording() && Prefs.Replay.SESSION_BADGE.on() && mc.level != null) {
             boolean blink = (System.currentTimeMillis() / 600) % 2 == 0;
             String t = "REC " + time(SessionRecorder.elapsedMs());
-            int w = font.width(t) + 16, x = sw - w - 4, y = 4;
+            int w = Theme.width(font, t) + 16, x = sw - w - 4, y = 4;
             Theme.box(g, x, y, w, 13, Theme.floating(0xC0101318));
             if (blink) Theme.dot(g, x + 6, y + 6, 2, Theme.BAD);
             g.text(font, t, x + 12, y + 3, Theme.TEXT, true);

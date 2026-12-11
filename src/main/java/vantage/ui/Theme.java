@@ -160,7 +160,7 @@ public final class Theme {
         r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
         float p = g.pixelScale();
         if (p >= SMOOTH_FROM) {
-            fine(g, p, x, y, w, h, r, 0, "fill", FILL, color, x1, y1, x2, y2);
+            fine(g, p, x, y, w, h, r, 0, K_FILL, 0, color, x1, y1, x2, y2);
             return;
         }
         int midTop = Math.max(y1, y + r), midBottom = Math.min(y2, y + h - r);
@@ -228,6 +228,35 @@ public final class Theme {
 
     private static final Cover FILL = Theme::cover;
 
+    /** Kinds of mask: a filled box, a ring of a given thickness, or the soft shadow at a given pixel scale. */
+    private static final int K_FILL = 0, K_RING = 1, K_SHADOW = 2;
+
+    /** Shadow strength per GUI pixel out from a panel's edge. */
+    private static final int[] SHADOW = {0x46, 0x26, 0x12, 0x07};
+
+    /** How much of a screen pixel a mask of this kind covers at a distance from the edge. Only made once per mask. */
+    private static Cover coverFor(int kind, int param, float p) {
+        return switch (kind) {
+            case K_RING -> d -> cover(d) - cover(d + param);
+            case K_SHADOW -> d -> {
+                if (d <= -0.5f) return 0f;
+                float out = 1 - cover(d), k = d / p;   // k: distance from the box in GUI pixels
+                float a = k <= 0.5f ? SHADOW[0] : k >= SHADOW.length + 0.5f ? 0
+                        : lerpTable(SHADOW, k - 0.5f);
+                return out * a / 255f;
+            };
+            default -> FILL;
+        };
+    }
+
+    private static String kindName(int kind, int param) {
+        return switch (kind) {
+            case K_RING -> "ring" + param;
+            case K_SHADOW -> "shadow" + param;
+            default -> "fill";
+        };
+    }
+
     private static float lerpTable(int[] t, float at) {
         int i = (int) Math.floor(at);
         float f = at - i;
@@ -239,12 +268,12 @@ public final class Theme {
      * Draws the rounded box (x, y, w, h) with corner radius r (all in GUI units) at the screen's real
      * resolution, so curves and corners are anti-aliased instead of stepping in whole GUI pixels. f gives
      * how much of a screen pixel is covered from its distance to the box edge; pad (screen pixels) lets it
-     * reach outside the box, for shadows. key names f, for the texture cache. Clipped to x1..x2, y1..y2.
+     * reach outside the box, for shadows. kind and param pick f (see coverFor), and key the texture cache. Clipped to x1..x2, y1..y2.
      *
      * The shape is worked out once into a small texture (four corners around a straight middle row and
      * column) and drawn as at most nine pieces, so a box costs the same few draws whatever its size.
      */
-    private static void fine(Gfx g, float p, int x, int y, int w, int h, float r, int pad, String key, Cover f, int color,
+    private static void fine(Gfx g, float p, int x, int y, int w, int h, float r, int pad, int kind, int param, int color,
                              int x1, int y1, int x2, int y2) {
         if ((color >>> 24) == 0) return;
         int X = Math.round(x * p), Y = Math.round(y * p);
@@ -252,7 +281,7 @@ public final class Theme {
         if (W <= 0 || H <= 0) return;
         // radius in half screen pixels, so pills of odd height and their textures match
         float R = Math.round(2 * Math.max(0f, Math.min(r * p, Math.min(W, H) / 2f))) / 2f;
-        Mask m = mask(key, f, R, pad);
+        Mask m = mask(kind, param, p, R, pad);
         g.push();
         g.scale(1 / p, 1 / p);
         int cx1 = Math.round(x1 * p), cy1 = Math.round(y1 * p), cx2 = Math.round(x2 * p), cy2 = Math.round(y2 * p);
@@ -260,8 +289,16 @@ public final class Theme {
         // columns: left part, stretched middle, right part (taken from the texture's own right side)
         int lw = Math.min(E, RW / 2), rw = Math.min(E, RW - lw), mw = RW - lw - rw;
         int th = Math.min(E, RH / 2), bh = Math.min(E, RH - th), mh = RH - th - bh;
-        int[] dx = {ox, ox + lw, ox + lw + mw}, dw = {lw, mw, rw}, su = {0, E, S - rw}, sw = {lw, 1, rw};
-        int[] dy = {oy, oy + th, oy + th + mh}, dh = {th, mh, bh}, sv = {0, E, S - bh}, sh = {th, 1, bh};
+        // reused between calls (drawing is on the render thread only), so a box allocates nothing
+        int[] dx = FX, dw = FW, su = FU, sw = FUW, dy = FY, dh = FH, sv = FV, sh = FVH;
+        dx[0] = ox; dx[1] = ox + lw; dx[2] = ox + lw + mw;
+        dw[0] = lw; dw[1] = mw; dw[2] = rw;
+        su[0] = 0; su[1] = E; su[2] = S - rw;
+        sw[0] = lw; sw[1] = 1; sw[2] = rw;
+        dy[0] = oy; dy[1] = oy + th; dy[2] = oy + th + mh;
+        dh[0] = th; dh[1] = mh; dh[2] = bh;
+        sv[0] = 0; sv[1] = E; sv[2] = S - bh;
+        sh[0] = th; sh[1] = 1; sh[2] = bh;
         for (int j = 0; j < 3; j++) {
             if (dh[j] <= 0) continue;
             for (int i = 0; i < 3; i++) {
@@ -281,6 +318,9 @@ public final class Theme {
         g.pop();
     }
 
+    private static final int[] FX = new int[3], FW = new int[3], FU = new int[3], FUW = new int[3],
+            FY = new int[3], FH = new int[3], FV = new int[3], FVH = new int[3];
+
     /** One piece of a mask, clipped. A piece is either 1:1 with the texture or a stretched 1 texel line. */
     private static void piece(Gfx g, Mask m, int x, int y, int w, int h, int u, int v, int uw, int vh, int color,
                               int cx1, int cy1, int cx2, int cy2) {
@@ -294,16 +334,31 @@ public final class Theme {
     /** A shape worked out into a texture: white, with the coverage in the alpha. */
     private record Mask(net.minecraft.resources.Identifier id, int size, int edge, boolean solidMiddle) {}
 
-    private static final java.util.Map<String, Mask> MASKS = new java.util.HashMap<>();
+    /** Masks by kind, parameter, radius and pad packed into one number, so looking one up builds no strings. */
+    private static final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<Mask> MASKS = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+    /** The last mask handed out: most shapes in a row are the same, so this skips the map most of the time. */
+    private static long lastMaskKey = -1;
+    private static Mask lastMask;
 
     /**
      * The mask for a box of corner radius R with pad around it: a square texture of a box 2 * ceil(R) + 1
      * wide (so its middle row and column are straight) plus the pad, made the first time it is asked for.
      */
-    private static Mask mask(String key, Cover f, float R, int pad) {
-        String name = "shape/" + key + "_" + Math.round(R * 2) + "_" + pad;
-        Mask m = MASKS.get(name);
-        if (m != null) return m;
+    private static Mask mask(int kind, int param, float p, float R, int pad) {
+        int r2 = Math.round(R * 2);
+        long k = ((long) kind << 60) | ((long) (param & 0xFFFFF) << 40) | ((long) (r2 & 0xFFFFFF) << 16) | (pad & 0xFFFF);
+        if (k == lastMaskKey) return lastMask;
+        Mask m = MASKS.get(k);
+        if (m == null) m = makeMask(k, kind, param, p, R, pad);
+        lastMaskKey = k;
+        lastMask = m;
+        return m;
+    }
+
+    private static Mask makeMask(long k, int kind, int param, float p, float R, int pad) {
+        String name = "shape/" + kindName(kind, param) + "_" + Math.round(R * 2) + "_" + pad;
+        Cover f = coverFor(kind, param, p);
+        Mask m;
         int box = 2 * (int) Math.ceil(R) + 1, size = box + 2 * pad, edge = (size - 1) / 2;
         int[] argb = new int[size * size];
         for (int j = 0; j < size; j++)
@@ -313,7 +368,7 @@ public final class Theme {
             }
         float mid = clamp01(f.at(sdf(box / 2f, box / 2f, box, box, R)));
         m = new Mask(Gfx.texture(name, size, size, argb), size, edge, mid >= 0.999f);
-        MASKS.put(name, m);
+        MASKS.put(k, m);
         return m;
     }
 
@@ -367,7 +422,7 @@ public final class Theme {
             // a 1 px band that follows the outer corner and meets the inner fill exactly
             float p = g.pixelScale();
             int t = Math.max(1, Math.round(p));
-            fine(g, p, x, y, w, h, r, 0, "ring" + t, d -> cover(d) - cover(d + t), border, x, y, x + w, y + h);
+            fine(g, p, x, y, w, h, r, 0, K_RING, t, border, x, y, x + w, y + h);
             return;
         }
         ring(g, x, y, w, h, r, ri, border);
@@ -401,18 +456,12 @@ public final class Theme {
     /** Panel with a soft shadow all round and a faint highlight under the top edge. */
     public static void glass(Gfx g, int x, int y, int w, int h, int bg) {
         int r = Math.max(1, radius(w, h));
-        int[] shadow = {0x46, 0x26, 0x12, 0x07};
+        int[] shadow = SHADOW;
         float p = g.pixelScale();
         if (p >= SMOOTH_FROM) {
             // the same falloff, but fading a screen pixel at a time and following the round corners
             int pad = (int) Math.ceil(shadow.length * p) + 1;
-            fine(g, p, x, y, w, h, r, pad, "shadow" + Math.round(p * 100), d -> {
-                if (d <= -0.5f) return 0f;
-                float out = 1 - cover(d), k = d / p;   // k: distance from the box in GUI pixels
-                float a = k <= 0.5f ? shadow[0] : k >= shadow.length + 0.5f ? 0
-                        : lerpTable(shadow, k - 0.5f);
-                return out * a / 255f;
-            }, alpha(0, Math.round(255 * opacity)), x - shadow.length - 1, y - shadow.length - 1, x + w + shadow.length + 1, y + h + shadow.length + 1);
+            fine(g, p, x, y, w, h, r, pad, K_SHADOW, Math.round(p * 100), alpha(0, Math.round(255 * opacity)), x - shadow.length - 1, y - shadow.length - 1, x + w + shadow.length + 1, y + h + shadow.length + 1);
         } else for (int k = 1; k <= shadow.length; k++)
             ring(g, x - k, y - k, w + 2 * k, h + 2 * k, r + k, r + k - 1, alpha(0, Math.round(shadow[k - 1] * opacity)));
         box(g, x, y, w, h, bg);
@@ -426,7 +475,7 @@ public final class Theme {
         float p = g.pixelScale();
         if (p >= SMOOTH_FROM && r >= 1) {
             int x = cx - r, s = 2 * r + 1;
-            fine(g, p, x, cy - r, s, s, s / 2f, 0, "fill", FILL, color, x, cy - r, x + s, cy - r + s);
+            fine(g, p, x, cy - r, s, s, s / 2f, 0, K_FILL, 0, color, x, cy - r, x + s, cy - r + s);
             return;
         }
         for (int dy = -r; dy <= r; dy++) {
@@ -444,7 +493,7 @@ public final class Theme {
 
     /** Small text centred on cx. */
     public static void smallCentered(Gfx g, Font f, String s, int cx, int y, int color) {
-        smallAt(g, f, s, cx - f.width(s) * smallScale(g) / 2, y, color);
+        smallAt(g, f, s, cx - width(f, s) * smallScale(g) / 2, y, color);
     }
 
     /**
@@ -476,22 +525,93 @@ public final class Theme {
 
     public static void textFlat(Gfx g, Font f, String s, int x, int y, int color) { g.text(f, s, x, y, color, false); }
 
-    public static void centered(Gfx g, Font f, String s, int cx, int y, int color) { g.text(f, s, cx - f.width(s) / 2, y, color, true); }
+    public static void centered(Gfx g, Font f, String s, int cx, int y, int color) { g.text(f, s, cx - width(f, s) / 2, y, color, true); }
 
-    public static void right(Gfx g, Font f, String s, int rightX, int y, int color) { g.text(f, s, rightX - f.width(s), y, color, true); }
+    public static void right(Gfx g, Font f, String s, int rightX, int y, int color) { g.text(f, s, rightX - width(f, s), y, color, true); }
+
+    // Measuring text is a glyph lookup per character, and fitting or wrapping it measures it again and
+    // again, every frame. The answers only change with the text, the width or the font, so they are
+    // remembered (the most recently used few hundred). If the font changes (a resource pack, the Unicode
+    // font option) everything remembered is dropped: a probe string is measured now and then to notice.
+
+    private static final class Memo<K, V> extends java.util.LinkedHashMap<K, V> {
+        private final int max;
+
+        Memo(int max) {
+            super(max * 2, 0.75f, true);
+            this.max = max;
+        }
+
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<K, V> e) { return size() > max; }
+    }
+
+    private record TextKey(String s, int w) {}
+
+    private static final Memo<String, Integer> WIDTHS = new Memo<>(1024);
+    private static final Memo<TextKey, String> FITS = new Memo<>(512);
+    private static final Memo<TextKey, java.util.List<String>> WRAPS = new Memo<>(256);
+    private static final String PROBE = "The quick brown fox jumps over the lazy dog 0123456789 ·×‹›";
+    private static Font memoFont;
+    private static int memoSig, memoCalls;
+
+    /** Drops remembered text sizes when the font isn't the one they were measured with. */
+    private static void memoCheck(Font f) {
+        if (f == memoFont && (++memoCalls & 1023) != 0) return;
+        int sig = f.width(PROBE);
+        if (f != memoFont || sig != memoSig) {
+            WIDTHS.clear();
+            FITS.clear();
+            WRAPS.clear();
+            memoFont = f;
+            memoSig = sig;
+        }
+    }
+
+    /** f.width(s), remembered. Render thread only, like all drawing. */
+    public static int width(Font f, String s) {
+        if (s == null || s.isEmpty()) return 0;
+        memoCheck(f);
+        Integer w = WIDTHS.get(s);
+        if (w == null) {
+            w = f.width(s);
+            WIDTHS.put(s, w);
+        }
+        return w;
+    }
 
     /** Cuts text to fit a width, ending in "..". */
     public static String fit(Font f, String s, int maxW) {
         if (s == null) return "";
-        if (f.width(s) <= maxW) return s;
+        if (width(f, s) <= maxW) return s;
+        TextKey key = new TextKey(s, maxW);
+        String cut = FITS.get(key);
+        if (cut == null) {
+            cut = fitNow(f, s, maxW);
+            FITS.put(key, cut);
+        }
+        return cut;
+    }
+
+    private static String fitNow(Font f, String s, int maxW) {
         while (s.length() > 1 && f.width(s + "..") > maxW) s = s.substring(0, s.length() - 1);
         return s + "..";
     }
 
-    /** Splits text into lines no wider than maxW, breaking between words. */
+    /** Splits text into lines no wider than maxW, breaking between words. The list is shared: don't change it. */
     public static java.util.List<String> wrap(Font f, String s, int maxW) {
+        if (s == null || s.isEmpty()) return java.util.List.of();
+        memoCheck(f);
+        TextKey key = new TextKey(s, maxW);
+        java.util.List<String> lines = WRAPS.get(key);
+        if (lines == null) {
+            lines = java.util.Collections.unmodifiableList(wrapNow(f, s, maxW));
+            WRAPS.put(key, lines);
+        }
+        return lines;
+    }
+
+    private static java.util.List<String> wrapNow(Font f, String s, int maxW) {
         java.util.List<String> lines = new java.util.ArrayList<>();
-        if (s == null || s.isEmpty()) return lines;
         maxW = Math.max(20, maxW);
         StringBuilder line = new StringBuilder();
         for (String word : s.split(" ")) {

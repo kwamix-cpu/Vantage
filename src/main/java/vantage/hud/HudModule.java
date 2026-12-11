@@ -79,11 +79,11 @@ public abstract class HudModule {
     }
 
     protected void right(Gfx g, Font f, String s, int rightX, int y, int color) {
-        text(g, f, s, rightX - f.width(s), y, color);
+        text(g, f, s, rightX - Theme.width(f, s), y, color);
     }
 
     protected void centered(Gfx g, Font f, String s, int cx, int y, int color) {
-        text(g, f, s, cx - f.width(s) / 2, y, color);
+        text(g, f, s, cx - Theme.width(f, s) / 2, y, color);
     }
 
     /** The background panel (if switched on), with an optional coloured top edge. */

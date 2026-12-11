@@ -138,6 +138,9 @@ public final class AimTrack {
         Player t = FightTracker.target();
         if (t != null && !t.isRemoved() && t.distanceTo(mc.player) < 12) return t;
         if (mc.crosshairPickEntity instanceof Player p && p != mc.player) return p;
+        // The HUD asks several times a frame; the answer only changes when you turn or the game ticks.
+        if (mc.player.tickCount == scanTick && mc.player.getYRot() == scanYaw && mc.player.getXRot() == scanPitch
+                && mc.player == scanSelf && (scanBest == null || !scanBest.isRemoved())) return scanBest;
         Player best = null;
         double bestD = 64;
         for (Player p : mc.level.players()) {
@@ -149,6 +152,15 @@ public final class AimTrack {
             best = p;
             bestD = d;
         }
+        scanTick = mc.player.tickCount;
+        scanYaw = mc.player.getYRot();
+        scanPitch = mc.player.getXRot();
+        scanSelf = mc.player;
+        scanBest = best;
         return best;
     }
+
+    private static int scanTick = Integer.MIN_VALUE;
+    private static float scanYaw, scanPitch;
+    private static Player scanSelf, scanBest;
 }

@@ -124,7 +124,7 @@ final class ReplayOverlay {
                     g.push();
                     g.translate((float) s[0], (float) s[1]);
                     g.scale(K * NAME_SCALE, K * NAME_SCALE);
-                    int w = font.width(n);
+                    int w = Theme.width(font, n);
                     g.fill(-w / 2 - 2, -9, w / 2 + 2, 1, 0x90000000);
                     g.text(font, n, -w / 2, -8, c, false);
                     g.pop();
@@ -204,7 +204,7 @@ final class ReplayOverlay {
         g.push();
         g.translate((float) s[0], (float) s[1]);
         g.scale(sc, sc);
-        int w = font.width(n);
+        int w = Theme.width(font, n);
         g.fill(-w / 2 - 2, -9, w / 2 + 2, 1, 0x90000000);
         g.text(font, n, -w / 2, -8, color, false);
         g.pop();
@@ -274,8 +274,8 @@ final class ReplayOverlay {
         if (mid != null) {
             g.push();
             g.scale(K, K);
-            int x = (int) (mid[0] / K) - font.width(label) / 2, y = (int) (mid[1] / K) - 4;
-            g.fill(x - 3, y - 2, x + font.width(label) + 3, y + 10, Theme.fade(0xD0101318, ((color >>> 24) & 0xFF) / 255f));
+            int x = (int) (mid[0] / K) - Theme.width(font, label) / 2, y = (int) (mid[1] / K) - 4;
+            g.fill(x - 3, y - 2, x + Theme.width(font, label) + 3, y + 10, Theme.fade(0xD0101318, ((color >>> 24) & 0xFF) / 255f));
             g.text(font, label, x, y, color, true);
             g.pop();
         }
