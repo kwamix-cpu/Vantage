@@ -18,7 +18,7 @@ public final class CoachPage extends Page {
 
     @Override public String title() { return "Coach"; }
 
-    @Override public Theme.Icon icon() { return Theme.Icon.BOLT; }
+    @Override public Theme.Icon icon() { return Theme.Icon.BULB; }
 
     @Override public String subtitle() { return "Live gamesense coaching from what you can see and hear"; }
 
