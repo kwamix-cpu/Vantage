@@ -579,6 +579,14 @@ public final class Theme {
         return w;
     }
 
+    /** Keeps the end of the text that fits a width (a text box while typing). */
+    public static String fitLeft(Font f, String s, int maxW) {
+        if (s == null) return "";
+        int i = 0;
+        while (i < s.length() && width(f, s.substring(i)) > maxW) i++;
+        return s.substring(i);
+    }
+
     /** Cuts text to fit a width, ending in "..". */
     public static String fit(Font f, String s, int maxW) {
         if (s == null) return "";

@@ -469,6 +469,7 @@ public class MenuScreen extends VScreen {
                 }
             }
         }
+        Widgets.TextBox.focused = null;   // clicking anywhere else stops typing; a text box's own click takes it back
         if (Theme.inside(mx, my, cx - 2, cy, cw + 4, ch)) {
             pageCtx(mx, my);
             for (int i = widgets.size() - 1; i >= 0; i--) {
@@ -531,10 +532,18 @@ public class MenuScreen extends VScreen {
 
     @Override
     protected boolean onKey(int key) {
+        // a focused text box takes the key first (Backspace, Esc to stop typing, and letters that are keybinds)
+        for (Widget w : widgets) if (w.key(ctx, key)) { if (rebuildRequested) rebuild(); return true; }
         if (key == 256) { // Esc: close popover, then go back, then close
             if (popover != null) { popover = null; return true; }
             if (!stack.isEmpty()) { back(); return true; }
         }
+        return false;
+    }
+
+    @Override
+    protected boolean onChar(int codepoint) {
+        for (Widget w : widgets) if (w.typed(ctx, codepoint)) { if (rebuildRequested) rebuild(); return true; }
         return false;
     }
 

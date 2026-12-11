@@ -19,13 +19,20 @@ import vantage.compat.Mc;
 public final class FightsPage extends Page {
     private static final String[] FILTERS = {"All", "Wins", "Losses", "This session"};
     private static int filter;
+    /** 1.3.3-beta.19: fights grouped in a folder per player, or one list. */
+    private static final String[] VIEWS = {"By player", "All fights"};
+    private static final String[] SORTS = {"Recent", "Most fights", "A-Z"};
+    private static int view, sort, kitSel;
+    private static String query = "";
+    /** Player folders that are open (group keys), kept while the game runs. */
+    private static final java.util.Set<String> OPEN = new java.util.HashSet<>();
     private static boolean confirmClear;
 
     @Override public String title() { return "Fights"; }
 
     @Override public Theme.Icon icon() { return Theme.Icon.FILM; }
 
-    @Override public String subtitle() { return "Your saved fights · click a result to correct it, right-click to delete"; }
+    @Override public String subtitle() { return "Your fights, in a folder per player · click a result to correct it, right-click to delete"; }
 
     static void watch3d(MenuScreen s, FightRecord f) {
         String why = Replay3D.open(f, s);
@@ -43,7 +50,50 @@ public final class FightsPage extends Page {
         if (vantage.share.ShareLinks.share(vantage.share.ShareLinks.fight(f), "Fight")) s.toast("Link copied. Paste it anywhere.");
     }
 
+    /** The kits your saved fights were tagged with, in the coach's order: the kit filter's chips. */
+    private static List<vantage.coach.CoachMode> kitsPlayed() {
+        List<vantage.coach.CoachMode> out = new ArrayList<>();
+        for (vantage.coach.CoachMode m : vantage.coach.CoachMode.values())
+            for (FightRecord f : Store.fights()) if (m.name().equals(f.mode)) { out.add(m); break; }
+        return out;
+    }
+
+    /** One player's folder: every fight against them (newest first), under the name they had in the newest one. */
+    record Group(String key, String name, List<FightRecord> fights, int wins, int losses, long last) {}
+
+    private static String groupKey(FightRecord f) {
+        return f.opponentUuid != null && !f.opponentUuid.isBlank() ? f.opponentUuid : f.opponent.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static List<Group> groups(List<FightRecord> list) {
+        java.util.LinkedHashMap<String, List<FightRecord>> by = new java.util.LinkedHashMap<>();
+        for (FightRecord f : list) by.computeIfAbsent(groupKey(f), k -> new ArrayList<>()).add(f);
+        List<Group> out = new ArrayList<>();
+        for (var e : by.entrySet()) {
+            List<FightRecord> fs = e.getValue();
+            int w = 0, lo = 0;
+            long last = 0;
+            for (FightRecord f : fs) {
+                if (f.result == FightRecord.WIN) w++;
+                if (f.result == FightRecord.LOSS) lo++;
+                last = Math.max(last, f.start);
+            }
+            out.add(new Group(e.getKey(), fs.get(0).opponent, fs, w, lo, last));
+        }
+        switch (sort) {
+            case 1 -> out.sort((a, b) -> b.fights().size() != a.fights().size() ? b.fights().size() - a.fights().size() : Long.compare(b.last(), a.last()));
+            case 2 -> out.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
+            default -> out.sort((a, b) -> Long.compare(b.last(), a.last()));
+        }
+        return out;
+    }
+
     private static boolean shown(FightRecord f) {
+        if (!query.isBlank() && !f.opponent.toLowerCase(java.util.Locale.ROOT).contains(query.toLowerCase(java.util.Locale.ROOT).trim())) return false;
+        if (kitSel > 0) {
+            List<vantage.coach.CoachMode> kits = kitsPlayed();
+            if (kitSel <= kits.size() && !kits.get(kitSel - 1).name().equals(f.mode)) return false;
+        }
         return switch (filter) {
             case 1 -> f.result == FightRecord.WIN;
             case 2 -> f.result == FightRecord.LOSS;
@@ -53,8 +103,22 @@ public final class FightsPage extends Page {
     }
 
     @Override public void build(MenuScreen s, Layout l) {
-        l.add(new Widgets.Chips(FILTERS, () -> filter, i -> { filter = i; s.requestRebuild(); }));
+        // view and search, then result and sort, then the kits you've played
+        l.row(new Widgets.Chips(VIEWS, () -> view, i -> { view = i; s.requestRebuild(); }),
+                new Widgets.TextBox("fights.search", "Search players", () -> query, q -> { query = q; s.requestRebuild(); }));
+        if (view == 0) l.row(new Widgets.Chips(FILTERS, () -> filter, i -> { filter = i; s.requestRebuild(); }),
+                new Widgets.Chips(SORTS, () -> sort, i -> { sort = i; s.requestRebuild(); }));
+        else l.add(new Widgets.Chips(FILTERS, () -> filter, i -> { filter = i; s.requestRebuild(); }));
+        List<vantage.coach.CoachMode> kits = kitsPlayed();
+        if (kitSel > kits.size()) kitSel = 0;
+        if (kits.size() > 1) {
+            String[] names = new String[kits.size() + 1];
+            names[0] = "All kits";
+            for (int i = 0; i < kits.size(); i++) names[i + 1] = kits.get(i).label;
+            l.add(new Widgets.Chips(names, () -> kitSel, i -> { kitSel = i; s.requestRebuild(); }));
+        }
         l.gap(4);
+        if (view == 0) { byPlayer(s, l); return; }
         List<FightRecord> list = new ArrayList<>();
         for (FightRecord f : Store.fights()) if (shown(f)) list.add(f);
         int[] r = Store.record(filter == 3);
@@ -127,6 +191,80 @@ public final class FightsPage extends Page {
                     s.requestRebuild();
                 }));
         l.end();
+    }
+
+    /** Fights in a folder per player: click a folder to open it and see every fight against them. */
+    private static void byPlayer(MenuScreen s, Layout l) {
+        List<FightRecord> list = new ArrayList<>();
+        for (FightRecord f : Store.fights()) if (shown(f)) list.add(f);
+        List<Group> gs = groups(list);
+        boolean wide = l.wide();
+        if (wide && !Store.fights().isEmpty()) manageWide(s, l);
+        int w = 0, lo = 0;
+        for (FightRecord f : list) { if (f.result == FightRecord.WIN) w++; if (f.result == FightRecord.LOSS) lo++; }
+        l.card(gs.size() + (gs.size() == 1 ? " player" : " players") + " · " + list.size() + (list.size() == 1 ? " fight" : " fights"),
+                w + "W " + lo + "L · click a player to open their fights");
+        if (gs.isEmpty()) l.add(new Widgets.Note(() -> Store.fights().isEmpty() ? "No fights yet. Hit a player to start one."
+                : !query.isBlank() ? "No player matches \"" + query.trim() + "\"." : "No fights match this filter."));
+        for (Group g : gs) {
+            boolean open = OPEN.contains(g.key()) || gs.size() == 1;
+            l.add(new Folder(g, open, s));
+            if (!open) continue;
+            int max = Math.min(50, g.fights().size());
+            if (wide) {
+                for (int i = 0; i < max; i += 2)
+                    l.row(new FightRow(g.fights().get(i), s, true), i + 1 < max ? new FightRow(g.fights().get(i + 1), s, true) : new Layout.Spacer(34));
+            } else {
+                for (int i = 0; i < max; i++) l.add(new FightRow(g.fights().get(i), s, true));
+            }
+            if (g.fights().size() > max) l.add(new Widgets.Note(() -> "Showing the latest 50 against " + g.name() + "."));
+            l.gap(4);
+        }
+        l.end();
+    }
+
+    /** A player's folder: their initial, name, fights, record and when you last fought; click to open or close. */
+    static final class Folder extends Widget {
+        final Group g;
+        final boolean open;
+        final MenuScreen s;
+
+        Folder(Group g, boolean open, MenuScreen s) {
+            super(28);
+            this.g = g;
+            this.open = open;
+            this.s = s;
+        }
+
+        @Override public void render(Ctx c) {
+            Theme.box(c.g, x, y, w, h, hoverColor(c, open ? Theme.ROW_HOVER : Theme.ROW, Theme.ROW_HOVER));
+            int rec = g.wins() > g.losses() ? Theme.GOOD : g.wins() < g.losses() ? Theme.BAD : Theme.LABEL;
+            Theme.leftEdge(c.g, x, y, w, h, 2, open ? Theme.accent() : rec);
+            Theme.text(c.g, c.font, open ? "\u25bc" : "\u25b6", x + 8, y + 10, Theme.LABEL);
+            // a badge with their first letter, tinted by your record against them
+            Theme.box(c.g, x + 20, y + 5, 18, 18, Theme.fade(rec, 0.3f));
+            String init = g.name().isEmpty() ? "?" : g.name().substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+            Theme.centered(c.g, c.font, init, x + 29, y + 10, Theme.TEXT);
+            int n = g.fights().size();
+            Theme.text(c.g, c.font, Theme.fit(c.font, g.name(), w / 2 - 50), x + 46, y + 5, Theme.TEXT);
+            java.util.Set<String> kits = new java.util.LinkedHashSet<>();
+            for (FightRecord f : g.fights()) { String k = kitLabel(f); if (k != null) kits.add(k); }
+            String sub = n + (n == 1 ? " fight" : " fights") + (kits.isEmpty() ? "" : " \u00b7 " + String.join(", ", kits));
+            Theme.text(c.g, c.font, Theme.fit(c.font, sub, w / 2 - 50), x + 46, y + 16, Theme.DIM);
+            String record = g.wins() + "W " + g.losses() + "L";
+            Theme.right(c.g, c.font, record, x + w - 8, y + 5, rec);
+            Theme.right(c.g, c.font, "last " + Theme.ago(g.last()), x + w - 8, y + 16, Theme.fade(Theme.DIM, 0.8f));
+        }
+
+        @Override public boolean click(Ctx c, int b) {
+            if (b != 0) return false;
+            if (open) OPEN.remove(g.key()); else OPEN.add(g.key());
+            clickSound();
+            s.requestRebuild();
+            return true;
+        }
+
+        @Override public String tooltip(Ctx c) { return open ? "Click to close" : "Click to see every fight against " + g.name(); }
     }
 
     /** The gamemode the fight was tagged with, or null for older fights. */
