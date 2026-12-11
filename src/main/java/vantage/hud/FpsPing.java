@@ -31,10 +31,22 @@ public final class FpsPing extends HudModule {
         }
     }
 
-    /** What was drawn last, so the panel fits the numbers instead of their longest possible width. */
-    private String last = "FPS 240 \u00b7 32 ms";
+    @Override public int width(Font f) { return Theme.width(f, template(-1, -1)) + 10; }
 
-    @Override public int width(Font f) { return Theme.width(f, last) + 10; }
+    /**
+     * The text with every digit as a 0 and at least 3 FPS digits and 2 ping digits, so the panel keeps
+     * one width while the numbers change (the game font's digits are all the same width). The width used
+     * to follow the last text drawn, which the live HUD and the menu preview kept changing every frame.
+     */
+    private String template(int fps, int ping) {
+        String f = "0".repeat(Math.max(3, String.valueOf(Math.max(0, fps)).length()));
+        String p = ping < 0 && fps >= 0 ? "local" : "0".repeat(Math.max(3, String.valueOf(Math.max(0, ping)).length())) + " ms";
+        return switch (show.i()) {
+            case 1 -> "FPS " + f;
+            case 2 -> "Ping " + p;
+            default -> "FPS " + f + " \u00b7 " + p;
+        };
+    }
 
     @Override public int height(Font f) { return 14; }
 
@@ -51,8 +63,7 @@ public final class FpsPing extends HudModule {
             default -> new String[]{"FPS ", fpsText, " \u00b7 ", pingText};
         };
         int[] cols = show.i() == 2 ? new int[]{Theme.LABEL, pingCol} : new int[]{Theme.LABEL, fpsCol, Theme.DIM, pingCol};
-        last = String.join("", parts);
-        int w = width(f);
+        int w = Math.max(width(f), Theme.width(f, template(fps, ping)) + 10);
         panel(g, w, 14, false);
         int x = 5;
         for (int i = 0; i < parts.length; i++) {

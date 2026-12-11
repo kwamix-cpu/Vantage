@@ -39,6 +39,8 @@ public final class Hud {
         if (mc.level == null || mc.player == null) return;
         if (vantage.session.SessionPlayer.active() != null) return; // watching a session: the replay is the picture
         if (Mc.screen() instanceof HudEditorScreen) return; // the editor draws previews itself
+        // the menu is see-through: modules drawn behind it showed through its rows as stray text
+        if (Mc.screen() instanceof vantage.ui.MenuScreen) return;
         Font font = mc.font;
         int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
         for (HudModule m : MODULES) {
