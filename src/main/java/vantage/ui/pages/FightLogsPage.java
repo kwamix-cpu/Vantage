@@ -19,6 +19,11 @@ public final class FightLogsPage extends Page {
 
     @Override public Theme.Icon icon() { return Theme.Icon.FILM; }
 
+    /** Wide like Coach, Crosshair and Profile, so fights and opponents sit two to a row. */
+    @Override public int preferredWidth() { return 880; }
+
+    @Override public int preferredHeight() { return 470; }
+
     @Override public String subtitle() { return current().subtitle(); }
 
     /** Opens the page on a tab (from the overview's quick actions). */
