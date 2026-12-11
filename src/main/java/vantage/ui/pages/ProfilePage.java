@@ -27,6 +27,11 @@ public final class ProfilePage extends Page {
 
     @Override public String subtitle() { return "Your skill grades, per kit, and how they're moving"; }
 
+    /** Wide like the Coach and Crosshair pages, so grades, charts and numbers sit in columns. */
+    @Override public int preferredWidth() { return 880; }
+
+    @Override public int preferredHeight() { return 470; }
+
     private static CoachMode kit() { return kitSel <= 0 ? null : CoachMode.values()[kitSel - 1]; }
 
     @Override public void build(MenuScreen s, Layout l) {
@@ -34,7 +39,8 @@ public final class ProfilePage extends Page {
         String[] names = new String[modes.length + 1];
         names[0] = "All kits";
         for (int i = 0; i < modes.length; i++) names[i + 1] = modes[i].label;
-        int per = 4;
+        boolean wide = l.fullWidth() >= 600;
+        int per = wide ? 6 : 4;
         for (int start = 0; start < names.length; start += per) {
             int from = start, n = Math.min(per, names.length - start);
             String[] row = new String[n];
@@ -61,47 +67,59 @@ public final class ProfilePage extends Page {
         int[] sc = all.scores(), recent = last.scores(), old = before.scores();
         int overall = Profile.overall(sc);
 
-        l.card("Skill profile", kitName + " · " + fights.size() + (fights.size() == 1 ? " fight" : " fights"));
-        l.add(new Overall(overall, Profile.overall(recent), before.fights > 0 ? Profile.overall(old) : -1));
-        for (int i = 0; i < Profile.SKILLS.length; i++) {
-            l.add(new SkillBar(Profile.SKILLS[i], Profile.HELP[i], sc[i], recent[i], before.fights > 0 ? old[i] : -1));
+        // wide: grades on the left in two columns, progress and kits on the right
+        Layout[] top = wide ? l.split(0.64f) : null;
+        Layout sl = top == null ? l : top[0];
+        sl.card("Skill profile", kitName + " · " + fights.size() + (fights.size() == 1 ? " fight" : " fights"));
+        sl.add(new Overall(overall, Profile.overall(recent), before.fights > 0 ? Profile.overall(old) : -1));
+        int nSk = Profile.SKILLS.length;
+        if (wide) {
+            // down the left column, then the right, so related skills stay together
+            int half = (nSk + 1) / 2;
+            for (int i = 0; i < half; i++) {
+                Widget left = bar(i, sc, recent, old, before.fights > 0);
+                Widget right = i + half < nSk ? bar(i + half, sc, recent, old, before.fights > 0) : new Layout.Spacer(16);
+                sl.row(left, right);
+            }
+        } else {
+            for (int i = 0; i < nSk; i++) sl.add(bar(i, sc, recent, old, before.fights > 0));
         }
-        l.add(new Widgets.Note(() -> "Arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them. "
+        sl.add(new Widgets.Note(() -> "Arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them. "
                 + "Tiers: LT5 0, HT5 18, LT4 32, HT4 45, LT3 58, HT3 70, LT2 80, HT2 87, LT1 93, HT1 97. "
                 + "Scores from only a few fights are pulled toward the middle until there's enough to go on."));
-        l.end();
+        sl.end();
 
         // progress: each fight's score, oldest to newest
+        Layout pl = top == null ? l : top[1];
         List<Integer> pts = new ArrayList<>();
         for (int i = Math.min(fights.size(), 30) - 1; i >= 0; i--) pts.add(Profile.fightScore(fights.get(i)));
-        l.card("Progress", "last " + pts.size() + " fights, oldest on the left");
-        l.add(new Spark(pts));
-        l.end();
+        pl.card("Progress", "last " + pts.size() + " fights" + (wide ? "" : ", oldest on the left"));
+        pl.add(new Spark(pts));
+        if (wide) pl.add(new Widgets.Note(() -> "Each fight's score, oldest on the left."));
+        pl.end();
+        if (wide && kit == null) byKit(s, pl, modes);
+        if (top != null) l.join(top);
 
-        Layout[] cols = l.fullWidth() >= 360 ? l.split(0.5f) : null;
-        Layout a = cols == null ? l : cols[0], b = cols == null ? l : cols[1];
-        a.card("Where your hits land", total(all.heat) + " hits");
-        a.add(new Heatmap(all.heat));
-        a.add(new Widgets.Note(() -> heatNote(all.heat)));
-        a.end();
-        b.card("Hit distance", all.hits == 0 ? null : String.format("avg %.2f", all.reach()));
-        b.add(new Spread(all.reachHist));
-        b.add(new Widgets.Note(() -> spreadNote(all.reachHist)));
-        b.end();
-        if (cols != null) l.join(cols);
-
-        Layout[] cols2 = l.fullWidth() >= 360 ? l.split(0.5f) : null;
-        Layout a2 = cols2 == null ? l : cols2[0], b2 = cols2 == null ? l : cols2[1];
-        a2.card("Hit map", all.dots.isEmpty() ? null : all.dots.size() + " swings");
-        a2.add(new DotMap(all.dots));
-        a2.add(new Widgets.Note(() -> all.dots.isEmpty() ? "Swings are recorded from 1.3.2-beta.9 on. Green hit, red miss."
-                : "Each of your recent swings on their hitbox as you saw it. Green hit, red miss."));
-        a2.end();
-        b2.card("Hitbox angle", "accuracy by view");
-        b2.add(new AngleBars(all.angleHits, all.angleSwings));
-        b2.add(new Widgets.Note(() -> angleNote(all.angleHits, all.angleSwings)));
-        b2.end();
-        if (cols2 != null) l.join(cols2);
+        // charts: three across when wide (hit distance and angle stacked), else two by two
+        if (wide) {
+            Layout[] a = l.split(0.34f);
+            Layout[] b = a[1].split(0.5f);
+            heatCard(a[0], all);
+            dotCard(b[0], all);
+            spreadCard(b[1], all);
+            angleCard(b[1], all);
+            a[1].join(b);
+            l.join(a);
+        } else {
+            Layout[] cols = l.fullWidth() >= 360 ? l.split(0.5f) : null;
+            heatCard(cols == null ? l : cols[0], all);
+            spreadCard(cols == null ? l : cols[1], all);
+            if (cols != null) l.join(cols);
+            Layout[] cols2 = l.fullWidth() >= 360 ? l.split(0.5f) : null;
+            dotCard(cols2 == null ? l : cols2[0], all);
+            angleCard(cols2 == null ? l : cols2[1], all);
+            if (cols2 != null) l.join(cols2);
+        }
 
         l.card("Numbers", kitName);
         l.add(new Widgets.StatGrid("Totals", () -> new String[]{
@@ -134,24 +152,60 @@ public final class ProfilePage extends Page {
                 "Their jump resets", Theme.pct(all.oppJumpResets, all.oppResetChances),
                 "Lowest HP / fight", all.minHpN == 0 ? "-" : String.format("%.1f \u2764", all.minHpSum / 2.0 / all.minHpN),
                 "Hit reg delay", all.regDelayN == 0 ? "-" : Math.round(all.regDelaySum / (double) all.regDelayN) + " ms",
-                "Ghost hits", String.valueOf(all.regFail)}));
+                "Ghost hits", String.valueOf(all.regFail)}).cols(wide ? 5 : 3));
         l.end();
 
-        if (kit == null) {
-            l.card("By kit", "fights tagged with a gamemode");
-            boolean any = false;
-            for (CoachMode m : modes) {
-                List<FightRecord> fl = Profile.recent(m);
-                if (fl.isEmpty()) continue;
-                any = true;
-                Profile.Sums ks = Profile.sum(fl, 0, fl.size());
-                int o = ks.overall();
-                l.add(new KitRow(m.label, fl.size() + (fl.size() == 1 ? " fight" : " fights") + " · " + record(ks) + " · "
-                        + Theme.pct(ks.hits, ks.swings) + " acc", o, () -> { kitSel = m.ordinal() + 1; s.requestRebuild(); }));
-            }
-            if (!any) l.add(new Widgets.Note(() -> "No tagged fights yet. Fights are tagged with the gamemode picked on the Coach page."));
-            l.end();
+        if (kit == null && !wide) byKit(s, l, modes);
+    }
+
+    private static Widget bar(int i, int[] sc, int[] recent, int[] old, boolean hasOld) {
+        return new SkillBar(Profile.SKILLS[i], Profile.HELP[i], sc[i], recent[i], hasOld ? old[i] : -1);
+    }
+
+    private static void heatCard(Layout a, Profile.Sums all) {
+        a.card("Where your hits land", total(all.heat) + " hits");
+        a.add(new Heatmap(all.heat));
+        a.add(new Widgets.Note(() -> heatNote(all.heat)));
+        a.end();
+    }
+
+    private static void spreadCard(Layout b, Profile.Sums all) {
+        b.card("Hit distance", all.hits == 0 ? null : String.format("avg %.2f", all.reach()));
+        b.add(new Spread(all.reachHist));
+        b.add(new Widgets.Note(() -> spreadNote(all.reachHist)));
+        b.end();
+    }
+
+    private static void dotCard(Layout a, Profile.Sums all) {
+        a.card("Hit map", all.dots.isEmpty() ? null : all.dots.size() + " swings");
+        a.add(new DotMap(all.dots));
+        a.add(new Widgets.Note(() -> all.dots.isEmpty() ? "Swings are recorded from 1.3.2-beta.9 on. Green hit, red miss."
+                : "Each of your recent swings on their hitbox as you saw it. Green hit, red miss."));
+        a.end();
+    }
+
+    private static void angleCard(Layout b, Profile.Sums all) {
+        b.card("Hitbox angle", "accuracy by view");
+        b.add(new AngleBars(all.angleHits, all.angleSwings));
+        b.add(new Widgets.Note(() -> angleNote(all.angleHits, all.angleSwings)));
+        b.end();
+    }
+
+    /** Each kit's overall grade and record; click one to see its profile. */
+    private static void byKit(MenuScreen s, Layout l, CoachMode[] modes) {
+        l.card("By kit", "fights tagged with a gamemode");
+        boolean any = false;
+        for (CoachMode m : modes) {
+            List<FightRecord> fl = Profile.recent(m);
+            if (fl.isEmpty()) continue;
+            any = true;
+            Profile.Sums ks = Profile.sum(fl, 0, fl.size());
+            int o = ks.overall();
+            l.add(new KitRow(m.label, fl.size() + (fl.size() == 1 ? " fight" : " fights") + " · " + record(ks) + " · "
+                    + Theme.pct(ks.hits, ks.swings) + " acc", o, () -> { kitSel = m.ordinal() + 1; s.requestRebuild(); }));
         }
+        if (!any) l.add(new Widgets.Note(() -> "No tagged fights yet. Fights are tagged with the gamemode picked on the Coach page."));
+        l.end();
     }
 
     /** Wins and losses, plus fights that ended with neither (they left, or the fight timed out), so it adds up. */
