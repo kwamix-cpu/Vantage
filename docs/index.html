@@ -111,7 +111,7 @@ class Reader {
 function decode(bytes) {
   const r = new Reader(bytes);
   const version = r.u();
-  if (version !== 1 && version !== 2) throw new Error("This link was made by a newer Vantage (format " + version + "). Update the page from the Vantage source.");
+  if (version < 1 || version > 3) throw new Error("This link was made by a newer Vantage (format " + version + "). Update the page from the Vantage source.");
   r.version = version;
   const kind = r.u();
   if (kind === 1) return decodeFight(r);
@@ -148,6 +148,7 @@ function decodeFight(r) {
       F.path.push({ t: pt, px: a / 4, pz: b / 4, ox: c / 4, oz: d / 4 });
     }
   }
+  if (r.version >= 3) readDots(r, F);
   return F;
 }
 function decodeStats(r) {
@@ -168,7 +169,13 @@ function decodeStats(r) {
     f.combo = r.u(); f.rOk = r.u(); f.rTried = r.u(); f.dur = r.u() * 100;
     S.recent.push(f);
   }
+  if (r.version >= 3) readDots(r, S);
   return S;
+}
+function readDots(r, X) {
+  X.dots = r.list(r.u(), () => ({ u: r.s() / 50, v: r.s() / 50, hit: r.u() === 1 }));
+  X.angleHits = r.list(3, () => r.u());
+  X.angleSwings = r.list(3, () => r.u());
 }
 
 /* ---------- helpers ---------- */
@@ -288,6 +295,39 @@ function aimCard(aim) {
   return `<section class="card"><h2>Aim on the hitbox</h2><p class="hint">Where the crosshair met their hitbox on each hit.</p>${total ? `<div class="bars">${rows}</div>` : `<p class="empty">No hits.</p>`}</section>`;
 }
 
+/* Hit map: their hitbox as you saw it, a dot per swing (green hit, red miss). */
+function hitMapCard(X) {
+  const wrap = document.createElement("section"); wrap.className = "card";
+  wrap.innerHTML = `<h2>Hit map</h2><p class="hint">Their hitbox as you saw it, with a dot where your crosshair was on each swing.</p>`;
+  if (!X.dots || !X.dots.length) { wrap.innerHTML += `<p class="empty">No swings recorded (fights from Vantage 1.3.2-beta.9 on).</p>`; return wrap; }
+  const W = 260, H = 300, bw = 90, bh = 216, bx = (W - bw) / 2, by = (H - bh) / 2;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Where each swing met their hitbox", style: "max-width:300px;display:block;margin:0 auto" });
+  el("line", { x1: 0, x2: W, y1: H / 2, y2: H / 2, class: "grid-line" }, svg);
+  el("line", { x1: W / 2, x2: W / 2, y1: 0, y2: H, class: "grid-line" }, svg);
+  el("rect", { x: bx, y: by, width: bw, height: bh, fill: "rgba(255,255,255,.04)", stroke: "var(--line-hi)" }, svg);
+  el("line", { x1: bx, x2: bx + bw, y1: by + bh / 4, y2: by + bh / 4, class: "grid-line" }, svg);
+  let hits = 0;
+  X.dots.forEach(d => {
+    if (d.hit) hits++;
+    const x = Math.max(3, Math.min(W - 3, W / 2 + d.u * bw / 2)), y = Math.max(3, Math.min(H - 3, by + bh - d.v * bh));
+    el("circle", { cx: x, cy: y, r: 3.2, fill: d.hit ? "var(--good)" : "var(--bad)", opacity: .85 }, svg);
+  });
+  wrap.insertAdjacentHTML("beforeend", `<div class="summary"><span>Swings shown <b>${X.dots.length}</b></span><span>Hit <b>${pct(hits, X.dots.length)}</b></span></div>`);
+  wrap.appendChild(svg);
+  wrap.insertAdjacentHTML("beforeend", `<div class="legend"><span><i class="sw" style="background:var(--good)"></i>Hit</span><span><i class="sw" style="background:var(--bad)"></i>Miss</span><span>Line near the top: their head</span></div>`);
+  return wrap;
+}
+
+/* Accuracy by the angle you saw their box at: hitboxes don't turn, so a corner looks up to 41% wider. */
+function angleCard(X) {
+  const names = ["Flat side (0–12°)", "Angled (12–30°)", "Corner (30–45°)"];
+  const total = (X.angleSwings || []).reduce((a, b) => a + b, 0);
+  if (!total) return `<section class="card"><h2>Hitbox angle</h2><p class="empty">No swings recorded (fights from Vantage 1.3.2-beta.9 on).</p></section>`;
+  const max = Math.max(1, ...X.angleSwings);
+  const rows = X.angleSwings.map((s, i) => `<div class="bar"><span>${names[i]}</span><div class="t"><div class="f" style="width:${s / max * 100}%"></div></div><span>${s} swings · ${pct(X.angleHits[i], s)} hit</span></div>`).join("");
+  return `<section class="card"><h2>Hitbox angle</h2><p class="hint">How square-on you were to their box when you swung. Hitboxes don't turn, so at a corner the box looks wider.</p><div class="bars">${rows}</div></section>`;
+}
+
 /* Hit rhythm: gap between consecutive hits in a combo. */
 function rhythmCard(F) {
   const hits = F.events.filter(e => e.k === 0), gaps = [];
@@ -341,6 +381,13 @@ function renderFight(F) {
   two.insertAdjacentHTML("beforeend", aimCard(F.aim));
   const r = rhythmCard(F); if (typeof r === "string") two.insertAdjacentHTML("beforeend", r); else two.appendChild(r);
   charts.appendChild(two);
+  if (F.dots) addDotCards(charts, F);
+}
+function addDotCards(host, X) {
+  const two = document.createElement("div"); two.className = "two";
+  two.appendChild(hitMapCard(X));
+  two.insertAdjacentHTML("beforeend", angleCard(X));
+  host.appendChild(two);
 }
 
 function renderStats(S) {
@@ -365,6 +412,7 @@ function renderStats(S) {
   const charts = $("charts");
   resetChart(charts, S.resets, S.windowStart, S.window);
   charts.insertAdjacentHTML("beforeend", aimCard(S.aim));
+  if (S.dots) addDotCards(charts, S);
   const rows = S.recent.map(f => `<tr><td><span class="pill ${RES_CLASS[f.result]}">${RESULT[f.result]}</span></td><td>${esc(f.opp)}</td>
       <td class="num">${pct(f.hits, f.swings)}</td><td class="num">${f.reach.toFixed(2)}</td><td class="num">${f.combo}</td>
       <td class="num">${f.rOk}/${f.rTried}</td><td class="num">${f.taken}</td><td class="num">${clock(f.dur)}</td><td>${date(f.start)}</td></tr>`).join("");

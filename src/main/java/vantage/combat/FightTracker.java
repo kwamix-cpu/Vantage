@@ -37,6 +37,10 @@ public final class FightTracker {
     public static int hits, swings, misses, crits, sprints, threeBlock, taken;
     public static int resetsOk, resetsTried, overReach;
     public static final int[] aim = new int[4];
+    public static final int[] heat = new int[40], reachHist = new int[5];
+    public static final int[] angleHits = new int[3], angleSwings = new int[3];
+    private static final short[] DOTS = new short[600];
+    private static int dotN;
     public static double missReachSum, missReachMax;
     public static int missReachN;
     public static long intervalSum;
@@ -144,6 +148,26 @@ public final class FightTracker {
         // fight, if it has ended by then) so the replay can show ghost hits
         HitReg.onHit(target, tr == null ? null : result -> tr.setReg(ev, result));
         Store.touch();
+    }
+
+    /** A swing at the player you're fighting: its spot on their silhouette, and the angle you saw their box at. */
+    public static void noteDot(net.minecraft.world.entity.Entity target, float u, float v, boolean hit, float viewAngle) {
+        if (opponent == null || target != targetEntity) return;
+        int b = viewAngle < 12 ? 0 : viewAngle < 30 ? 1 : 2;
+        angleSwings[b]++;
+        if (hit) angleHits[b]++;
+        if (dotN + 3 <= DOTS.length) {
+            DOTS[dotN++] = (short) Math.max(-500, Math.min(500, Math.round(u * 100)));
+            DOTS[dotN++] = (short) Math.max(-300, Math.min(400, Math.round(v * 100)));
+            DOTS[dotN++] = (short) (hit ? 1 : 0);
+        }
+    }
+
+    /** Where a hit landed on their hitbox (cell 0..39, or -1) and its distance, for the heatmap and spread. */
+    public static void noteHit(int cell, double reach) {
+        if (opponent == null) return;
+        if (cell >= 0 && cell < heat.length) heat[cell]++;
+        reachHist[reach < 2.0 ? 0 : reach < 2.5 ? 1 : reach < 2.8 ? 2 : reach < 3.0 ? 3 : 4]++;
     }
 
     /** An Attack click that hit nothing, during a fight. */
@@ -394,6 +418,11 @@ public final class FightTracker {
         pendingChat = null;
         lastHurtAt = 0;
         java.util.Arrays.fill(aim, 0);
+        java.util.Arrays.fill(heat, 0);
+        java.util.Arrays.fill(angleHits, 0);
+        java.util.Arrays.fill(angleSwings, 0);
+        dotN = 0;
+        java.util.Arrays.fill(reachHist, 0);
         missReachSum = missReachMax = 0;
         missReachN = 0;
         intervalSum = 0;
@@ -598,6 +627,12 @@ public final class FightTracker {
         r.resetsTried = resetsTried;
         r.resetMs = java.util.Arrays.copyOf(resetMs, resetN);
         r.intervalAvg = intervalAvg();
+        r.heat = heat.clone();
+        r.dots = java.util.Arrays.copyOf(DOTS, dotN);
+        r.angleHits = angleHits.clone();
+        r.angleSwings = angleSwings.clone();
+        r.reachHist = reachHist.clone();
+        r.mode = vantage.coach.CoachMode.current().name();
         r.aim = aim.clone();
         r.missReachAvg = Math.round(missReachAvg() * 100.0) / 100.0;
         r.missReachMax = Math.round(missReachMax * 100.0) / 100.0;

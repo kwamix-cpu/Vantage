@@ -1,0 +1,392 @@
+package vantage.ui.pages;
+
+import vantage.coach.CoachMode;
+import vantage.coach.Profile;
+import vantage.data.FightRecord;
+import vantage.ui.Layout;
+import vantage.ui.MenuScreen;
+import vantage.ui.Page;
+import vantage.ui.Theme;
+import vantage.ui.Widget;
+import vantage.ui.Widgets;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Your skill profile: a grade for each part of your game, per kit, with how it's moved over your recent
+ * fights, where your hits land on their hitbox, the distances you hit from, and a breakdown by kit.
+ */
+public final class ProfilePage extends Page {
+    private static int kitSel;      // 0 = all kits, else CoachMode ordinal + 1
+    private static final int WINDOW = 10;
+
+    @Override public String title() { return "Profile"; }
+
+    @Override public Theme.Icon icon() { return Theme.Icon.PEOPLE; }
+
+    @Override public String subtitle() { return "Your skill grades, per kit, and how they're moving"; }
+
+    private static CoachMode kit() { return kitSel <= 0 ? null : CoachMode.values()[kitSel - 1]; }
+
+    @Override public void build(MenuScreen s, Layout l) {
+        CoachMode[] modes = CoachMode.values();
+        String[] names = new String[modes.length + 1];
+        names[0] = "All kits";
+        for (int i = 0; i < modes.length; i++) names[i + 1] = modes[i].label;
+        int per = 4;
+        for (int start = 0; start < names.length; start += per) {
+            int from = start, n = Math.min(per, names.length - start);
+            String[] row = new String[n];
+            System.arraycopy(names, from, row, 0, n);
+            l.add(new Widgets.Chips(row, () -> kitSel - from, i -> { kitSel = from + i; s.requestRebuild(); }));
+            l.gap(3);
+        }
+        l.gap(3);
+
+        CoachMode kit = kit();
+        List<FightRecord> fights = Profile.recent(kit);
+        String kitName = kit == null ? "all kits" : kit.label;
+        if (fights.isEmpty()) {
+            l.card("Skill profile", kitName);
+            l.add(new Widgets.Note(() -> kit == null ? "No fights yet. Your profile fills in as you fight."
+                    : "No " + kit.label + " fights yet. Fights are tagged with the gamemode picked on the Coach page "
+                    + "(from 1.3.2-beta.8 on), so pick " + kit.label + " there before you play it."));
+            l.end();
+            return;
+        }
+
+        Profile.Sums all = Profile.sum(fights, 0, fights.size());
+        Profile.Sums last = Profile.sum(fights, 0, WINDOW), before = Profile.sum(fights, WINDOW, WINDOW * 2);
+        int[] sc = all.scores(), recent = last.scores(), old = before.scores();
+        int overall = Profile.overall(sc);
+
+        l.card("Skill profile", kitName + " · " + fights.size() + (fights.size() == 1 ? " fight" : " fights"));
+        l.add(new Overall(overall, Profile.overall(recent), before.fights > 0 ? Profile.overall(old) : -1));
+        for (int i = 0; i < Profile.SKILLS.length; i++) {
+            l.add(new SkillBar(Profile.SKILLS[i], Profile.HELP[i], sc[i], recent[i], before.fights > 0 ? old[i] : -1));
+        }
+        l.add(new Widgets.Note(() -> "Arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them."));
+        l.end();
+
+        // progress: each fight's score, oldest to newest
+        List<Integer> pts = new ArrayList<>();
+        for (int i = Math.min(fights.size(), 30) - 1; i >= 0; i--) pts.add(Profile.fightScore(fights.get(i)));
+        l.card("Progress", "last " + pts.size() + " fights, oldest on the left");
+        l.add(new Spark(pts));
+        l.end();
+
+        Layout[] cols = l.fullWidth() >= 360 ? l.split(0.5f) : null;
+        Layout a = cols == null ? l : cols[0], b = cols == null ? l : cols[1];
+        a.card("Where your hits land", total(all.heat) + " hits");
+        a.add(new Heatmap(all.heat));
+        a.add(new Widgets.Note(() -> heatNote(all.heat)));
+        a.end();
+        b.card("Hit distance", all.hits == 0 ? null : String.format("avg %.2f", all.reach()));
+        b.add(new Spread(all.reachHist));
+        b.add(new Widgets.Note(() -> spreadNote(all.reachHist)));
+        b.end();
+        if (cols != null) l.join(cols);
+
+        Layout[] cols2 = l.fullWidth() >= 360 ? l.split(0.5f) : null;
+        Layout a2 = cols2 == null ? l : cols2[0], b2 = cols2 == null ? l : cols2[1];
+        a2.card("Hit map", all.dots.isEmpty() ? null : all.dots.size() + " swings");
+        a2.add(new DotMap(all.dots));
+        a2.add(new Widgets.Note(() -> all.dots.isEmpty() ? "Swings are recorded from 1.3.2-beta.9 on. Green hit, red miss."
+                : "Each of your recent swings on their hitbox as you saw it. Green hit, red miss."));
+        a2.end();
+        b2.card("Hitbox angle", "accuracy by view");
+        b2.add(new AngleBars(all.angleHits, all.angleSwings));
+        b2.add(new Widgets.Note(() -> angleNote(all.angleHits, all.angleSwings)));
+        b2.end();
+        if (cols2 != null) l.join(cols2);
+
+        l.card("Numbers", kitName);
+        l.add(new Widgets.StatGrid("Totals", () -> new String[]{
+                "Record", all.wins + "W " + all.losses + "L",
+                "Accuracy", Theme.pct(all.hits, all.swings),
+                "Hits / taken", all.hits + " / " + all.taken,
+                "Crits", Theme.pct(all.crits, all.hits),
+                "Sprint hits", Theme.pct(all.sprints, all.hits),
+                "3-block", Theme.pct(all.three, all.hits),
+                "Resets on time", Theme.pct(all.resetsOk, all.resetsTried),
+                "First hits", all.firstTotal == 0 ? "-" : Theme.pct(all.firstWon, all.firstTotal),
+                "HP lost / fight", all.fights == 0 ? "-" : String.format("%.1f ❤", all.damage / 2.0 / all.fights)}));
+        l.end();
+
+        if (kit == null) {
+            l.card("By kit", "fights tagged with a gamemode");
+            boolean any = false;
+            for (CoachMode m : modes) {
+                List<FightRecord> fl = Profile.recent(m);
+                if (fl.isEmpty()) continue;
+                any = true;
+                Profile.Sums ks = Profile.sum(fl, 0, fl.size());
+                int o = ks.overall();
+                l.add(new KitRow(m.label, fl.size() + (fl.size() == 1 ? " fight" : " fights") + " · " + ks.wins + "W " + ks.losses + "L · "
+                        + Theme.pct(ks.hits, ks.swings) + " acc", o, () -> { kitSel = m.ordinal() + 1; s.requestRebuild(); }));
+            }
+            if (!any) l.add(new Widgets.Note(() -> "No tagged fights yet. Fights are tagged with the gamemode picked on the Coach page."));
+            l.end();
+        }
+    }
+
+    private static int total(int[] a) { int t = 0; for (int v : a) t += v; return t; }
+
+    private static String heatNote(int[] heat) {
+        int n = total(heat);
+        if (n < 5) return "Land a few more hits to see where they go.";
+        int head = 0, body = 0, legs = 0, left = 0, right = 0, mid = 0;
+        for (int r = 0; r < 8; r++) for (int c = 0; c < 5; c++) {
+            int v = heat[r * 5 + c];
+            if (r < 2) head += v; else if (r < 5) body += v; else legs += v;
+            if (c < 2) left += v; else if (c > 2) right += v; else mid += v;
+        }
+        String s = "Head " + head * 100 / n + "%, body " + body * 100 / n + "%, legs " + legs * 100 / n + "%. ";
+        if (legs * 100 / n >= 35) s += "You aim low: bring your crosshair up to their chest.";
+        else if (head * 100 / n >= 45) s += "You aim high: their chest is the bigger target when they strafe.";
+        else if (Math.abs(left - right) * 100 / n >= 25) s += "Your hits drift to your " + (left > right ? "left" : "right") + ": lead your aim the other way.";
+        else s += mid * 100 / n >= 40 ? "Centred aim. Good." : "Spread across the box: track their centre.";
+        return s;
+    }
+
+    private static String angleNote(int[] ah, int[] as) {
+        if (as[0] + as[1] + as[2] < 10) return "Hitboxes don't turn: at a corner (30-45\u00b0) their box looks up to 41% wider. Needs more swings.";
+        int flat = as[0] < 3 ? -1 : ah[0] * 100 / as[0], corner = as[2] < 3 ? -1 : ah[2] * 100 / as[2];
+        if (flat >= 0 && corner >= 0 && corner - flat >= 10) return "You hit " + corner + "% at corners vs " + flat + "% square-on. Strafe to fight them at a diagonal.";
+        if (flat >= 0 && corner >= 0 && flat - corner >= 10) return "You miss more at corners (" + corner + "% vs " + flat + "%). Aim at the centre when they're at a diagonal.";
+        return "Corner views give a wider box (up to 41%). Strafing to a diagonal makes them easier to hit.";
+    }
+
+    private static String spreadNote(int[] h) {
+        int n = total(h);
+        if (n < 5) return "Land a few more hits to see your distances.";
+        int close = (h[0] + h[1]) * 100 / n, edge = (h[3] + h[4]) * 100 / n;
+        if (close >= 45) return close + "% of your hits are under 2.5 blocks: you're letting them in. Hit first at 2.8 to 3.";
+        if (edge >= 45) return edge + "% of your hits are from 2.8 or further. Good spacing.";
+        return "Most hits land between 2.5 and 2.8. Push for the edge of reach.";
+    }
+
+    private static int gradeColor(int score) {
+        if (score < 0) return Theme.OFF;
+        return score >= 80 ? Theme.GOOD : score >= 50 ? Theme.accentSoft() : score >= 35 ? Theme.WARN : Theme.BAD;
+    }
+
+    private static String trend(int now, int before) {
+        if (now < 0 || before < 0) return "";
+        int d = now - before;
+        return d >= 3 ? "▲ " + d : d <= -3 ? "▼ " + (-d) : "•";
+    }
+
+    private static int trendColor(int now, int before) {
+        if (now < 0 || before < 0) return Theme.DIM;
+        int d = now - before;
+        return d >= 3 ? Theme.GOOD : d <= -3 ? Theme.BAD : Theme.DIM;
+    }
+
+    /** The big grade at the top. */
+    static final class Overall extends Widget {
+        final int score, recent, before;
+
+        Overall(int score, int recent, int before) { super(34); this.score = score; this.recent = recent; this.before = before; }
+
+        @Override public void render(Ctx c) {
+            Theme.box(c.g, x, y, w, h, Theme.ROW);
+            int col = gradeColor(score);
+            Theme.box(c.g, x + 6, y + 5, 24, 24, Theme.fade(col, 0.3f));
+            Theme.centered(c.g, c.font, Profile.grade(score), x + 18, y + 13, col);
+            Theme.text(c.g, c.font, "Overall " + (score < 0 ? "-" : score + "/100"), x + 38, y + 7, Theme.TEXT);
+            String t = trend(recent, before);
+            Theme.text(c.g, c.font, before < 0 ? "Fight more to see your trend" : "Last " + WINDOW + ": " + recent + " " + t,
+                    x + 38, y + 19, before < 0 ? Theme.DIM : trendColor(recent, before));
+        }
+    }
+
+    /** One skill: name, grade, a bar, and the trend. */
+    static final class SkillBar extends Widget {
+        final String name, help;
+        final int score, recent, before;
+
+        SkillBar(String name, String help, int score, int recent, int before) {
+            super(16);
+            this.name = name; this.help = help; this.score = score; this.recent = recent; this.before = before;
+        }
+
+        @Override public void render(Ctx c) {
+            int col = gradeColor(score);
+            Theme.text(c.g, c.font, name, x + 4, y + 4, Theme.TEXT);
+            int bx = x + 78, bw = Math.max(20, w - 78 - 70);
+            Theme.box(c.g, bx, y + 5, bw, 6, Theme.CONTROL);
+            if (score > 0) Theme.box(c.g, bx, y + 5, Math.max(2, bw * score / 100), 6, col);
+            Theme.text(c.g, c.font, Profile.grade(score), bx + bw + 6, y + 4, col);
+            Theme.text(c.g, c.font, score < 0 ? "" : String.valueOf(score), bx + bw + 18, y + 4, Theme.DIM);
+            Theme.right(c.g, c.font, trend(recent, before), x + w - 4, y + 4, trendColor(recent, before));
+        }
+
+        @Override public String tooltip(Ctx c) { return name + ": " + help + (score < 0 ? "\nNot enough fights yet." : ""); }
+    }
+
+    /** Each fight's overall score as a line of bars. */
+    static final class Spark extends Widget {
+        final List<Integer> pts;
+
+        Spark(List<Integer> pts) { super(46); this.pts = pts; }
+
+        @Override public void render(Ctx c) {
+            Theme.box(c.g, x, y, w, h, Theme.ROW);
+            int n = pts.size();
+            if (n == 0) return;
+            int pad = 6, bw = Math.max(2, (w - pad * 2) / Math.max(n, 1) - 1);
+            for (int i = 0; i < n; i++) {
+                int v = pts.get(i);
+                int bh = v < 0 ? 1 : Math.max(1, (h - 12) * v / 100);
+                int bx = x + pad + i * (bw + 1);
+                c.g.fill(bx, y + h - 6 - bh, bx + bw, y + h - 6, v < 0 ? Theme.OFF : gradeColor(v));
+            }
+            // the 50 line
+            Theme.hline(c.g, x + pad, x + w - pad, y + h - 6 - (h - 12) / 2, Theme.fade(Theme.LINE, 0.8f));
+        }
+
+        @Override public String tooltip(Ctx c) {
+            int n = pts.size();
+            if (n == 0) return null;
+            int bw = Math.max(2, (w - 12) / n - 1);
+            int i = (c.mx - x - 6) / (bw + 1);
+            if (i < 0 || i >= n) return null;
+            int v = pts.get(i);
+            return (n - i == 1 ? "Latest fight" : (n - i - 1) + " fights ago") + ": " + (v < 0 ? "-" : Profile.grade(v) + " " + v);
+        }
+    }
+
+    /** Their hitbox, 8 rows by 5 columns, shaded by how many of your hits landed in each part. */
+    static final class Heatmap extends Widget {
+        final int[] heat;
+
+        Heatmap(int[] heat) { super(92); this.heat = heat; }
+
+        @Override public void render(Ctx c) {
+            Theme.box(c.g, x, y, w, h, Theme.ROW);
+            int max = 1;
+            for (int v : heat) max = Math.max(max, v);
+            int cw = 10, ch = 10, gw = cw * 5, gx = x + (w - gw) / 2, gy = y + 6;
+            for (int r = 0; r < 8; r++) for (int col = 0; col < 5; col++) {
+                int v = heat[r * 5 + col];
+                float t = v / (float) max;
+                int fill = v == 0 ? Theme.fade(Theme.CONTROL, 0.7f) : Theme.mix(Theme.fade(Theme.accent(), 0.35f), Theme.BAD, t);
+                c.g.fill(gx + col * cw, gy + r * ch, gx + col * cw + cw - 1, gy + r * ch + ch - 1, fill);
+            }
+            Theme.right(c.g, c.font, "head", gx - 4, gy + 6, Theme.DIM);
+            Theme.right(c.g, c.font, "body", gx - 4, gy + 32, Theme.DIM);
+            Theme.right(c.g, c.font, "legs", gx - 4, gy + 62, Theme.DIM);
+        }
+
+        @Override public String tooltip(Ctx c) {
+            int cw = 10, gx = x + (w - cw * 5) / 2, gy = y + 6;
+            int col = (c.mx - gx) / cw, r = (c.my - gy) / 10;
+            if (col < 0 || col > 4 || r < 0 || r > 7) return "Where your hits land on their hitbox, as you see them (your left on the left)";
+            return heat[r * 5 + col] + " hits here";
+        }
+    }
+
+    /** Recent swings on their silhouette: green hits, red misses. */
+    static final class DotMap extends Widget {
+        final List<short[]> dots;
+
+        DotMap(List<short[]> dots) { super(100); this.dots = dots; }
+
+        @Override public void render(Ctx c) {
+            Theme.box(c.g, x, y, w, h, Theme.ROW);
+            int bw = 32, bh = 78, bx = x + (w - bw) / 2, by = y + (h - bh) / 2, cx = bx + bw / 2;
+            c.g.fill(x + 4, by + bh / 2, x + w - 4, by + bh / 2 + 1, Theme.fade(Theme.LINE, 0.9f));
+            c.g.fill(cx, y + 3, cx + 1, y + h - 3, Theme.fade(Theme.LINE, 0.9f));
+            c.g.fill(bx, by, bx + bw, by + bh, Theme.fade(Theme.CONTROL, 0.35f));
+            c.g.outline(bx, by, bw, bh, Theme.fade(0xFFFFFFFF, 0.55f));
+            for (int i = dots.size() - 1; i >= 0; i--) {
+                short[] d = dots.get(i);
+                int px = cx + Math.round(d[0] / 100f * bw / 2), py = by + bh - Math.round(d[1] / 100f * bh);
+                px = Math.max(x + 3, Math.min(x + w - 4, px));
+                py = Math.max(y + 3, Math.min(y + h - 4, py));
+                c.g.fill(px - 1, py - 1, px + 1, py + 1, Theme.fade(d[2] == 1 ? Theme.GOOD : Theme.BAD, 0.85f));
+            }
+        }
+    }
+
+    /** Swings and hit rate for flat, angled and corner views of their box. */
+    static final class AngleBars extends Widget {
+        static final String[] LABELS = {"Flat", "Angled", "Corner"};
+        final int[] ah, as;
+
+        AngleBars(int[] ah, int[] as) { super(46); this.ah = ah; this.as = as; }
+
+        @Override public void render(Ctx c) {
+            Theme.box(c.g, x, y, w, h, Theme.ROW);
+            for (int i = 0; i < 3; i++) {
+                int yy = y + 6 + i * 13;
+                Theme.text(c.g, c.font, LABELS[i], x + 6, yy, Theme.DIM);
+                int bx = x + 50, bw = Math.max(10, w - 50 - 62);
+                Theme.box(c.g, bx, yy + 1, bw, 7, Theme.CONTROL);
+                int pctHit = as[i] == 0 ? 0 : ah[i] * 100 / as[i];
+                if (as[i] > 0) Theme.box(c.g, bx, yy + 1, Math.max(2, bw * pctHit / 100), 7, pctHit >= 70 ? Theme.GOOD : pctHit >= 50 ? Theme.accentSoft() : Theme.WARN);
+                Theme.text(c.g, c.font, as[i] == 0 ? "-" : pctHit + "% of " + as[i], bx + bw + 4, yy, Theme.TEXT);
+            }
+        }
+
+        @Override public String tooltip(Ctx c) {
+            return "Hit rate by how square-on you were to their box: flat 0-12\u00b0, angled 12-30\u00b0, corner 30-45\u00b0";
+        }
+    }
+
+    /** Hits by distance. */
+    static final class Spread extends Widget {
+        static final String[] LABELS = {"< 2.0", "2.0-2.5", "2.5-2.8", "2.8-3.0", "3.0+"};
+        final int[] hist;
+
+        Spread(int[] hist) { super(76); this.hist = hist; }
+
+        @Override public void render(Ctx c) {
+            Theme.box(c.g, x, y, w, h, Theme.ROW);
+            int n = Math.max(1, total(hist)), max = 1;
+            for (int v : hist) max = Math.max(max, v);
+            for (int i = 0; i < 5; i++) {
+                int yy = y + 6 + i * 13;
+                Theme.text(c.g, c.font, LABELS[i], x + 6, yy, Theme.DIM);
+                int bx = x + 56, bw = Math.max(10, w - 56 - 40);
+                Theme.box(c.g, bx, yy + 1, bw, 7, Theme.CONTROL);
+                int col = i <= 1 ? Theme.WARN : i == 2 ? Theme.accentSoft() : Theme.GOOD;
+                if (hist[i] > 0) Theme.box(c.g, bx, yy + 1, Math.max(2, bw * hist[i] / max), 7, col);
+                Theme.text(c.g, c.font, hist[i] * 100 / n + "%", bx + bw + 4, yy, Theme.TEXT);
+            }
+        }
+    }
+
+    /** A kit in the "By kit" list; click to open its profile. */
+    static final class KitRow extends Widget {
+        final String name, detail;
+        final int score;
+        final Runnable open;
+
+        KitRow(String name, String detail, int score, Runnable open) {
+            super(22);
+            this.name = name; this.detail = detail; this.score = score; this.open = open;
+        }
+
+        @Override public void render(Ctx c) {
+            Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
+            int col = gradeColor(score);
+            Theme.box(c.g, x + 4, y + 4, 14, 14, Theme.fade(col, 0.3f));
+            Theme.centered(c.g, c.font, Profile.grade(score), x + 11, y + 7, col);
+            Theme.text(c.g, c.font, name, x + 24, y + 7, Theme.TEXT);
+            Theme.text(c.g, c.font, Theme.fit(c.font, detail, w - 140), x + 100, y + 7, Theme.DIM);
+            Theme.right(c.g, c.font, score < 0 ? "-" : score + "/100", x + w - 6, y + 7, col);
+        }
+
+        @Override public boolean click(Ctx c, int b) {
+            if (b != 0) return false;
+            clickSound();
+            open.run();
+            return true;
+        }
+
+        @Override public String tooltip(Ctx c) { return "Open the " + name + " profile"; }
+    }
+}

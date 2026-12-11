@@ -27,7 +27,7 @@ import java.util.zip.Deflater;
  * Plain Java only (no game classes), so it can be tested on its own.
  */
 public final class ShareCodec {
-    public static final int VERSION = 2;   // 2: adds the success window start after its end
+    public static final int VERSION = 3;   // 2: adds the success window start after its end; 3: hit dots and hitbox angles at the end
     public static final int KIND_FIGHT = 1, KIND_STATS = 2;
     /** Leaves room for a few words around the link in one Discord message. */
     public static final int MAX_LINK = 1900;
@@ -158,10 +158,25 @@ public final class ShareCodec {
                 ptx = x; ptz = z; pox = x2; poz = z2;
             }
         }
+        dotsAndAngles(o, r.dots == null ? new short[0] : r.dots, r.angleHits, r.angleSwings, 120);
         return o.finish();
     }
 
     private static int q(float v) { return Math.round(v * 4); }
+
+    /** Version 3: swing dots (u, v in fiftieths, hit) and hits / swings for flat, angled and corner views. */
+    private static void dotsAndAngles(Out o, short[] dots, int[] ah, int[] as, int max) {
+        int n = Math.min(dots.length / 3, max), skip = dots.length / 3 - n;
+        o.u(n);
+        for (int k = 0; k < n; k++) {
+            int i = (skip + k) * 3;                    // the newest swings
+            o.s(Math.round(dots[i] / 2f));
+            o.s(Math.round(dots[i + 1] / 2f));
+            o.u(dots[i + 2]);
+        }
+        for (int i = 0; i < 3; i++) o.u(ah != null && i < ah.length ? ah[i] : 0);
+        for (int i = 0; i < 3; i++) o.u(as != null && i < as.length ? as[i] : 0);
+    }
 
     private static int[] spread(int len, int n) {
         int[] out = new int[n];
@@ -207,6 +222,7 @@ public final class ShareCodec {
         for (int a : aim) o.u(a);
         o.u(resets.size());
         for (int v : resets) o.s(v);
+        // version 3 sits after the list, so stats keep the version 2 order up to here
 
         // the newest fights, one line each
         int n = Math.min(listed, fights.size());
@@ -225,6 +241,19 @@ public final class ShareCodec {
             o.u(f.resetsOk); o.u(f.resetsTried);
             o.u(f.durationMs / 100);
         }
+        // hit dots from the newest fights, and accuracy by hitbox angle over all of them
+        java.util.List<Short> all = new ArrayList<>();
+        int[] ah = new int[3], as = new int[3];
+        for (FightRecord f : fights) {
+            if (f.dots != null) for (int i = 0; i + 2 < f.dots.length && all.size() < 300; i += 3) { all.add(f.dots[i]); all.add(f.dots[i + 1]); all.add(f.dots[i + 2]); }
+            for (int i = 0; i < 3; i++) {
+                if (f.angleHits != null && i < f.angleHits.length) ah[i] += f.angleHits[i];
+                if (f.angleSwings != null && i < f.angleSwings.length) as[i] += f.angleSwings[i];
+            }
+        }
+        short[] d = new short[all.size()];
+        for (int i = 0; i < d.length; i++) d[i] = all.get(i);
+        dotsAndAngles(o, d, ah, as, 100);
         return o.finish();
     }
 

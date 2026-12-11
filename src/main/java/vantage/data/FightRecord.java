@@ -53,6 +53,15 @@ public final class FightRecord {
     public byte[] eq;                    // hit tier (HitQuality) for hits
     public float[] er;                   // reach for hits
     public String review;
+    // 1.3.2-beta.8: kit, hit heatmap, distance spread and coach reads, for the skill profile
+    public String mode;                  // CoachMode name picked when the fight ended (null on older fights)
+    public int[] heat;                   // your hits on their hitbox: 8 rows (head to feet) x 5 columns (your left to right)
+    public int[] reachHist;              // your hits by distance: <2, 2-2.5, 2.5-2.8, 2.8-3, 3+
+    public int firstWon, firstTotal, deflects, oppCrits, oppJumpResets, oppResetChances, autopilot;
+    public float minHp = -1;
+    // 1.3.2-beta.9: every swing's spot on their hitbox silhouette, and accuracy by the angle you saw their box at
+    public short[] dots;                 // u*100, v*100, hit (1/0) per swing; u -1..1 across, v 0..1 feet to head
+    public int[] angleHits, angleSwings; // flat (<12 deg), angled, corner (30-45 deg)
     public String workOn;                // live coaching: what to practise after this fight (wins and losses)                // live coaching: the decision that most likely lost this fight (losses only)
     public byte[] eg;                    // your hits: did the server register them? 0 unknown, 1 yes, 2 ghost hit, 3 their hit cooldown (HitReg.REG_*)
 

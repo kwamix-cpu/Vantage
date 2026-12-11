@@ -102,6 +102,12 @@ public final class FightsPage extends Page {
         if (cols != null) l.join(cols);
     }
 
+    /** The gamemode the fight was tagged with, or null for older fights. */
+    static String kitLabel(FightRecord f) {
+        if (f.mode == null) return null;
+        try { return vantage.coach.CoachMode.valueOf(f.mode).label; } catch (IllegalArgumentException e) { return null; }
+    }
+
     /** The coach's line under a fight: why you lost, or what to work on. */
     static String note(FightRecord f) {
         if (f.review != null && !f.review.isBlank()) return "Why: " + f.review;
@@ -137,7 +143,8 @@ public final class FightsPage extends Page {
             Theme.box(c.g, x + 6, y + 5, 40, 12, Theme.fade(f.resultColor(), resHot ? 0.45f : 0.25f));
             Theme.centered(c.g, c.font, f.resultText(), x + 26, y + 7, f.resultColor());
             int tx = x + 52, maxW = bx(0) - tx - 6;
-            Theme.text(c.g, c.font, Theme.fit(c.font, f.opponent, maxW), tx, y + 6, Theme.TEXT);
+            String kit = kitLabel(f);
+            Theme.text(c.g, c.font, Theme.fit(c.font, f.opponent + (kit == null ? "" : " \u00b7 " + kit), maxW), tx, y + 6, Theme.TEXT);
             String stats = slim()
                     ? f.hitsDealt + " hits · " + (f.accuracy() < 0 ? "-" : f.accuracy() + "%") + " · "
                     + String.format("%.2f", f.reachAvg) + " reach · " + Theme.clock(f.durationMs)
