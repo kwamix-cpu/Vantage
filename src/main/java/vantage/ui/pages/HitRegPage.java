@@ -25,7 +25,7 @@ public final class HitRegPage extends Page {
                 "Registered", HitReg.pct(HitReg.sOk, judged),
                 "Ghost hits", String.valueOf(HitReg.sFail),
                 "Avg delay", HitReg.sOk == 0 ? "-" : HitReg.sDelayAvg() + " ms",
-                "Last delay", HitReg.lastDelay < 0 ? "-" : HitReg.lastDelay + " ms",
+                "Best delay", HitReg.sBest < 0 ? "-" : HitReg.sBest + " ms",
                 "In cooldown", String.valueOf(HitReg.sCooldown),
                 "Hits judged", String.valueOf(judged)};
     }
@@ -48,6 +48,9 @@ public final class HitRegPage extends Page {
         l.add(Widgets.option(Prefs.HitReg.TCP_NODELAY));
         l.add(new Widgets.InfoRow("Status", "Whether it is active on your current connection", BetterHitReg::status,
                 BetterHitReg::color));
+        l.add(new Widgets.InfoRow("Hit timing", "How your hits are being confirmed on this server",
+                () -> HitReg.precise() ? "Exact, to the ms" : "By hurt animation",
+                () -> HitReg.precise() ? Theme.GOOD : Theme.LABEL));
         l.add(new Widgets.Note(() -> "What it does: vanilla Minecraft already turns Nagle's algorithm off (TCP_NODELAY) on "
                 + "your connection, so small packets like attacks aren't held back to be bundled. It only tries once, though, "
                 + "and a proxy or network mod can turn it back on. Connection check looks at your own socket every second and puts "
@@ -75,9 +78,16 @@ public final class HitRegPage extends Page {
         l.gap(6);
 
         l.card("How it's measured");
-        l.add(new Widgets.Note(() -> "A hit counts as registered when the server answers it with the opponent's hurt "
-                + "animation. Hits thrown while they were still in their half-second hit cooldown are counted apart, "
-                + "because the server ignores those by design."));
+        l.add(new Widgets.Note(() -> "A hit counts as registered when the server sends back the damage event for it, "
+                + "and only if that event says you dealt it, so a teammate hitting the same player doesn't count as yours. "
+                + "The delay is timed from the moment your attack was sent to the moment the answer arrived off the network, "
+                + "to the millisecond."));
+        l.add(new Widgets.Note(() -> "Hits thrown while the opponent will still be in their half-second hit cooldown when "
+                + "your attack reaches the server are counted apart, because the server ignores those by design. That's "
+                + "worked out from your measured delay, not from the hurt animation on your screen, which shows up a ping late. "
+                + "How long to wait before calling a hit a ghost hit also follows your measured delay."));
+        l.add(new Widgets.Note(() -> "Servers that send no damage events (some old servers behind a version proxy) fall "
+                + "back to watching the opponent's hurt animation, checked every game tick."));
         l.add(new Widgets.ActionRow("Reset session stats", "Start counting again from zero", "Reset", false, () -> {
             HitReg.resetSession();
             s.toast("Session hit-registration stats reset.");
