@@ -66,6 +66,7 @@ public class Vantage implements ModInitializer {
         openKey = Hooks.key("Open Vantage", 260); // Insert
         crosshairKey = Hooks.key("Toggle custom crosshair", -1); // unbound until you pick a key
         recordKey = Hooks.key("Start / stop recording", 298); // F9
+        vantage.tweaks.Tweaks.init();
 
         ClientTickEvents.END_CLIENT_TICK.register(Vantage::tick);
         // Before your player reads its input: a movement key you're holding stays held
@@ -74,6 +75,11 @@ public class Vantage implements ModInitializer {
                 MoveKeys.tick(mc);
             } catch (Throwable t) {
                 LOG.debug("movement key check failed", t);
+            }
+            try {
+                vantage.tweaks.Tweaks.startTick(mc);
+            } catch (Throwable t) {
+                LOG.debug("toggle sprint / sneak failed", t);
             }
         });
         // Before the world ticks, so the replay fighters move in step with real entities
@@ -225,6 +231,11 @@ public class Vantage implements ModInitializer {
             LOG.debug("coach tick failed", t);
         }
         BetterHitReg.tick(mc);
+        try {
+            vantage.tweaks.Tweaks.endTick(mc);
+        } catch (Throwable t) {
+            LOG.debug("tweaks tick failed", t);
+        }
         Settings.saveIfDirty();
         if (pending != Pending.NONE && --pendingTicks <= 0 && Mc.screen() == null) openPending(mc);
         while (crosshairKey.consumeClick()) Prefs.Crosshair.ENABLED.toggle();

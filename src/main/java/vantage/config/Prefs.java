@@ -18,6 +18,7 @@ public final class Prefs {
         Replay.CAPTURE_CHUNKS.get();
         Share.PAGE_URL.get();
         Coach.FOCUS.get();
+        Tweaks.TOGGLE_SPRINT.get();
     }
 
     private static String pct(int v) { return v + "%"; }
@@ -280,5 +281,68 @@ public final class Prefs {
                 "The coach replay stops on big mistakes (getting comboed, crit out, swinging out of range, late jump resets) so you can look", true);
         public static final BoolOption SOUND = new BoolOption("coach.sound", "Warning sound",
                 "A short sound with red warnings (edge, void, third player, back off)", true);
+    }
+
+    /**
+     * Small game tweaks (1.3.3-beta.22): toggle sprint and sneak, the time and weather you see, the damage tint,
+     * nametags, hitbox colours, chat and the scoreboard. Ideas from Polyfrost's mods, written fresh for Vantage.
+     */
+    public static final class Tweaks {
+        // movement
+        public static final BoolOption TOGGLE_SPRINT = new BoolOption("tweaks.toggleSprint", "Toggle sprint",
+                "Sprint stays on without holding the key. The Toggle sprint key in Controls flips it", false);
+        /** Toggle sneak's on/off, kept across restarts like toggle sprint. Flipped with its key. */
+        public static final BoolOption TOGGLE_SNEAK = new BoolOption("tweaks.toggleSneak", "Toggle sneak",
+                "Sneak stays on without holding the key. The Toggle sneak key in Controls flips it", false);
+        public static final BoolOption SNEAK_OFF_FLYING = new BoolOption("tweaks.sneakOffFlying", "Stop sneaking to fly",
+                "Toggle sneak turns itself off when you start flying, so you don't sink", true);
+
+        // world look
+        public static final BoolOption TIME = new BoolOption("tweaks.time", "Change the time",
+                "Show a time of day you pick. Only what you see changes; the server's time stays the same", false);
+        public static final IntOption TIME_OF_DAY = new IntOption("tweaks.timeOfDay", "Time of day",
+                "The time you see. 6:00 is sunrise, 18:00 sunset", 720, 0, 1435, 15, Tweaks::clock);
+        public static final BoolOption REAL_TIME = new BoolOption("tweaks.realTime", "Use my real time",
+                "Follow your computer's clock instead of the slider", false);
+        public static final ChoiceOption WEATHER = new ChoiceOption("tweaks.weather", "Weather",
+                "The weather you see. Only you see it; the server's weather stays the same", 0,
+                "Server's", "Clear", "Rain", "Thunder");
+        public static final IntOption WEATHER_STRENGTH = new IntOption("tweaks.weatherStrength", "Weather strength",
+                "How heavy the rain or storm you picked is", 100, 10, 100, 5, Prefs::pct);
+
+        // damage tint
+        public static final BoolOption TINT = new BoolOption("tweaks.tint", "Custom damage tint",
+                "Change the red flash players and mobs get when they're hurt", false);
+        public static final ColorOption TINT_COLOR = new ColorOption("tweaks.tintColor", "Tint colour",
+                "The colour of the hurt flash", 0xFFFF0000, false);
+        public static final IntOption TINT_OPACITY = new IntOption("tweaks.tintOpacity", "Tint strength",
+                "How strong the hurt flash is. The game's own is 70%", 70, 0, 100, 5, Prefs::pct);
+
+        // nametags
+        public static final BoolOption OWN_NAMETAG = new BoolOption("tweaks.ownNametag", "Your own nametag",
+                "Show your nametag above you in third person (F5)", false);
+        public static final BoolOption HIDE_NAMETAGS = new BoolOption("tweaks.hideNametags", "Hide all nametags",
+                "Hide the names above players and mobs", false);
+
+        // hitboxes (shown with F3 + B)
+        public static final BoolOption HITBOX = new BoolOption("tweaks.hitbox", "Custom hitbox colours",
+                "Recolour the hitboxes you turn on with F3 + B", false);
+        public static final ColorOption HITBOX_COLOR = new ColorOption("tweaks.hitboxColor", "Hitbox",
+                "The outline of every hitbox", 0xFFFFFFFF, true);
+        public static final ColorOption HITBOX_TARGET = new ColorOption("tweaks.hitboxTarget", "Looked at",
+                "The hitbox of whatever is under your crosshair", 0xFF55FF55, false);
+        public static final ColorOption HITBOX_HURT = new ColorOption("tweaks.hitboxHurt", "Can't be hit yet",
+                "While a player or mob is still in its hurt time after a hit (i-frames)", 0xFFFF5555, false);
+        public static final ColorOption HITBOX_EYES = new ColorOption("tweaks.hitboxEyes", "Eye line",
+                "The thin line at eye height", 0xFFFF0000, false);
+
+        // chat and scoreboard
+        public static final BoolOption STACK_CHAT = new BoolOption("tweaks.stackChat", "Stack repeated messages",
+                "The same message twice in a row shows once with a count, like \"Hello (x3)\"", true);
+        public static final BoolOption HIDE_SCORES = new BoolOption("tweaks.hideScores", "Hide scoreboard numbers",
+                "Hide the red numbers on the right of the sidebar scoreboard", false);
+
+        /** 0..1439 minutes as "06:30". */
+        static String clock(int minutes) { return String.format("%02d:%02d", minutes / 60, minutes % 60); }
     }
 }
