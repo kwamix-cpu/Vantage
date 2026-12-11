@@ -60,6 +60,11 @@ public final class Combat {
         HudEvents.hit(q, reach);
         HitSounds.play(q);
         if (target instanceof Player p && p != self && FightTracker.isRealPlayer(p)) {
+            try {
+                InstantHits.onHit(p);   // before onHit, which starts waiting on this hit
+            } catch (Throwable t) {
+                vantage.Vantage.LOG.debug("instant hit failed", t);
+            }
             FightTracker.onHit(p, q, reach, zone);
             FightTracker.noteHit(lastCell, reach);
             AimTrack.swing(self, p, true);

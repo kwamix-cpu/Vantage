@@ -138,6 +138,9 @@ public final class HitReg {
      * server about half a delay from now, so the time between the two on the server is the time since the
      * event arrived plus one whole delay.
      */
+    /** Will the target still be in the server's hit cooldown when an attack sent now arrives? (Instant hits) */
+    public static boolean willBeInCooldown(Player target, long ns) { return inCooldown(target, ns); }
+
     private static boolean inCooldown(Player target, long ns) {
         Long last = serverSendsEvents && rtt >= 0 ? lastDamaged.get(target.getId()) : null;
         // damage events that arrived since the last game tick haven't been sorted yet: look at them too,
@@ -208,6 +211,7 @@ public final class HitReg {
             history.clear();
             late.clear();
             lateGhost.clear();
+            InstantHits.clear();
         }
 
         batch.clear();
