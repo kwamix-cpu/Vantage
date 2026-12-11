@@ -155,7 +155,7 @@ public enum CoachMode {
                     "Momentum (Redisgreen)|Swinging while knocked out of range: you're on autopilot, read the momentum first.",
                     "After the fight|Work on: up to three things to practise, with the numbers, and what you did best.",
                     "After the fight|Breakdown in chat: hits, accuracy, first hits, time in range, crits, combos, resets, deflects, knockback, HP lost and lowest HP.",
-                    "After the fight|Profile line: your Sword tier over all your Sword fights and how this fight moved it, your last 10 against the 10 before, and your best and weakest skill. The same numbers as the Profile page."),
+                    "After the fight|Tier line: your Sword tier over all your Sword fights and how this fight moved it, your last 10 against the 10 before, and your best and weakest skill. The same numbers as the Tier Ranking page."),
             strategy("Take the first hit, then hold the combo with w-taps.",
                     "Watch their first few hits: do they jump reset, and how fast? Plan your timing around it.",
                     "Against a resetter, rhythm beats speed: hit on their landing, not on your cooldown.",

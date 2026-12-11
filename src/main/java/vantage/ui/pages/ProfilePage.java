@@ -24,7 +24,7 @@ public final class ProfilePage extends Page {
     private static int followed = -1; // the auto switch this page last followed
     private static final int WINDOW = Profile.WINDOW;
 
-    @Override public String title() { return "Profile"; }
+    @Override public String title() { return "Tier Ranking"; }
 
     @Override public Theme.Icon icon() { return Theme.Icon.PEOPLE; }
 
@@ -72,8 +72,8 @@ public final class ProfilePage extends Page {
         List<FightRecord> fights = snap.fights;
         String kitName = kit == null ? "all kits" : kit.label;
         if (fights.isEmpty()) {
-            l.card("Skill profile", kitName);
-            l.add(new Widgets.Note(() -> kit == null ? "No fights yet. Your profile fills in as you fight."
+            l.card("Tier Ranking", kitName);
+            l.add(new Widgets.Note(() -> kit == null ? "No fights yet. Your tiers fill in as you fight."
                     : "No " + kit.label + " fights yet. Fights are tagged with the Coach page's gamemode, which "
                     + "switches to what you're playing (or pick " + kit.label + " there before you play it)."));
             l.end();
@@ -87,11 +87,24 @@ public final class ProfilePage extends Page {
         // wide: grades on the left in two columns, progress and kits on the right
         Layout[] top = wide ? l.split(0.64f) : null;
         Layout sl = top == null ? l : top[0];
-        sl.card("Skill profile", kitName + " · " + fights.size() + (fights.size() == 1 ? " fight" : " fights"));
+        sl.card("Tier Ranking", kitName + " · " + fights.size() + (fights.size() == 1 ? " fight" : " fights"));
         sl.add(new Overall(snap.overall, snap.recentOverall, snap.beforeOverall));
         int[] shown = Profile.visible(kit);
         int nSk = shown.length;
-        if (wide) {
+        if (kit == null && !snap.kits.isEmpty()) {
+            // All kits: each kit's own tier, MCTiers-style, instead of sword skills over every fight
+            List<Widget> rows = new ArrayList<>();
+            for (Profile.KitTier t : snap.kits) {
+                rows.add(new SkillBar(shortKit(t.kit), t.fights + (t.fights == 1 ? " fight" : " fights") + ". Open the " + t.kit.label
+                        + " tab for its skills.", t.overall, t.recent, t.before));
+            }
+            if (wide) {
+                int half = (rows.size() + 1) / 2;
+                for (int i = 0; i < half; i++) sl.row(rows.get(i), i + half < rows.size() ? rows.get(i + half) : new Layout.Spacer(16));
+            } else for (Widget w : rows) sl.add(w);
+            sl.add(new Widgets.Note(() -> "Overall is every kit's own tier combined, weighted by how many fights you've had in it. "
+                    + "Arrows compare each kit's last " + WINDOW + " fights with the " + WINDOW + " before them. Tiers: " + Profile.tierTable() + "."));
+        } else if (wide) {
             // down the left column, then the right, so related skills stay together
             int half = (nSk + 1) / 2;
             for (int i = 0; i < half; i++) {
@@ -102,11 +115,11 @@ public final class ProfilePage extends Page {
         } else {
             for (int i = 0; i < nSk; i++) sl.add(bar(shown[i], sc, recent, old, hasOld));
         }
-        sl.add(new Widgets.Note(() -> "Arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them. "
+        if (kit != null || snap.kits.isEmpty()) sl.add(new Widgets.Note(() -> "Arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them. "
                 + "Tiers: " + Profile.tierTable() + ". "
                 + "Scores from only a few fights are pulled toward the middle until there's enough to go on."));
         sl.add(Widgets.option(vantage.hud.Hud.PROFILE.enabled));
-        sl.add(new Widgets.ActionRow("   Profile HUD settings", "Gamemode, skills, totals, trend, when it shows", "Edit", false,
+        sl.add(new Widgets.ActionRow("   Tier Ranking HUD settings", "Gamemode, skills, totals, trend, when it shows", "Edit", false,
                 () -> s.open(new ModulePage(vantage.hud.Hud.PROFILE))));
         sl.end();
 
@@ -198,6 +211,9 @@ public final class ProfilePage extends Page {
         out.addAll(List.of(sword));
         return out.toArray(new String[0]);
     }
+
+    /** A kit's name short enough for a skill row. */
+    public static String shortKit(CoachMode m) { return m == CoachMode.BEDWARS ? "Bedwars" : m.label; }
 
     private static Widget bar(int i, int[] sc, int[] recent, int[] old, boolean hasOld) {
         return new SkillBar(Profile.SKILLS[i], Profile.HELP[i], sc[i], recent[i], hasOld ? old[i] : -1);
@@ -511,6 +527,6 @@ public final class ProfilePage extends Page {
             return true;
         }
 
-        @Override public String tooltip(Ctx c) { return "Open the " + name + " profile"; }
+        @Override public String tooltip(Ctx c) { return "Open the " + name + " tiers"; }
     }
 }
