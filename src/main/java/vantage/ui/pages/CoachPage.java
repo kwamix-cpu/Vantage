@@ -11,6 +11,8 @@ import vantage.ui.Widgets;
 
 /** Live coaching: your gamemode, what the coach covers and has learned, and every coaching setting, in tabs. */
 public final class CoachPage extends Page {
+    @Override public boolean showsFights() { return true; }
+
     private static final String[] TABS = {"Overview", "Replays", "Techniques", "Advice", "Strategy", "Settings"};
     private static int tab;
     /** Advice groups shown open; the rest are folded to their heading. */
@@ -112,25 +114,23 @@ public final class CoachPage extends Page {
         l.end();
 
         // your profile in this kit, at a glance
-        java.util.List<vantage.data.FightRecord> fl = vantage.coach.Profile.recent(m);
-        l.card("Your " + m.label + " profile", fl.isEmpty() ? "no fights yet" : "last " + Math.min(10, fl.size()) + " fights");
-        if (fl.isEmpty()) {
+        vantage.coach.Profile.Snapshot snap = vantage.coach.Profile.snapshot(m);
+        int nf = snap.count();
+        l.card("Your " + m.label + " profile", nf == 0 ? "no fights yet" : nf + (nf == 1 ? " fight" : " fights"));
+        if (nf == 0) {
             l.add(new Widgets.Note(() -> "Fight with " + m.label + " picked here and your grades fill in."));
         } else {
-            int[] sc = vantage.coach.Profile.sum(fl, 0, 10).scores();
-            int lo = -1, hi = -1;
-            for (int i = 0; i < sc.length - 1; i++) {
-                if (sc[i] < 0) continue;
-                if (lo < 0 || sc[i] < sc[lo]) lo = i;
-                if (hi < 0 || sc[i] > sc[hi]) hi = i;
-            }
-            int overall = vantage.coach.Profile.overall(sc);
-            int fLo = lo, fHi = hi;
+            // the same numbers as the Profile page and the after-fight line
+            int[] sc = snap.sc;
+            int overall = snap.overall, fHi = snap.best, fLo = snap.weakest;
+            String lastTen = snap.recentOverall < 0 ? "-" : vantage.coach.Profile.tier(snap.recentOverall) + " · " + snap.recentOverall
+                    + (snap.hasTrend() ? " " + vantage.coach.Profile.trend(snap.recentOverall, snap.beforeOverall) : "");
             l.add(new Widgets.StatGrid("At a glance", () -> new String[]{
                     "Overall", vantage.coach.Profile.tier(overall) + (overall < 0 ? "" : " · " + overall),
-                    "Best", fHi < 0 ? "-" : vantage.coach.Profile.SKILLS[fHi] + " " + vantage.coach.Profile.grade(sc[fHi]),
-                    "Weakest", fLo < 0 ? "-" : vantage.coach.Profile.SKILLS[fLo] + " " + vantage.coach.Profile.grade(sc[fLo])},
-                    0, Theme.GOOD, Theme.WARN));
+                    "Last " + Math.min(vantage.coach.Profile.WINDOW, nf), lastTen,
+                    "Best", fHi < 0 ? "-" : vantage.coach.Profile.SKILLS[fHi] + " " + vantage.coach.Profile.tier(sc[fHi]),
+                    "Weakest", fLo < 0 ? "-" : vantage.coach.Profile.SKILLS[fLo] + " " + vantage.coach.Profile.tier(sc[fLo])},
+                    0, 0, Theme.GOOD, Theme.WARN).cols(2));
             l.add(new Widgets.ActionRow("Full profile", "Grades, trends, hit map, heatmap and distances", "Open", false, () -> s.open(Pages.PROFILE)));
         }
         l.end();

@@ -44,6 +44,7 @@ public class MenuScreen extends VScreen {
     private int contentH;
     private long lastNanos = System.nanoTime();
     private boolean rebuildRequested;
+    private int builtFightsRev = Integer.MIN_VALUE;
     private String toast;
     private long toastAt;
 
@@ -158,6 +159,7 @@ public class MenuScreen extends VScreen {
 
     private void rebuild() {
         rebuildRequested = false;
+        builtFightsRev = vantage.data.Store.fightsRevision();
         fitWindow();
         widgets.clear();
         pressed = null;
@@ -213,6 +215,7 @@ public class MenuScreen extends VScreen {
         lastNanos = now;
         drawVanilla(g, mx, my, delta);
         if (Math.abs(menuScale() - k) > 0.001f) { popover = null; layout(); }
+        if (current().showsFights() && builtFightsRev != vantage.data.Store.fightsRevision() && popover == null) rebuildRequested = true;
         if (rebuildRequested) rebuild();
         g.push();
         g.scale(k, k);

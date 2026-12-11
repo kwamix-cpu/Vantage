@@ -86,6 +86,44 @@ public final class FightTracker {
 
     private FightTracker() {}
 
+    // who hurt you last, from the server's damage packet (see LivingEntityMixin)
+    private static volatile long hurtSignalAt;
+    private static volatile Object hurtBy;           // the entity, or null for fall, fire, poison...
+    private static volatile boolean hurtHookWorks;
+
+    /** The server says you were hurt, by this entity (a projectile's shooter counts as them), or null. */
+    public static void onHurtBy(net.minecraft.world.entity.Entity by) {
+        hurtBy = by;
+        hurtSignalAt = System.currentTimeMillis();
+        hurtHookWorks = true;
+    }
+
+    /**
+     * A real player you can fight: not you, not a mob, not a replay actor, not a spectator, and not a server
+     * NPC (NPC plugins use version 2 UUIDs, or leave them off the player list).
+     */
+    public static boolean isRealPlayer(net.minecraft.world.entity.Entity e) {
+        if (!(e instanceof Player p)) return false;
+        Minecraft mc = Minecraft.getInstance();
+        if (p == mc.player || p instanceof ReplayActor || p.isSpectator()) return false;
+        java.util.UUID id = p.getUUID();
+        if (id == null || id.version() == 2) return false;
+        var conn = mc.getConnection();
+        return conn == null || conn.getPlayerInfo(id) != null;
+    }
+
+    /**
+     * Whether the health you just lost came from the player you're fighting. With the damage packet's source:
+     * only them. Without it (older hook missing): only when they're within 6 blocks.
+     */
+    private static boolean hurtByOpponent(Player opp, Minecraft mc, long now) {
+        if (hurtHookWorks && now - hurtSignalAt <= 1000) {
+            Object by = hurtBy;
+            return by != null && (by == opp || (opp != null && by instanceof Player p && p.getUUID().equals(opp.getUUID())));
+        }
+        return opp != null && opp.distanceTo(mc.player) <= 6.0F;
+    }
+
     public static boolean active() { return opponent != null; }
 
     public static long elapsed() { return opponent == null ? 0 : System.currentTimeMillis() - start; }
@@ -112,6 +150,7 @@ public final class FightTracker {
 
     /** You hit another player. */
     public static void onHit(Player target, HitQuality q, double reach, int zone) {
+        if (!isRealPlayer(target)) return;
         long now = System.currentTimeMillis();
         Opponent o = Store.opponentFor(target);
 
@@ -250,7 +289,8 @@ public final class FightTracker {
             }
         }
 
-        if (opponent != null && lastHealth >= 0 && health < lastHealth) {
+        // only health the opponent took counts: mobs, fall, fire and poison during a fight are left out
+        if (opponent != null && lastHealth >= 0 && health < lastHealth && hurtByOpponent(opp, mc, now)) {
             lastHurtAt = now;
             damageTaken += lastHealth - health;
             taken++;

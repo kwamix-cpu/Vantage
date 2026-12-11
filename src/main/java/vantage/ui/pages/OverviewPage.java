@@ -13,6 +13,8 @@ import vantage.compat.Mc;
 
 /** At a glance: how you're doing, your last fight, and the things you do most. */
 public final class OverviewPage extends Page {
+    @Override public boolean showsFights() { return true; }
+
     @Override public String title() { return "Overview"; }
 
     @Override public Theme.Icon icon() { return Theme.Icon.HOME; }
@@ -62,6 +64,13 @@ public final class OverviewPage extends Page {
         l.end();
 
         l.card("Quick actions");
+        vantage.coach.Profile.Snapshot snap = vantage.coach.Profile.snapshot(ProfilePage.shownKit());
+        String tierLine = snap.overall < 0 ? "No " + (snap.kit == null ? "" : snap.kit.label + " ") + "fights yet"
+                : snap.kitName() + " " + vantage.coach.Profile.tier(snap.overall) + " · " + snap.overall + "/100"
+                + (snap.recentOverall < 0 ? "" : ", last " + Math.min(vantage.coach.Profile.WINDOW, snap.count()) + ": "
+                + vantage.coach.Profile.tier(snap.recentOverall) + " " + snap.recentOverall
+                + (snap.hasTrend() ? " " + vantage.coach.Profile.trend(snap.recentOverall, snap.beforeOverall) : ""));
+        l.add(new Widgets.ActionRow("Profile", tierLine, "Open", false, () -> s.open(Pages.PROFILE)));
         l.add(new Widgets.ActionRow("Edit HUD layout", "Move and resize everything on screen", "Edit", true,
                 () -> Mc.setScreen(new HudEditorScreen(s))));
         l.add(new Widgets.ActionRow("Coach replays", "Your fights replayed with the coach talking you through them", "Open", false, () -> s.open(Pages.COACH_REPLAYS)));

@@ -27,11 +27,15 @@ public abstract class LivingEntityMixin {
     @Inject(method = "handleDamageEvent(Lnet/minecraft/world/damagesource/DamageSource;)V", at = @At("HEAD"), require = 0)
     private void vantage$onDamage(DamageSource source, CallbackInfo ci) {
         if ((Object) this != Minecraft.getInstance().player) return;
-        boolean byEntity = false;
+        net.minecraft.world.entity.Entity by = null;
         try {
-            byEntity = source != null && source.getEntity() != null && source.getEntity() != (Object) this;
+            by = source == null ? null : source.getEntity();
         } catch (Throwable ignored) {
         }
-        JumpResets.onDamage(System.nanoTime(), byEntity);
+        if (by == (Object) this) by = null;
+        // only hits from real players count as jump reset chances and as hits taken in a fight; mobs, fall,
+        // fire and poison don't
+        JumpResets.onDamage(System.nanoTime(), vantage.combat.FightTracker.isRealPlayer(by));
+        vantage.combat.FightTracker.onHurtBy(by);
     }
 }
