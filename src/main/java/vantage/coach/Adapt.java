@@ -82,6 +82,10 @@ public final class Adapt {
             case "gap:hit" -> new Watch(family, ShieldCoach::healsHit, ShieldCoach.healsHit(), false, 0, now + 20000, mom, ign);
             case "util:range" -> new Watch(family, ShieldCoach::utilPunished, ShieldCoach.utilPunished(), false, 0, now + 15000, mom, ign);
             case "util:water" -> new Watch(family, ShieldCoach::badWater, ShieldCoach.badWater(), false, 0, now + 15000, mom, ign);
+            case "pot:over" -> new Watch(family, GuideCoach::overPots, GuideCoach.overPots(), false, 0, now + 20000, mom, ign);
+            case "pot:face" -> new Watch(family, GuideCoach::potsInFace, GuideCoach.potsInFace(), false, 0, now + 20000, mom, ign);
+            case "mend:face" -> new Watch(family, GuideCoach::mendsInFace, GuideCoach.mendsInFace(), false, 0, now + 20000, mom, ign);
+            case "gap:high" -> new Watch(family, GuideCoach::gapsHigh, GuideCoach.gapsHigh(), false, 0, now + 30000, mom, ign);
             default -> null;
         };
     }
@@ -104,6 +108,13 @@ public final class Adapt {
         if (f.startsWith("util:")) return Profile.UTILITY;
         if (f.startsWith("gap:")) return Profile.HEALS;
         if (f.startsWith("style:")) return Profile.GAMESENSE;
+        if (f.startsWith("pot:")) return Profile.POTTING;
+        if (f.startsWith("mend:")) return Profile.ARMOUR;
+        if (f.startsWith("slam:")) return Profile.MACE;
+        if (f.startsWith("range:")) return Profile.PROJECTILES;
+        if (f.startsWith("totem:")) return Profile.TOTEMS;
+        if (f.startsWith("axe:")) return Profile.DISABLES;
+        if (f.startsWith("crystal:")) return Profile.GAMESENSE;
         return -1;
     }
 

@@ -234,7 +234,7 @@ public enum CoachMode {
                     "You popped: re-totem now and back off before trading again.",
                     "They're eating a gap: push now while they're slowed.",
                     "Low with gaps left: get behind cover, then eat."),
-            strategy("Take fights from cover and height.",
+            strategy("Take fights from cover and low ground.",
                     "Leave when you're down a totem and they aren't.",
                     "Keep a totem in your offhand at all times.",
                     "Reset after every pop instead of trading on.")),

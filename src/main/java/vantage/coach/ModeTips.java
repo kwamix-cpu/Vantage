@@ -139,7 +139,7 @@ final class ModeTips {
         if (shield(mode)) t = join(t, SHIELD_TECH);
         if (util(mode)) t = join(t, UTIL_TECH);
         if (util(mode)) t = join(t, HEAL_TECH);
-        return t;
+        return join(t, GuideTips.techniques(mode));
     }
 
     static String[] advice(String mode) {
@@ -147,10 +147,10 @@ final class ModeTips {
         if (shield(mode)) a = join(a, SHIELD_ADVICE);
         if (util(mode)) a = join(a, UTIL_ADVICE);
         if (util(mode)) a = join(a, HEAL_ADVICE);
-        return a;
+        return join(a, GuideTips.advice(mode));
     }
 
-    static String[] strategy(String mode) { return shield(mode) ? join(strat(mode), SHIELD_STRAT) : strat(mode); }
+    static String[] strategy(String mode) { return join(shield(mode) ? join(strat(mode), SHIELD_STRAT) : strat(mode), GuideTips.strategy(mode)); }
 
     /** Modes with shield fights: Axe, UHC, SMP and Dia SMP. */
     static boolean shield(String mode) { return mode.equals("AXE") || mode.equals("UHC") || mode.equals("SMP") || mode.equals("DIA_SMP"); }
@@ -202,7 +202,7 @@ final class ModeTips {
                     "Totems|Totem swap: keep a totem in your off hand and a spare in your hotbar.",
                     "Totems|Re-totem: after a pop, put the next totem in before anything else.",
                     "Movement|Pearl out: pearl away when they surround you with crystals.",
-                    "Movement|Height: get above them; crystals below you hurt them more than you.",
+                    "Movement|Low ground: stay in holes and craters; high ground exposes your feet to their crystals.",
                     "Defence|Blast protection: wear it on legs or feet when the fight is all crystals."};
             case "SMP", "DIA_SMP" -> new String[]{
                     "Engaging|Third-party check: look around before engaging; who else can see you?",
@@ -312,7 +312,7 @@ final class ModeTips {
                     "Mid fight|Keep placing obsidian where they'll walk.",
                     "When you're low|Pearl out to heal; crystals end fights fast.",
                     "When you're low|Eat a gap behind obsidian.",
-                    "Positioning|Stay above them when you can.",
+                    "Positioning|Fight from low ground: holes and craters, not on top of blocks.",
                     "Positioning|Don't stand on open ground: crystals can be placed all around you.",
                     "Resources|Watch your totem count; fight carefully on your last one.",
                     "Reading them|They always pearl out at low health: block their path or follow fast.",
@@ -408,7 +408,7 @@ final class ModeTips {
             case "CRYSTAL" -> new String[]{
                     "Defence first: surround, totem, then attack.",
                     "Punish every pop before they re-totem.",
-                    "Height and cover decide crystal fights.",
+                    "Low ground and cover decide crystal fights.",
                     "Fight hardest when they're on their last totem.",
                     "Pearl out early instead of dying in a surround."};
             case "SMP", "DIA_SMP" -> new String[]{

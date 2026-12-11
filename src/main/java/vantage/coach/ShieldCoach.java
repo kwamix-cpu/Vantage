@@ -36,7 +36,7 @@ public final class ShieldCoach {
     static int disables, disableChances, swordIntoShield, disableFollow, swapMsSum, swapN, delayPunish, shieldLost;
     static int utilPlaced, utilLanded, utilPunished, stunWebs, drains, badWater;
     static int heals, healsHit, healsWasted, healsInFace, preGap, preGapChances;
-    private static int earlyDrops, jumpInDrops, headWebs, lavaLanded, oppDrains, oppLava, oppWaters, missedFollow;
+    private static int doubleWebs, earlyDrops, jumpInDrops, headWebs, lavaLanded, oppDrains, oppLava, oppWaters, missedFollow;
     private static int oppBlockTicks, fightTicks;
     private static double distSum;
     private static int distN;
@@ -142,7 +142,7 @@ public final class ShieldCoach {
         disables = disableChances = swordIntoShield = disableFollow = swapMsSum = swapN = delayPunish = shieldLost = 0;
         utilPlaced = utilLanded = utilPunished = stunWebs = drains = badWater = 0;
         heals = healsHit = healsWasted = healsInFace = preGap = preGapChances = 0;
-        earlyDrops = jumpInDrops = headWebs = lavaLanded = oppDrains = oppLava = oppWaters = missedFollow = 0;
+        doubleWebs = earlyDrops = jumpInDrops = headWebs = lavaLanded = oppDrains = oppLava = oppWaters = missedFollow = 0;
         oppBlockTicks = fightTicks = 0;
         distSum = 0;
         distN = 0;
@@ -288,6 +288,10 @@ public final class ShieldCoach {
             healsInFace++;
             Coach.say("gap:face", 10000, Coach.T_MECH, (eatHead ? "Golden head" : "Gap") + " in their face. Disengage first: back off, block up or water, then eat.",
                     Theme.WARN, false);
+        } else if (!eatHead && eatHp > 13 && mode() == CoachMode.NETH_POT) {
+            // Xicz: in Neth Pot, gap at around 5 to 6 hearts so they spend pots and totems first
+            Coach.say("gap:high", 15000, Coach.T_MECH, String.format("Gap at %.1f ❤. In Neth Pot, eat at around 5 to 6 hearts so they spend pots and totems first.", hearts),
+                    Theme.WARN, false);
         } else if (!eatHead && eatHp >= 18) {
             healsWasted++;
             Coach.say("gap:wasted", 15000, Coach.T_MECH, String.format("Gap at %.1f ❤: above 9 hearts it's mostly wasted. Eat gaps around 8 hearts, at a safe distance.", hearts),
@@ -299,7 +303,8 @@ public final class ShieldCoach {
             Coach.say("gap:lowgap", 15000, Coach.T_MECH, String.format("Gap at %.1f ❤. This low, a golden head (faster, heals more) is the better heal if you have one.", hearts),
                     Theme.INFO, false);
         } else {
-            Coach.say("gap:good", 20000, Coach.T_MECH, String.format("Clean heal at %.1f ❤ with space. That's the timing.", hearts), Theme.GOOD, false);
+            Coach.say("gap:good", 20000, Coach.T_MECH, String.format("Clean heal at %.1f ❤ with space. That's the timing", hearts)
+                    + (mode() == CoachMode.NETH_POT ? ": they have to spend first." : "."), Theme.GOOD, false);
         }
     }
 
@@ -395,6 +400,11 @@ public final class ShieldCoach {
     /** Your hit on a player, from Combat (before the attack lands). */
     public static void onAttack(Player me, Player target, boolean crit, boolean sprint) {
         if (!FightTracker.active() || target != FightTracker.target()) return;
+        try {
+            GuideCoach.onAttack(me, target, crit, sprint);
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("guide coach hit read failed", t);
+        }
         long now = System.currentTimeMillis();
         if (now - prevMyHitAt < 1000) lastQuickHitAt = now;
         prevMyHitAt = now;
@@ -568,7 +578,11 @@ public final class ShieldCoach {
             Coach.say("util:lavaweb", 15000, Coach.T_MECH, "Lava-web. Crit them while they burn, and web over their water when they place it.", Theme.GOOD, false);
         }
         if (followPending && now - disableAt < 2000) { followPending = false; disableFollow++; }
-        if (pendStunned) {
+        // brhh's double web: a second web on top of one that's already on them
+        if (level.getBlockState(pos.below()).is(Blocks.COBWEB) || level.getBlockState(pos.above()).is(Blocks.COBWEB)) {
+            doubleWebs++;
+            Coach.say("util:doubleweb", 15000, Coach.T_MECH, "Double web. They can't place water on the ground to get out, and it slows their water.", Theme.GOOD, false);
+        } else if (pendStunned) {
             stunWebs++;
             Coach.say("util:stun", 8000, Coach.T_MECH, "Stun web. Crit them now while they're stuck.", Theme.GOOD, false);
         } else if (dy >= 1) {
@@ -637,6 +651,7 @@ public final class ShieldCoach {
         if (utilPlaced > 0) p.add("utility " + utilLanded + "/" + utilPlaced + " landed" + (stunWebs > 0 ? ", stun webs " + stunWebs : "")
                 + (utilPunished > 0 ? ", hit placing " + utilPunished : ""));
         if (drains > 0) p.add("drains " + drains);
+        if (doubleWebs > 0) p.add("double webs " + doubleWebs);
         if (heals > 0) p.add("heals " + heals + (healsHit > 0 ? ", hit while eating " + healsHit : "") + (healsInFace > 0 ? ", in their face " + healsInFace : ""));
     }
 

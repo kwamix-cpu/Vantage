@@ -1,0 +1,245 @@
+# Coach guide content, added on top of what CoachMode and ModeTips list (nothing here repeats them).
+#
+# To add more: put lines under a [MODES kind] header. MODES is one or more of SWORD, AXE, NETH_POT, DIA_POT,
+# CRYSTAL, SMP, DIA_SMP, MACE, SPEAR_MACE, UHC, BEDWARS or ALL, separated by commas. kind is techniques, advice or
+# strategy. Techniques and advice lines are "Group|text" (the Coach page shows them under their group, and the live
+# coach picks advice by group); strategy lines are plain text. Lines starting with # are ignored.
+#
+# Sources: Intel Edits' two sword guides, GOCKK's and Xicz's Netherite Pot guides, Nevoy's SMP and Axe guides,
+# ShadowCloak's axe technique breakdown, brhh's 1.21 UHC guide, and the MCTiers 1.21+ kit notes ("kit notes").
+# No Crystal, Mace or Diamond Pot video was retrieved, so those modes use the kit notes and well-known mechanics only.
+
+# ------------------------------------------------------------------ every mode
+
+[ALL techniques]
+Setup (kit notes)|Never use the scroll wheel in a fight: bind hotbar slots 5 to 9 to keys next to WASD (R, F, C, V, X) or mouse side buttons.
+Practice (kit notes)|Drill one mechanic at a time on a practice map or bot before taking it into ranked duels.
+
+[ALL advice]
+After the fight|Lost a trade: check the replay. Did you engage without full sprint momentum, or heal too close to them?
+
+# ------------------------------------------------------------------ Sword
+
+[SWORD techniques]
+Setup (Intel Edits)|Settings: FOV effects (dynamic FOV) off, auto-jump off, FOV around 90 to 95, raw input on, and the attack indicator on your crosshair.
+Basics (Intel Edits)|Three attacks: a sweep (full charge, not sprinting) hits around you, a sprint hit deals extra knockback, and a falling crit deals 50% more damage.
+Basics (Intel Edits)|1.9+ sprint reset: let go of W and click at the same moment. 1.8 w-tap timing is too early.
+Basics|Charge: a crit needs the swing more than 90% charged. Below that it's a weak hit with no crit.
+Basics (kit notes)|Crit, not sprint hit: let go of W right before a crit swing, so it doesn't come out as a sprint hit.
+Basics (Intel Edits)|Hold a combo by baiting: step in and out so they swing early, then start the combo on their miss.
+Advanced (Intel Edits)|Crit chain: after a crit, land and crit again straight away while they're still close.
+Advanced (Intel Edits)|Counter crit punishers: a double crit or a standing crit beats a player waiting to punish your crit.
+
+[SWORD advice]
+Setup|Auto-jump or FOV effects on: switch them off, they change your movement and your view mid-fight.
+Crits and combos|They punish your crits: double crit or standing crit instead of a plain one.
+Crits and combos|Your crits come out as sprint hits: let go of W just before the swing.
+
+[SWORD strategy]
+Settings first (Intel Edits): no FOV effects, no auto-jump, attack indicator on. Then technique.
+Sprint hits for knockback, crits for damage, sweeps only when you can't sprint-hit.
+
+# ------------------------------------------------------------------ Axe
+
+[AXE techniques]
+Stuns (Nevoy)|Fast-click stun: two quick clicks on their shield, the first disables it and the second lands the hit.
+Stuns (ShadowCloak)|Approach angles: shift stun, sidestep stun, side-to-side stun, diagonal stun and the no-shield stun. Vary the angle so they can't pre-read it.
+Cooldown trick (kit notes)|Swing the sword and swap to the axe on the same tick: a raised shield gets disabled, a lowered one takes full sword damage without the axe's slow cooldown.
+Momentum breaks (Nevoy)|Momentum break: jump, and near the peak let go of W for a moment, then press it again. You keep your momentum and crit if they're unshielded.
+Momentum breaks (Nevoy)|Time your break against their auto-hits: land after their clicks, not into them.
+Momentum breaks (ShadowCloak)|Break with or without your shield up, and pair it with the cooldown trick.
+Counters (Nevoy)|Shield dancing: raise and lower your shield on an uneven rhythm so they can't time the disable.
+Shield discipline (kit notes)|Don't raise your shield on cue after eating or after taking two hits: that's when they expect it.
+Shield discipline (kit notes)|Flash your shield briefly to bait a swing, then hit.
+Shield discipline (kit notes)|Sacrifice the shield: let it take the disable and get a free sprint hit away as it breaks.
+Backstabs (Nevoy)|Crit backstab: get behind them and jump-crit. A shield only covers the front.
+Backstabs (Nevoy)|Swishy: a fast sprint hit with no jump that carries you through their model to their back.
+Backstabs (Nevoy)|Momentum backstab: use your momentum or an uppercut to turn 180 degrees and end up behind them.
+Backstabs (ShadowCloak)|Triangle and spin backstabs: angled or spinning paths that finish at their back, also used as baits.
+Damage (ShadowCloak)|Punish crits and punish walks: answer their swing with a crit, or step into their whiff with a full hit.
+Damage (ShadowCloak)|Shams: after they hit and raise their shield, a trick crit or hit catches the gap. Counter shams with an axe weak hit.
+Damage (ShadowCloak)|Sword combos after a disable: mix combo styles and weak-hit combos while their shield is down.
+Ranged (ShadowCloak)|Crossbow finish: a loaded crossbow in your off hand, fired when they're at about 1.5 hearts or less.
+Ranged (ShadowCloak)|Quick release: fire the crossbow the moment it's loaded so they can't time a shield for it.
+Ranged (ShadowCloak)|Bow shots: a full-charge crit shot for damage, a half-charge shot to cover an escape or throw off their aim.
+Ranged (ShadowCloak)|Bow-rod and crossbow-rod: a shot then a rod cast keeps them knocked back and off you.
+Baits (ShadowCloak)|Crossbow baits: time or fake a crossbow load so they shield, then go around it.
+Baits (ShadowCloak)|Fake-outs and sham-hit baits: show a swing or a step in to pull their shield up early.
+Baits (ShadowCloak)|Jump to S-tap: jump in like a crit, then S-tap so they swing at air.
+Playstyles (Nevoy)|Aggressive, defensive or ranged: pick the one the matchup needs.
+
+[AXE advice]
+Backstabs|They turn their shield slowly: go round for a backstab.
+Mid fight|They auto-hit when you jump in: break your momentum near the peak and land after their clicks.
+Mid fight|They hit, then shield, every time: sham them, or axe weak-hit the shield.
+Mid fight|They just ate: their shield's coming up. Have the axe ready.
+Finishing|They're at 1.5 hearts or less: crossbow finish.
+Reading them|They shield on the same beat: shield dance, then bait with a fake crossbow load.
+
+[AXE strategy]
+Choose aggressive, defensive or ranged for the matchup (Nevoy), and switch if it's losing.
+Mix stun angles, baits and backstabs so they never know when to shield.
+Keep a loaded crossbow for the finish.
+
+# ------------------------------------------------------------------ Netherite Pot
+
+[NETH_POT,DIA_POT techniques]
+Healing|Don't over-pot: a pot thrown when you're missing less than 2 hearts mostly heals nothing.
+Healing (kit notes)|Never splash while trading in melee range: sprint-hit for space, turn around and look down, so they can't steal your pot.
+Inventory (kit notes)|Keep at least 2 pots in your hotbar. With distance, open your inventory and shift-click pots down fast.
+
+[NETH_POT techniques]
+Setup (GOCKK)|Lower damage tilt, FOV effects off and fewer particles, so you can see while you pot and strafe.
+Gaps (GOCKK)|Saturation: keep your hunger full. Without saturation you lose natural regen between exchanges.
+Gaps (GOCKK)|Mirror-gap: gap right before or right after they do, so saturation and absorption stay even.
+Gaps (Xicz)|Gap low: eat at around 5 to 6 hearts, so they have to spend pots and totems first.
+Gaps (Xicz)|Cancel the gap: if they turn to run while you eat, let go of right click and sprint-crit their back.
+Gaps (kit notes)|Inventory gap: start eating, and after about a second open your inventory. You keep eating while you refill pots or move totems.
+Movement (GOCKK)|Stay low and strafe: movement wins more trades than flashy aim.
+Inventory (GOCKK)|Fast refills: refill your hotbar from your inventory between exchanges.
+Armour (GOCKK)|Mend at around 400 durability, all pieces together, not one piece at a time slowly.
+Armour (kit notes)|Synced mending: throw XP with all armour on, and take each piece off as it reaches the target so the rest gets the XP.
+Armour (kit notes)|Aggro-mend: mend at medium range and watch their armour. The moment they take armour off to mend, pearl onto them.
+Resource drain (kit notes)|Durability decides Neth Pot: land 3 to 4 crits while they gap, and take as few hits as you can while you gap.
+Resource drain (Xicz)|Take fewer hits while you gap than you land while they gap.
+Resource drain (Xicz)|After your first mend, save totems and pots for one decisive mid-game push that flips the durability.
+Resource drain (Xicz)|After the last mend, with both of you drained, take even trades.
+
+[NETH_POT advice]
+Gaps|Gapping above 6 hearts: wait. Let them spend first.
+Gaps|They run while you're eating: cancel the gap and crit them.
+Gaps|They gapped out of reach: mirror it.
+Gaps|They're gapping in reach: land 3 to 4 crits now.
+Gaps|Hunger dropping: eat between exchanges, low saturation means no regen.
+Armour|Armour around 400: make space and mend every piece together.
+Armour|They took armour off to mend: pearl onto them now.
+Resources|Don't burn all your pots early: aggro, but keep a reserve.
+Resources|First mend done: save totems and pots for one decisive push.
+
+[NETH_POT strategy]
+Drain their resources (Xicz): fewer hits while you gap, more while they gap.
+First mend, then a decisive push with saved totems and pots, then even trades once both are drained.
+Balanced aggro (GOCKK): pressure without burning every pot early.
+Keep saturation full and mend all pieces together at around 400.
+
+# ------------------------------------------------------------------ Diamond Pot
+
+[DIA_POT techniques]
+Healing|Instant Health II heals 4 hearts: splash when you're missing at least that much.
+Healing (kit notes)|Single pot: splash once and re-engage straight away, to catch them off guard.
+Healing (kit notes)|Double pot below 4 hearts: in diamond, 4 crits can kill you.
+Healing (kit notes)|Pot-stealing: when they turn to splash near you, step into their pot.
+Healing|Space after a heal: keep your distance until the pot lands, then re-engage on your terms.
+Armour|Diamond breaks sooner than netherite: fewer hits taken matters more than in Neth Pot.
+
+[DIA_POT advice]
+Healing|Missing less than 2 hearts: don't pot yet.
+Healing|Under 4 hearts: double pot.
+Healing|They turned to pot near you: step in and steal it.
+Healing|Potted: keep your distance until it lands.
+Armour|Armour breaking: back off and swap before the next exchange.
+
+[DIA_POT strategy]
+Pot only when you're missing 2+ hearts, and double pot under 4.
+Refilling fast and spacing your trades win more than raw aim (kit notes).
+
+# ------------------------------------------------------------------ Crystal
+
+[CRYSTAL techniques]
+Low ground (kit notes)|Explosion damage comes from rays hitting your lower body. High ground exposes your feet: fight from holes and craters.
+Holes|Hole: stand in a 1x1 with obsidian or bedrock on all four sides, so a crystal can't be placed at your feet.
+Crystals|Line of sight: a block between you and the crystal cuts the explosion.
+Crystals (kit notes)|Hit-crystal: knock them up with a sword hit, place obsidian and a crystal under them, and break it before they land.
+Crystals (kit notes)|D-tap: place and break two crystals in quick succession, so the second kills before they re-totem.
+Crystals (kit notes)|Pearl flash: a pearl at your own feet right before a hit; the landing gives a moment of damage immunity to counter-crystal from.
+Anchors (kit notes)|Respawn anchor: outside the Nether, charge it with glowstone, then use it with any other item to blow it. Put a block between you and it first.
+Totems (kit notes)|Safe re-totem: switch to a hotbar totem first, then put a spare in your off hand from the inventory, so you're never empty.
+Totems (kit notes)|Double-hand: hold totems in both hands when you're on high ground or expect a d-tap.
+
+[CRYSTAL advice]
+Mid fight|Their crystals are out and you're on open ground: get in a hole or down to low ground.
+Mid fight|They left their hole: crystal at their feet now.
+Mid fight|You're above them: drop to low ground, your feet are exposed.
+Mid fight|A block between you and their crystal cuts the explosion: use cover.
+Totems|You popped: hotbar totem first, then refill the off hand.
+Resources|Low on obsidian or crystals: back off and refill before you trade.
+
+[CRYSTAL strategy]
+Hole or low ground before you trade: never stand on open ground next to their crystals.
+Cover beats armour: break the explosion's line of sight.
+Re-totem from the hotbar first, then the inventory.
+
+# ------------------------------------------------------------------ SMP
+
+[SMP,DIA_SMP techniques]
+Shield (Nevoy)|Value your shield, but sacrifice it when blocking one big hit saves the fight.
+Shield (Nevoy)|Predict their shield: it comes up after they gap and after combo hits. Have the axe ready for those moments.
+Armour (Nevoy)|Two-stage mending: mend at about 400 durability first, then even the pieces out with split XP, keeping a small XP buffer.
+Armour (Nevoy)|Aggro-mend: when they unequip armour to mend, push them (pearl in from medium range).
+Escape (Nevoy)|Disengage when you're low or your shield is broken: get out, heal and gap back to full saturation, then re-engage.
+Sword (Nevoy)|A low-knockback sword keeps a runner close and drains their durability while you chase.
+Setup (Nevoy)|Useful HUDs: their health, their shield status, your saturation and your inventory. Vantage's own HUDs cover most of these.
+Practice (Nevoy)|Practise your weakest area, not the one you already win with.
+
+[SMP,DIA_SMP advice]
+Armour|At about 400 durability: back off and mend.
+Armour|Mended once: even the pieces out and keep a few bottles spare.
+Armour|They took armour off to mend: push now.
+Shield|They just gapped: their shield usually comes up next. Have the axe ready.
+Shield|Low or shield broken: disengage, heal and eat back to full saturation.
+Mid fight|They run: a low-knockback sword keeps them close and drains their armour.
+
+[SMP,DIA_SMP strategy]
+Mend in two stages (Nevoy): around 400 first, then even it out, always with a small XP buffer.
+Disengage to heal to full saturation, then come back.
+Predict their shield after gaps and combo hits.
+
+# ------------------------------------------------------------------ UHC
+
+[UHC techniques]
+Melee (brhh)|Attribute swap: switch from sword to axe just before you click, so the axe breaks the shield.
+Melee (brhh)|Get close to cut knockback, then chain crits and shield breaks.
+Melee (brhh)|Early on, aggress with blocks and melee rather than leaning on utility.
+Webs and lava (brhh)|Double web: place a second web above the first, so they can't place water on the ground. It also drains or slows their water.
+Webs and lava (brhh)|Stun lava: lava straight after a shield stun, the same way as a stun web.
+Webs and lava (kit notes)|Lava-web, back web: lava their feet, then web one block behind them so they walk into it while watering out.
+Positioning (brhh)|Stay off walls and corners: they let the other player head-web you.
+Heals (brhh)|Heal before you get low: a heal timed early saves more HP than one at 3 hearts.
+Heals (kit notes)|Golden heads heal faster and give Speed: that's why they're for pushes and emergencies.
+Ranged (brhh)|Bow or crossbow to close a health gap and to finish a low round.
+Advanced (brhh)|Read their utility habits and adapt your playstyle; specialise in what you're best at.
+
+[UHC advice]
+Positioning|You're against a wall: step off it before they web your head.
+Webs and lava|They water out from the ground: double web next time.
+Finishing|They're low and running: bow or crossbow to finish.
+Heals|Heal early, not at 3 hearts.
+
+[UHC strategy]
+Stay off walls and corners, and double web when they water from the ground (brhh).
+Close health gaps and finish low rounds with the bow or crossbow (brhh).
+
+# ------------------------------------------------------------------ Mace
+
+[MACE,SPEAR_MACE techniques]
+Mace|Stun slam: axe their shield first, then smash. A raised shield blocks the mace.
+Landing|A smash that lands cancels your fall damage. A missed drop means you take the fall.
+
+[MACE techniques]
+Mace|Fall damage: the first 3 blocks of the fall add the most smash damage, and every block after still adds some.
+Mace|Density or Breach: Density adds damage per block fallen, Breach cuts through armour. One mace can't have both.
+Mace|Wind Burst: a smash launches you back up, so you can chain a second drop.
+Elytra (kit notes)|Wind-charge launch: glide just above the ground, look straight down, throw a wind charge, then flick up to 20 to 40 degrees.
+Elytra (kit notes)|Dive: at peak height, pearl straight down at them and dive with the elytra just before it lands. Your speed carries through the pearl into the smash.
+Elytra (kit notes)|Slow glide: take the elytra off mid-glide to keep your fall distance without speeding up, and delay the smash to bait their shield or totem.
+Elytra (kit notes)|Glide hits: swap to a Breach mace or a sword mid-glide to shred armour, then finish with a slam.
+Landing|Break a missed drop with water or a web, then swap to sword on the ground.
+
+[MACE,SPEAR_MACE advice]
+Mid fight|You missed the drop: swap to sword, you're on the ground with a slow weapon.
+Mid fight|They're shielding under you: axe it first, then drop.
+Mid fight|They're holding a totem or shield for your drop: slow-glide and make them wait.
+
+[MACE,SPEAR_MACE strategy]
+Every drop needs a plan for the miss: water, a web, or the sword.
+Against a shield, axe first, then drop.
