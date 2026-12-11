@@ -147,7 +147,8 @@ public class MenuScreen extends VScreen {
     private void fitWindow() {
         Page p = current();
         ww = Math.min(Math.max(592, p.preferredWidth()), vw - 12);
-        wh = Math.min(Math.max(350, p.preferredHeight()), vh - 12);
+        // tall enough for every sidebar entry above the layout buttons, when the screen has the room
+        wh = Math.min(Math.max(Math.max(350, p.preferredHeight()), NAV_TOP + navNeed(ITEM_STEP, LABEL_H) + NAV_FOOT), vh - 12);
         wx = (vw - ww) / 2;
         wy = (vh - wh) / 2;
         cx = wx + SIDE_W + 12;
@@ -275,10 +276,29 @@ public class MenuScreen extends VScreen {
         if (tip != null && popover == null) drawTooltip(g, tip, mx, my);
     }
 
+    /** Room kept under the sidebar entries for the Edit layout and Reset layout buttons. */
+    private static final int NAV_FOOT = 50;
+
+    private int navNeed(int step, int label) {
+        int labels = 0;
+        for (Page p : pages) if (Pages.groupLabel(p) != null) labels++;
+        return pages.size() * step + labels * label;
+    }
+
+    /** How far the sidebar is scrolled, when its entries don't all fit above the layout buttons. */
+    private int navScroll;
+
+    private int navTop() { return wy + NAV_TOP - 4; }
+
+    private int navBottom() { return wy + wh - NAV_FOOT + 2; }
+
+    private int navMaxScroll() { return Math.max(0, NAV_TOP + navNeed(ITEM_STEP, LABEL_H) - (wh - NAV_FOOT)); }
+
     /** The y of each sidebar entry, in page order, with room for the section labels. */
     private int[] navYs() {
+        navScroll = Math.max(0, Math.min(navMaxScroll(), navScroll));
         int[] ys = new int[pages.size()];
-        int y = wy + NAV_TOP;
+        int y = wy + NAV_TOP - navScroll;
         for (int i = 0; i < pages.size(); i++) {
             if (Pages.groupLabel(pages.get(i)) != null) y += LABEL_H;
             ys[i] = y;
@@ -286,6 +306,9 @@ public class MenuScreen extends VScreen {
         }
         return ys;
     }
+
+    /** Is this sidebar entry at least partly in the visible part of the list? */
+    private boolean navVisible(int y) { return y + ITEM_H > navTop() && y < navBottom(); }
 
     private int navX() { return wx + 10; }
 
@@ -300,21 +323,31 @@ public class MenuScreen extends VScreen {
         Theme.small(g, font, "by KwamiX", navX() + 22, wy + 23, Theme.DIM);
 
         int[] ys = navYs();
+        boolean scrolls = navMaxScroll() > 0;
+        if (scrolls) g.enableScissor(wx, navTop(), wx + SIDE_W, navBottom());
         for (int i = 0; i < pages.size(); i++) {
             Page p = pages.get(i);
             int y = ys[i];
             String label = Pages.groupLabel(p);
-            if (label != null) Theme.small(g, font, label, navX() + 4, y - LABEL_H + 5, Theme.DIM);
+            if (label != null) Theme.small(g, font, label, navX() + 4, y - 9, Theme.DIM);
             boolean sel = p == root;
-            boolean hot = Theme.inside(mx, my, navX(), y, navW(), ITEM_H);
+            int ih = ITEM_H, ty = y + 5;
+            boolean hot = navVisible(y) && Theme.inside(mx, my, navX(), y, navW(), ih) && my >= navTop() && my < navBottom();
             if (sel) {
-                Theme.pill(g, navX(), y, navW(), ITEM_H, Theme.accent());
-                Theme.gloss(g, navX(), y, navW(), ITEM_H);
+                Theme.pill(g, navX(), y, navW(), ih, Theme.accent());
+                Theme.gloss(g, navX(), y, navW(), ih);
             } else if (hot) {
-                Theme.pill(g, navX(), y, navW(), ITEM_H, Theme.ROW_HOVER);
+                Theme.pill(g, navX(), y, navW(), ih, Theme.ROW_HOVER);
             }
-            Theme.icon(g, p.icon(), navX() + 8, y + 5, sel ? 0xFFFFFFFF : hot ? Theme.LABEL : Theme.DIM);
-            Theme.text(g, font, Theme.fit(font, p.title(), navW() - 27), navX() + 21, y + 5, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
+            Theme.icon(g, p.icon(), navX() + 8, ty, sel ? 0xFFFFFFFF : hot ? Theme.LABEL : Theme.DIM);
+            Theme.text(g, font, Theme.fit(font, p.title(), navW() - 27), navX() + 21, ty, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
+        }
+        if (scrolls) {
+            g.disableScissor();
+            // a thin bar on the sidebar's edge: where you are in the list
+            int top = navTop(), h = navBottom() - top, total = h + navMaxScroll();
+            int barH = Math.max(12, h * h / total), barY = top + (h - barH) * navScroll / Math.max(1, navMaxScroll());
+            g.fill(wx + SIDE_W - 6, barY, wx + SIDE_W - 4, barY + barH, Theme.fade(0xFFFFFFFF, 0.25f));
         }
 
         // HUD layout, at the bottom: always one click away, whatever page is open
@@ -412,7 +445,7 @@ public class MenuScreen extends VScreen {
             int[] ys = navYs();
             for (int i = 0; i < pages.size(); i++) {
                 Page p = pages.get(i);
-                if (Theme.inside(mx, my, navX(), ys[i], navW(), ITEM_H)) {
+                if (navVisible(ys[i]) && my >= navTop() && my < navBottom() && Theme.inside(mx, my, navX(), ys[i], navW(), ITEM_H)) {
                     if (p != root || !stack.isEmpty()) { Widget.clickSound(); open(p); }
                     return true;
                 }
@@ -467,6 +500,10 @@ public class MenuScreen extends VScreen {
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         if (popover != null) return true;
+        if (navMaxScroll() > 0 && Theme.inside(mx / k, my / k, wx, navTop(), SIDE_W, navBottom() - navTop())) {
+            navScroll = Math.max(0, Math.min(navMaxScroll(), navScroll - (int) Math.round(scrollY * 20)));
+            return true;
+        }
         if (maxScroll() > 0 && Theme.inside(mx / k, my / k, cx - 2, cy, cw + 4, ch)) {
             scrollTarget = Math.max(0, Math.min(maxScroll(), scrollTarget - scrollY * 28));
             return true;
