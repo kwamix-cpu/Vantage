@@ -59,8 +59,12 @@ public class MenuScreen extends VScreen {
         this.parent = parent;
     }
 
+    /** Bumps each time the menu opens, so pages can reset what they're viewing (the kit tabs) to what you play. */
+    public static int opens;
+
     public MenuScreen(Page open) {
         super(Component.literal("Vantage"));
+        opens++;
         // opening the menu always starts on Overview, with the sidebar at the top; only a page asked for opens elsewhere
         root = open != null ? open : pages.get(0);
         if (!pages.contains(root)) {
