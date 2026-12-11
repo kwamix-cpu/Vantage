@@ -20,6 +20,8 @@ public final class FightRecord {
     public int hitsDealt, swings, misses, crits, sprints, threeBlock, taken;
     public int bestCombo, bestStreak;
     public double reachAvg, reachMax, damageTaken;
+    public double damageDealt;           // estimated damage you dealt, in half-hearts (1.3.3-beta.17 on)
+    public int dmgHits, chargeSum;       // hits the estimate covers, and their attack charge in % summed
     public double missReachAvg, missReachMax;
     public int overReach;
     // the opponent's reach on hits they landed on you, ping-corrected (OppReach); 0 in fights before 1.3

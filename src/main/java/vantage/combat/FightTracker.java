@@ -48,6 +48,9 @@ public final class FightTracker {
     private static long prevHitForInterval;
     public static int combo, bestCombo, streak, bestStreak;
     public static double reachSum, reachMax, damageTaken;
+    /** Estimated damage you dealt (DamageEstimate), the hits it was worked out for, and their attack charge (% summed). */
+    public static double damageDealt;
+    public static int dmgHits, chargeSum;
     // the opponent's reach on hits they landed on you (OppReach)
     public static int oppReachN, oppLongHits, oppReachSkipped;
     public static double oppReachSum, oppReachMax;
@@ -189,6 +192,14 @@ public final class FightTracker {
         Store.touch();
     }
 
+    /** The estimated damage of the hit just counted by {@link #onHit}, and how charged it was. */
+    public static void addDamage(double dmg, float charge) {
+        if (opponent == null || dmg < 0) return;
+        damageDealt += dmg;
+        dmgHits++;
+        chargeSum += Math.round(Math.max(0, Math.min(1, charge)) * 100);
+    }
+
     /**
      * A player you hurt without a melee hit (a crystal or anchor you set off, your arrow or rod, a spear jab): starts
      * a fight with them like a first hit does, or keeps the current one going. Returns whether you're now fighting them.
@@ -303,7 +314,8 @@ public final class FightTracker {
         if (disconnectPending) { disconnectPending = false; end(FightRecord.ENDED); }
         if (mc.player == null) { lastHealth = -1; JumpResets.tick(null); return; }
         long now = System.currentTimeMillis();
-        float health = mc.player.getHealth();
+        // absorption hearts count too: a hit that only takes your gap hearts is still damage taken (1.3.3-beta.17)
+        float health = mc.player.getHealth() + mc.player.getAbsorptionAmount();
         Player opp = targetEntity != null && !targetEntity.isRemoved() ? targetEntity : null;
 
         if (opponent != null) {
@@ -498,7 +510,8 @@ public final class FightTracker {
         KitStats.reset();
 
         combo = bestCombo = streak = bestStreak = 0;
-        reachSum = reachMax = damageTaken = 0;
+        reachSum = reachMax = damageTaken = damageDealt = 0;
+        dmgHits = chargeSum = 0;
         oppReachN = oppLongHits = oppReachSkipped = 0;
         oppReachSum = oppReachMax = 0;
         prevOppY = Double.NaN;
@@ -685,6 +698,9 @@ public final class FightTracker {
         r.reachAvg = Math.round(reachAvg() * 100.0) / 100.0;
         r.reachMax = Math.round(reachMax * 100.0) / 100.0;
         r.damageTaken = damageTaken;
+        r.damageDealt = Math.round(damageDealt * 10) / 10.0;
+        r.dmgHits = dmgHits;
+        r.chargeSum = chargeSum;
         r.resetsOk = resetsOk;
         r.regOk = HitReg.ok;
         r.regFail = HitReg.fail;

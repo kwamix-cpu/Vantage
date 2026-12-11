@@ -93,7 +93,7 @@ public final class Adapt {
     /** Which profile skill (Profile.SKILLS index) a tip is about, or -1. */
     static int skillOf(String f) {
         if (f.startsWith("aim:") || f.equals("hitselect") || f.equals("read:strafe")) return Profile.AIM;
-        if (f.startsWith("reach:")) return Profile.REACH;
+        if (f.startsWith("reach:")) return Profile.SPACING;   // Reach isn't graded (1.3.3-beta.17)
         if (f.equals("zone") || f.startsWith("space:") || f.equals("3block") || f.equals("read:spacer") || f.equals("plan:recombo")) return Profile.SPACING;
         if (f.equals("wtap") || f.equals("sprintcut")) return Profile.SPRINT;
         if (f.startsWith("combo:") || f.equals("plan:flyout") || f.startsWith("delay:") || f.equals("doublehit") || f.equals("plan:broke")) return Profile.COMBOS;
@@ -229,8 +229,7 @@ public final class Adapt {
         if (lo < 0 || sc[lo] >= 50) return null;
         String tip = switch (lo) {
             case Profile.AIM -> "track their chest and swing less, but on time";
-            case Profile.SPACING -> "hold about 3 blocks and let them step in";
-            case Profile.REACH -> "hit first at 2.8 to 3 blocks as they step in";
+            case Profile.SPACING -> "stay between 2.5 and 3 blocks and let them step in";
             case Profile.COMBOS -> "w-tap every hit to hold combos";
             case Profile.CRITS -> "jump for crits on free hits";
             case Profile.SPRINT -> "let go of W for a moment after each hit so the next is a sprint hit";
@@ -254,6 +253,7 @@ public final class Adapt {
             case Profile.STUN -> "axe their shield and swap straight to the mace for the slam";
             case Profile.LUNGES -> "lunge only when they're in your spear's line";
             case Profile.PROJECTILES -> "rod or bow them only when they're coming straight at you";
+            case Profile.DAMAGE -> "wait for a full charge before each hit, and back off instead of trading into their crits";
             default -> "wait at 3.2 and take the first hit";
         };
         return "Your weakest in your last " + Profile.WINDOW + " fights: " + Profile.SKILLS[lo] + " (" + Profile.tier(sc[lo]) + "). This fight: " + tip + ".";
