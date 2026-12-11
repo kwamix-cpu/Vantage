@@ -55,7 +55,8 @@ public final class OverviewPage extends Page {
             l.add(new Widgets.Note(() -> "No fights yet. Hit a player to start one; it's recorded automatically."));
         } else {
             l.add(new FightsPage.FightRow(last, s, false));
-            l.row(new Widgets.Button("Watch in 3D", Theme.Icon.PLAY, true, () -> FightsPage.watch3d(s, last)),
+            l.row(new Widgets.Button("Coach replay", Theme.Icon.BULB, true, () -> FightsPage.watchCoached(s, last)),
+                    new Widgets.Button("Watch in 3D", Theme.Icon.PLAY, false, () -> FightsPage.watch3d(s, last)),
                     new Widgets.Button("Copy link", Theme.Icon.PAGE, false, () -> FightsPage.page(s, last)));
         }
         l.end();
@@ -63,6 +64,7 @@ public final class OverviewPage extends Page {
         l.card("Quick actions");
         l.add(new Widgets.ActionRow("Edit HUD layout", "Move and resize everything on screen", "Edit", true,
                 () -> Mc.setScreen(new HudEditorScreen(s))));
+        l.add(new Widgets.ActionRow("Coach replays", "Your fights replayed with the coach talking you through them", "Open", false, () -> s.open(Pages.COACH_REPLAYS)));
         l.add(new Widgets.ActionRow("All fights", Store.fights().size() + " saved", "Open", false, () -> FightLogsPage.open(s, FightLogsPage.FIGHTS)));
         l.add(new Widgets.ActionRow("Opponents", Store.opponentCount() + " in your notebook", "Open", false, () -> FightLogsPage.open(s, FightLogsPage.OPPONENTS)));
         l.end();

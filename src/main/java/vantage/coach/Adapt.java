@@ -180,6 +180,7 @@ public final class Adapt {
             if (followed && mom > w.mom()) t.helped++;
             if (!followed) IGNORED_THIS_FIGHT.merge(w.family(), 1, Integer::sum);
             if (followed) followedThisFight++; else ignoredThisFight++;
+            Coach.tipSettled(w.family(), followed);
             dirty = true;
         }
     }

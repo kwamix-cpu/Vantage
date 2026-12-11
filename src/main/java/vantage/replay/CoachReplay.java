@@ -1,5 +1,6 @@
 package vantage.replay;
 
+import vantage.coach.Coach;
 import vantage.combat.HitQuality;
 import vantage.data.FightRecord;
 import vantage.ui.Theme;
@@ -9,7 +10,8 @@ import java.util.List;
 
 /**
  * The coaching layer of the 3D replay: the moments of a saved fight worth a word, found from its recorded
- * events (your hits, their hits, misses, jump resets) plus the tips the live coach gave during it, each with
+ * events (your hits, their hits, misses, jump resets) plus everything the live coach said during it (and what it
+ * would have said with more room on screen), whether you followed it, and the after-fight review, each with
  * what happened and what to do. Key mistakes can pause the replay so you can look at the moment.
  */
 public final class CoachReplay {
@@ -111,23 +113,75 @@ public final class CoachReplay {
             }
         }
 
-        // what the live coach said, when it said it
+        // everything the live coach said (and what it would have said with more room on screen), when it said it
         if (r.tipT != null && r.tipText != null) {
             for (int i = 0; i < r.tipT.length && i < r.tipText.length; i++) {
                 int col = r.tipColor != null && i < r.tipColor.length ? r.tipColor[i] : Theme.accentSoft();
-                out.add(new Moment(r.tipT[i], TIP, "Coach said", r.tipText[i], false, col));
+                int kind = r.tipKind != null && i < r.tipKind.length ? r.tipKind[i] : 0;
+                String fam = r.tipFam != null && i < r.tipFam.length && r.tipFam[i] != null ? r.tipFam[i] : "";
+                String cat = category(fam, kind & 15);
+                String text = r.tipText[i];
+                if ((kind & Coach.K_FOLLOWED) != 0) {
+                    out.add(new Moment(r.tipT[i], GOOD, "You followed the tip · " + cat, "Coach said: " + text, false, 0));
+                } else if ((kind & Coach.K_IGNORED) != 0) {
+                    out.add(new Moment(r.tipT[i], BAD, "Tip not followed · " + cat, "Coach said: " + text, false, 0));
+                } else if ((kind & Coach.K_BEFORE) != 0) {
+                    out.add(new Moment(r.tipT[i], TIP, "Before the fight · " + cat, text, false, col));
+                } else if ((kind & Coach.K_HIDDEN) != 0) {
+                    out.add(new Moment(r.tipT[i], TIP, "Coach noticed · " + cat, text, (kind & Coach.K_DANGER) != 0, col));
+                } else {
+                    out.add(new Moment(r.tipT[i], TIP, "Coach said · " + cat, text, (kind & Coach.K_DANGER) != 0, col));
+                }
             }
         }
 
         out.sort((a, b) -> Integer.compare(a.at(), b.at()));
-        // the end: the result, and what to work on
+        // the end: the result, why you lost, what to work on, the numbers and your profile, as the coach gave them
         int end = r.durationMs > 0 ? (int) r.durationMs : n > 0 ? r.et[n - 1] + 500 : 0;
         if (r.result != FightRecord.ENDED || r.workOn != null) {
             String title = r.result == FightRecord.WIN ? "You won" : r.result == FightRecord.LOSS ? "You lost" : "Fight over";
+            StringBuilder adv = new StringBuilder();
+            if (r.review != null && !r.review.isBlank()) adv.append("Why you lost: ").append(r.review);
+            if (r.workOn != null && !r.workOn.isBlank()) adv.append(adv.length() > 0 ? "\n" : "").append("Work on: ").append(r.workOn);
+            if (r.breakdown != null && !r.breakdown.isBlank()) adv.append(adv.length() > 0 ? "\n" : "").append(r.breakdown);
+            if (r.profileLine != null && !r.profileLine.isBlank()) adv.append(adv.length() > 0 ? "\n" : "").append(r.profileLine);
+            if (adv.length() == 0) adv.append("Watch the red markers again: those are the moments that decided it.");
             out.add(new Moment(end, r.result == FightRecord.WIN ? GOOD : r.result == FightRecord.LOSS ? BAD : INFO, title,
-                    r.workOn != null ? "Work on: " + r.workOn : r.review != null ? r.review : "Watch the red markers again: those are the moments that decided it.", false, 0));
+                    adv.toString(), r.review != null && !r.review.isBlank(), 0));
         }
         return new CoachReplay(out);
+    }
+
+    /** What a tip was about, from its family and topic, for the card's title. */
+    static String category(String f, int topic) {
+        if (f.startsWith("urgent:")) return "Urgent";
+        if (f.equals("plan:tip")) return "Mode tip";
+        if (f.equals("plan:focus")) return "Your focus";
+        if (f.equals("zone") || f.startsWith("space:") || f.startsWith("reach:") || f.equals("3block") || f.equals("read:spacer")) return "Distance";
+        if (f.startsWith("reset:") || f.startsWith("jr:")) return "Jump resets";
+        if (f.startsWith("mom:") || f.startsWith("plan:mo:") || f.equals("plan:autopilot") || f.startsWith("plan:deflect")
+                || f.startsWith("delay:") || f.equals("plan:falling")) return "Momentum";
+        if (f.startsWith("read:") || f.startsWith("air:") || f.startsWith("chase:")) return "Read";
+        if (f.startsWith("combo:") || f.startsWith("crit:") || f.startsWith("aim:") || f.equals("wtap") || f.equals("sprintcut")
+                || f.equals("hitselect") || f.equals("doublehit")) return "Technique";
+        return switch (topic) {
+            case Coach.T_READS -> "Gamesense";
+            case Coach.T_EDGE -> "Edges";
+            case Coach.T_ENGAGE -> "Engage";
+            case Coach.T_THIRD -> "Third player";
+            case Coach.T_DISENGAGE -> "Back off";
+            case Coach.T_MECH -> "Technique";
+            default -> "Coach";
+        };
+    }
+
+    /** Other moments close enough to moment i (within 0.8 s before it) to show with it, newest first, at most 2. */
+    public java.util.List<Integer> alongside(int i) {
+        java.util.List<Integer> l = new java.util.ArrayList<>();
+        if (i < 0) return l;
+        int at = moments.get(i).at();
+        for (int j = i - 1; j >= 0 && l.size() < 2 && at - moments.get(j).at() <= 800; j--) l.add(j);
+        return l;
     }
 
     /** Called every frame: pauses on a key moment the playhead just passed (when pausing is on). */
