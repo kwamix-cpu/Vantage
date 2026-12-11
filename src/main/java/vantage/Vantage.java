@@ -35,7 +35,7 @@ import vantage.compat.Mc;
 /** Vantage 1.1 by KwamiX: fight tracking, HUD, connection check and replays. */
 public class Vantage implements ModInitializer {
     public static final String ID = "vantage";
-    public static final String VERSION = "1.3.2-beta.21";
+    public static final String VERSION = "1.3.2-beta.22";
     public static final Logger LOG = LoggerFactory.getLogger(ID);
 
     private static KeyMapping openKey;

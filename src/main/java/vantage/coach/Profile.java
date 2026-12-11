@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Your skill profile: a 0-100 score and a letter grade for each part of your game, worked out from your
+ * Your skill profile: a 0-100 score and a PvP tier (LT5 to HT1) for each part of your game, worked out from your
  * saved fights (all of them, or one kit), plus how it has moved over your recent fights.
  */
 public final class Profile {
@@ -103,15 +103,13 @@ public final class Profile {
         return n == 0 ? -1 : Math.round(sum / (float) n);
     }
 
-    public static String grade(int score) {
-        if (score < 0) return "-";
-        return score >= 90 ? "S" : score >= 80 ? "A" : score >= 65 ? "B" : score >= 50 ? "C" : score >= 35 ? "D" : "F";
-    }
+    /** A skill or overall score as a PvP tier (LT5 to HT1). Letter grades were used before 1.3.2-beta.22. */
+    public static String grade(int score) { return tier(score); }
 
     /** PvP tiers, lowest first: the overall score in steps of 10 (0-9 LT5 ... 90-100 HT1). */
     public static final String[] TIERS = {"LT5", "HT5", "LT4", "HT4", "LT3", "HT3", "LT2", "HT2", "LT1", "HT1"};
 
-    /** The overall score as a tier, like the tier lists: LT5 lowest, HT1 highest. Skills keep their letter grades. */
+    /** The overall score as a tier, like the tier lists: LT5 lowest, HT1 highest. Skills use the same tiers. */
     public static String tier(int score) {
         if (score < 0) return "-";
         return TIERS[Math.max(0, Math.min(9, score / 10))];
