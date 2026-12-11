@@ -14,7 +14,6 @@ public final class Prefs {
         Crosshair.ENABLED.get();
         Tiers.init();
         HitReg.TCP_NODELAY.get();
-        HitReg.INSTANT.get();
         Opponents.REMINDERS.get();
         Replay.CAPTURE_CHUNKS.get();
         Share.PAGE_URL.get();
@@ -170,8 +169,6 @@ public final class Prefs {
     public static final class HitReg {
         public static final BoolOption TCP_NODELAY = new BoolOption("hitreg.tcpNoDelay", "Connection check",
                 "Keeps vanilla's TCP_NODELAY setting on your own connection if something turns it off. Changes nothing the server sees.", true);
-        public static final BoolOption INSTANT = new BoolOption("hitreg.instant", "Instant hits",
-                "Shows your hit on the opponent (red flash and hurt sound) the moment you land it, not a ping later. Skips hits the server will ignore because of the hit cooldown. Only changes what you see and hear", true);
     }
 
     public static final class Opponents {

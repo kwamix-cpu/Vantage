@@ -39,8 +39,9 @@ public final class BetterHitReg {
     public static void onChannelActive(Channel channel) {
         if (!Prefs.HitReg.TCP_NODELAY.on()) return;
         try {
-            if (channel.config() instanceof SocketChannelConfig socket && !socket.isTcpNoDelay()) {
-                socket.setTcpNoDelay(true);
+            if (channel.config() instanceof SocketChannelConfig socket) {
+                if (!socket.isTcpNoDelay()) socket.setTcpNoDelay(true);
+                lowDelay(socket);
             }
         } catch (Exception e) {
             vantage.Vantage.LOG.warn("Could not set TCP_NODELAY", e);
@@ -93,7 +94,25 @@ public final class BetterHitReg {
         checkSocket(socket, wanted);
     }
 
+    /** IP "low delay" type of service, the value ssh and game clients use (IPTOS_LOWDELAY). */
+    private static final int LOW_DELAY = 0x10;
+
+    /**
+     * Marks the connection's packets as low-delay traffic (new in 1.3.3). Routers and network adapters that
+     * honour it (many home routers with QoS, some Wi-Fi) let them skip ahead of downloads and streams on the
+     * same line; ones that don't just ignore it. Only the label on your own outgoing packets changes: their
+     * content and timing are the same, and the server never sees a difference.
+     */
+    private static void lowDelay(SocketChannelConfig socket) {
+        try {
+            if (socket.getTrafficClass() != LOW_DELAY) socket.setTrafficClass(LOW_DELAY);
+        } catch (Throwable ignored) {
+            // some systems don't allow it (Windows without a QoS policy): nothing lost
+        }
+    }
+
     private static void checkSocket(SocketChannelConfig socket, boolean wanted) {
+        if (wanted) lowDelay(socket);
         boolean noDelay = socket.isTcpNoDelay();
         boolean fixed = false;
         if (wanted && !noDelay) {

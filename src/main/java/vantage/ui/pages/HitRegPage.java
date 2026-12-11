@@ -46,7 +46,6 @@ public final class HitRegPage extends Page {
     @Override public void build(MenuScreen s, Layout l) {
         l.card("Connection");
         l.add(Widgets.option(Prefs.HitReg.TCP_NODELAY));
-        l.add(Widgets.option(Prefs.HitReg.INSTANT));
         l.add(new Widgets.InfoRow("Status", "Whether it is active on your current connection", BetterHitReg::status,
                 BetterHitReg::color));
         l.add(new Widgets.InfoRow("Hit timing", "How your hits are being confirmed on this server",
@@ -55,15 +54,12 @@ public final class HitRegPage extends Page {
         l.add(new Widgets.Note(() -> "What it does: vanilla Minecraft already turns Nagle's algorithm off (TCP_NODELAY) on "
                 + "your connection, so small packets like attacks aren't held back to be bundled. It only tries once, though, "
                 + "and a proxy or network mod can turn it back on. Connection check looks at your own socket every second and puts "
-                + "vanilla's setting back if it changed. On a normal setup it changes nothing at all."));
-        l.add(new Widgets.Note(() -> "Instant hits: like the Better Hitreg mod, your hit shows on the opponent (red flash and "
-                + "hurt sound) the moment you land it, instead of when the server's answer arrives a ping later. Unlike a plain "
-                + "prediction, a hit the server will ignore because the opponent is still in their hit cooldown isn't shown, so "
-                + "spam clicks don't show fake hits. It only changes what you see and hear: the server judges every hit as before."));
+                + "vanilla's setting back if it changed. It also marks your game packets as low-delay traffic, so routers "
+                + "that support it (QoS) send them ahead of downloads and streams on the same line; others ignore it."));
         l.end();
 
         l.card("Is it fair? Can it flag an anticheat?");
-        l.add(new Widgets.Note(() -> "Neither setting changes anything the server sees or judges. Your packets, their order, "
+        l.add(new Widgets.Note(() -> "It does not change anything the server sees or judges. Your packets, their order, "
                 + "timing, reach, click speed and hitboxes are all exactly vanilla. It does not resend hits, fake hits, "
                 + "delay or speed up the game, or touch the server's hit registration. The game still sends attacks on its "
                 + "normal 20-per-second tick."));
