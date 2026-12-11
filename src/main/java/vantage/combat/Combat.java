@@ -24,6 +24,7 @@ public final class Combat {
         try {
             if (mc.player == null || Mc.screen() != null) return;
             FightTracker.noteSwing();
+            KitStats.onSwing(mc.player);
             HudEvents.click();
             HitResult hr = mc.hitResult;
             if (hr != null && hr.getType() == HitResult.Type.ENTITY) return;
@@ -40,7 +41,14 @@ public final class Combat {
 
     /** You attacked an entity (Fabric AttackEntityCallback, before vanilla resets the attack charge). */
     public static void onAttack(Player self, Entity target) {
-        if (!(target instanceof LivingEntity)) return;
+        if (!(target instanceof LivingEntity)) {
+            try {
+                KitStats.onAttack(self, target);   // end crystals
+            } catch (Throwable t) {
+                vantage.Vantage.LOG.debug("kit attack read failed", t);
+            }
+            return;
+        }
         float charge = self.getAttackStrengthScale(0.5f);
         boolean charged = charge > 0.9f;
         boolean sprinting = self.isSprinting();
@@ -62,6 +70,11 @@ public final class Combat {
         if (target instanceof Player p && p != self && FightTracker.isRealPlayer(p)) {
             FightTracker.onHit(p, q, reach, zone);
             FightTracker.noteHit(lastCell, reach);
+            try {
+                KitStats.onAttack(self, p);
+            } catch (Throwable t) {
+                vantage.Vantage.LOG.debug("kit attack read failed", t);
+            }
             AimTrack.swing(self, p, true);
             vantage.coach.Coach.onMyHit(p, q);
             vantage.coach.ShieldCoach.onAttack(self, p, crit, charged && sprinting);

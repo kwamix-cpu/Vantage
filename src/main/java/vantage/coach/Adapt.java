@@ -212,7 +212,9 @@ public final class Adapt {
         int[] sc = skills();
         if (sc == null) return null;
         int lo = -1;
-        for (int i = 0; i < sc.length - 1; i++) if (sc[i] >= 0 && (lo < 0 || sc[i] < sc[lo])) lo = i;
+        for (int i : Profile.visible(CoachMode.current())) {
+            if (i != Profile.WINS && i < sc.length && sc[i] >= 0 && (lo < 0 || sc[i] < sc[lo])) lo = i;
+        }
         if (lo < 0 || sc[lo] >= 50) return null;
         String tip = switch (lo) {
             case Profile.AIM -> "track their chest and swing less, but on time";
@@ -229,6 +231,18 @@ public final class Adapt {
             case Profile.DISABLES -> "axe their shield instead of swinging into it, then swap to sword and crit";
             case Profile.UTILITY -> "place webs and lava from 4 blocks, onto their feet or head";
             case Profile.HEALS -> "knock them back or make distance before you eat, never gap while being hit";
+            case Profile.POTTING -> "look straight down and pot at about 5 hearts, not with only a heart or two missing";
+            case Profile.POT_SPEED -> "keep pots next to your sword and throw the moment you swap";
+            case Profile.SHIELD -> "raise your shield as they swing, before the hit, not after it";
+            case Profile.ARMOUR -> "mend with XP bottles between fights, and back off before a piece breaks";
+            case Profile.CRYSTALS -> "break each crystal the moment it appears";
+            case Profile.DTAPS -> "after their pop, place and break a second crystal straight away";
+            case Profile.ANCHORS -> "charge your anchor straight after placing it";
+            case Profile.TOTEMS -> "re-totem straight after a pop, and push when they pop";
+            case Profile.MACE -> "line up right above them before you drop, from 3+ blocks";
+            case Profile.STUN -> "axe their shield and swap straight to the mace for the slam";
+            case Profile.LUNGES -> "lunge only when they're in your spear's line";
+            case Profile.PROJECTILES -> "rod or bow them only when they're coming straight at you";
             default -> "wait at 3.2 and take the first hit";
         };
         return "Your weakest in your last " + Profile.WINDOW + " fights: " + Profile.SKILLS[lo] + " (" + Profile.tier(sc[lo]) + "). This fight: " + tip + ".";

@@ -75,6 +75,18 @@ public final class FightRecord {
     public int heals, healsHit, healsWasted, healsInFace, preGap, preGapChances;
     public byte[] eg;                    // your hits: did the server register them? 0 unknown, 1 yes, 2 ghost hit, 3 their hit cooldown (HitReg.REG_*)
 
+    // 1.3.3-beta.9: kit numbers for the Profile's kit skills (KitStats); 0 on older fights
+    public int potsThrown, potsLanded, potsWasted, potMs, potMsN;          // healing pots; potMs: swap-to-throw time, summed
+    public int shieldBlocks, shieldTicks, fightTicks;                      // hits your shield blocked, ticks it was up, fight ticks
+    public int armourLow = -1, armourBroke, armourRepaired, xpBottles;     // lowest armour durability %, pieces broken, % mended
+    public int crystalsPlaced, crystalsBroken, crystalMs, crystalMsN, dTaps; // crystalMs: place-to-break, summed
+    public int anchors, anchorCharges, anchorMs, anchorMsN;                // anchorMs: place-to-charge, summed
+    public int popsDealt, popsTaken, retotemMs, retotemN;                  // totem pops; retotemMs: pop to totem back in hand, summed
+    public int maceHits, smashHits, smashTries, fallSum, fallMax, breachHits, stunSlams, stunChances, windCharges; // fall in tenths of a block
+    public int spearSwings, spearHits, lunges, lungeHits;
+    public int projShots, projHits;                                        // your arrows and rod casts, and the ones that hit
+    public int pearls;
+
     public transient volatile Arena arenaLive;
     /** The arena being built and written on the IO thread right after the fight; null once done or released. */
     public transient volatile java.util.concurrent.Future<Arena> arenaJob;

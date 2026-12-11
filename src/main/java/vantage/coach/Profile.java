@@ -15,9 +15,13 @@ public final class Profile {
 
     /** Skill indexes. Wins stays last: the best/weakest picks skip it. */
     public static final int AIM = 0, SPACING = 1, REACH = 2, COMBOS = 3, CRITS = 4, SPRINT = 5, KNOCKBACK = 6, RESETS = 7,
-            TRADING = 8, DEFENCE = 9, FIRST = 10, GAMESENSE = 11, DISABLES = 12, UTILITY = 13, HEALS = 14, WINS = 15;
+            TRADING = 8, DEFENCE = 9, FIRST = 10, GAMESENSE = 11, DISABLES = 12, UTILITY = 13, HEALS = 14,
+            POTTING = 15, POT_SPEED = 16, SHIELD = 17, ARMOUR = 18, CRYSTALS = 19, DTAPS = 20, ANCHORS = 21, TOTEMS = 22,
+            MACE = 23, STUN = 24, LUNGES = 25, PROJECTILES = 26, WINS = 27;
     public static final String[] SKILLS = {"Aim", "Spacing", "Reach", "Combos", "Crits", "Sprint hits", "Knockback", "Jump resets",
-            "Trading", "Defence", "First hits", "Gamesense", "Disables", "Utility", "Heals", "Wins"};
+            "Trading", "Defence", "First hits", "Gamesense", "Disables", "Utility", "Heals",
+            "Potting", "Pot speed", "Shield", "Armour", "Crystal speed", "D-taps", "Anchors", "Totems",
+            "Mace slams", "Stun slams", "Lunges", "Bow and rod", "Wins"};
     public static final String[] HELP = {
             "Accuracy, plus how many of your hits land in the middle of their hitbox",
             "How close your hits are to 3 blocks, how many are 3-block hits, and how rarely you swing out of range",
@@ -34,25 +38,49 @@ public final class Profile {
             "Shield play: disabling their shield instead of swinging into it, following each disable up (sword crit, stun web, lava), and a fast axe-to-sword swap (1.3.3-beta.8 on)",
             "Webs, lava and water: landing them on the opponent, placing from 4 blocks instead of inside their reach, stun webs and drains (1.3.3-beta.8 on)",
             "Golden apples and heads: never eating while being hit or in their face, not wasting gaps above 9 hearts, and pre-gapping (1.3.3-beta.8 on)",
+            "Healing pots that land on you, and few wasted: missed, or thrown with less than 2 hearts to heal (1.3.3-beta.9 on)",
+            "How fast you pot: from switching to the pot to throwing it (1.3.3-beta.9 on)",
+            "Hits your shield blocks compared with hits you take, and how rarely it gets disabled (1.3.3-beta.9 on)",
+            "Armour management: how high your armour durability stays, pieces you lose, and mending it back with XP bottles (1.3.3-beta.9 on)",
+            "Crystal speed: time from placing a crystal to breaking it, and how many you place get broken (1.3.3-beta.9 on)",
+            "Double taps: a second crystal within half a second of the first, to catch them right after a pop (1.3.3-beta.9 on)",
+            "Respawn anchors: how fast you charge one after placing it, and how often you use them (1.3.3-beta.9 on)",
+            "Totem pops you deal compared with pops you take, and how fast you re-totem after a pop (1.3.3-beta.9 on)",
+            "Mace smashes: hits from a fall of 1.5+ blocks out of your falling swings, and how high you fall from (1.3.3-beta.9 on)",
+            "Stun slams: an axe hit on their shield followed straight away by a mace hit (1.3.3-beta.9 on)",
+            "Spear: jabs that hit, and lunges that land (1.3.3-beta.9 on)",
+            "Arrows and rod casts that hit the player you're fighting (1.3.3-beta.9 on)",
             "Fights won out of fights with a result"};
 
-    /** The shield, utility and heal skills only show for kits that use them. */
-    public static boolean applies(int skill, CoachMode kit) {
-        if (kit == null) return true;
-        return switch (skill) {
-            case DISABLES -> kit.has(CoachMode.Flag.SHIELD);
-            case UTILITY -> kit.has(CoachMode.Flag.UTIL);
-            case HEALS -> kit.has(CoachMode.Flag.GAP);
-            default -> true;
+    /** The sword skills: what Sword (and All kits) is scored on. */
+    private static final int[] SWORD_SKILLS = {AIM, SPACING, REACH, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, FIRST, GAMESENSE, WINS};
+
+    /**
+     * The skill indexes each kit is scored on, in the order they show: the kit's own skills first, then the sword
+     * skills that still matter in it, Wins last. The overall tier, best and weakest, the Profile HUD and the
+     * after-fight line all use only these, so a crystal player isn't graded on w-taps.
+     */
+    public static int[] visible(CoachMode kit) {
+        if (kit == null) return SWORD_SKILLS;
+        return switch (kit) {
+            case SWORD, BEDWARS -> SWORD_SKILLS;
+            case AXE -> new int[]{SHIELD, DISABLES, AIM, SPACING, REACH, CRITS, SPRINT, KNOCKBACK, TRADING, DEFENCE, FIRST, GAMESENSE, WINS};
+            case NETH_POT -> new int[]{POTTING, POT_SPEED, AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, GAMESENSE, WINS};
+            case DIA_POT -> new int[]{POTTING, POT_SPEED, ARMOUR, AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, GAMESENSE, WINS};
+            case CRYSTAL -> new int[]{CRYSTALS, DTAPS, ANCHORS, TOTEMS, ARMOUR, HEALS, DEFENCE, WINS};
+            case SMP -> new int[]{SHIELD, DISABLES, ARMOUR, TOTEMS, HEALS, UTILITY, MACE, AIM, SPACING, CRITS, TRADING, DEFENCE, WINS};
+            case DIA_SMP -> new int[]{SHIELD, DISABLES, POTTING, ARMOUR, TOTEMS, HEALS, UTILITY, AIM, SPACING, CRITS, SPRINT, TRADING, DEFENCE, WINS};
+            case MACE -> new int[]{MACE, STUN, SHIELD, DISABLES, TOTEMS, HEALS, AIM, CRITS, TRADING, DEFENCE, WINS};
+            case SPEAR_MACE -> new int[]{LUNGES, MACE, STUN, TOTEMS, HEALS, AIM, CRITS, TRADING, DEFENCE, WINS};
+            case UHC -> new int[]{SHIELD, DISABLES, HEALS, UTILITY, PROJECTILES, AIM, SPACING, REACH, COMBOS, CRITS, SPRINT, KNOCKBACK,
+                    RESETS, TRADING, DEFENCE, FIRST, GAMESENSE, WINS};
         };
     }
 
-    /** The skill indexes shown for a kit, in order. */
-    public static int[] visible(CoachMode kit) {
-        int n = 0;
-        int[] out = new int[SKILLS.length];
-        for (int i = 0; i < SKILLS.length; i++) if (applies(i, kit)) out[n++] = i;
-        return java.util.Arrays.copyOf(out, n);
+    /** Is this skill scored and shown for this kit (null = all kits)? */
+    public static boolean applies(int skill, CoachMode kit) {
+        for (int i : visible(kit)) if (i == skill) return true;
+        return false;
     }
 
     /** A set of fights reduced to the sums the scores need. */
@@ -67,6 +95,13 @@ public final class Profile {
         public int disables, disableChances, swordIntoShield, disableFollow, swapMsSum, swapN, delayPunish, shieldLost;
         public int utilPlaced, utilLanded, utilPunished, stunWebs, drains, badWater;
         public int heals, healsHit, healsWasted, healsInFace, preGap, preGapChances;
+        // 1.3.3-beta.9: kit numbers (KitStats)
+        public int potsThrown, potsLanded, potsWasted, potMs, potMsN, shieldBlocks, shieldTicks, fightTicks;
+        public int armourLowSum, armourLowN, armourBroke, armourRepaired, xpBottles;
+        public int crystalsPlaced, crystalsBroken, crystalMs, crystalMsN, dTaps, anchors, anchorCharges, anchorMs, anchorMsN;
+        public int popsDealt, popsTaken, retotemMs, retotemN;
+        public int maceHits, smashHits, smashTries, fallSum, fallMax, breachHits, stunSlams, stunChances, windCharges;
+        public int spearSwings, spearHits, lunges, lungeHits, projShots, projHits, pearls;
         public double missReachW, oppReachW, reachMaxBest, minHpSum;
         public double reachW, damage;
         public final int[] aim = new int[4], heat = new int[40], reachHist = new int[5];
@@ -140,6 +175,18 @@ public final class Profile {
             healsInFace += f.healsInFace;
             preGap += f.preGap;
             preGapChances += f.preGapChances;
+            potsThrown += f.potsThrown; potsLanded += f.potsLanded; potsWasted += f.potsWasted; potMs += f.potMs; potMsN += f.potMsN;
+            shieldBlocks += f.shieldBlocks; shieldTicks += f.shieldTicks; fightTicks += f.fightTicks;
+            if (f.armourLow >= 0) { armourLowSum += f.armourLow; armourLowN++; }
+            armourBroke += f.armourBroke; armourRepaired += f.armourRepaired; xpBottles += f.xpBottles;
+            crystalsPlaced += f.crystalsPlaced; crystalsBroken += f.crystalsBroken; crystalMs += f.crystalMs; crystalMsN += f.crystalMsN; dTaps += f.dTaps;
+            anchors += f.anchors; anchorCharges += f.anchorCharges; anchorMs += f.anchorMs; anchorMsN += f.anchorMsN;
+            popsDealt += f.popsDealt; popsTaken += f.popsTaken; retotemMs += f.retotemMs; retotemN += f.retotemN;
+            maceHits += f.maceHits; smashHits += f.smashHits; smashTries += f.smashTries; fallSum += f.fallSum;
+            fallMax = Math.max(fallMax, f.fallMax); breachHits += f.breachHits; stunSlams += f.stunSlams; stunChances += f.stunChances;
+            windCharges += f.windCharges;
+            spearSwings += f.spearSwings; spearHits += f.spearHits; lunges += f.lunges; lungeHits += f.lungeHits;
+            projShots += f.projShots; projHits += f.projHits; pearls += f.pearls;
             reachW += f.reachAvg * f.hitsDealt;
             damage += f.damageTaken;
             if (f.aim != null) for (int i = 0; i < 4 && i < f.aim.length; i++) aim[i] += f.aim[i];
@@ -241,6 +288,7 @@ public final class Profile {
                 s[HEALS] = pct(hit * 0.35 + face * 0.25 + waste * 0.25 + pre * 0.15);
             } else s[HEALS] = -1;
             n[HEALS] = heals; k[HEALS] = 10;
+            kitScores(s, n, k);
             s[WINS] = wins + losses < 2 ? -1 : pct(lin(wins / (double) (wins + losses), 0.2, 0.9));
             n[WINS] = wins + losses; k[WINS] = 12;
             if (steady) for (int i = 0; i < s.length; i++) {
@@ -251,6 +299,72 @@ public final class Profile {
             return s;
         }
 
+        /**
+         * The kit skills. Each needs a few uses before it gets a score, and is pulled toward the middle like the
+         * others until there's enough to trust it.
+         */
+        private void kitScores(int[] s, int[] n, int[] k) {
+            // Potting: pots that land, and few wasted
+            if (potsThrown >= 3) {
+                s[POTTING] = pct(lin(potsLanded / (double) potsThrown, 0.5, 0.95) * 0.6 + (1 - lin(potsWasted / (double) potsThrown, 0.05, 0.4)) * 0.4);
+            } else s[POTTING] = -1;
+            n[POTTING] = potsThrown; k[POTTING] = 20;
+            s[POT_SPEED] = potMsN < 3 ? -1 : pct(1 - lin(potMs / (double) potMsN, 100, 700));
+            n[POT_SPEED] = potMsN; k[POT_SPEED] = 20;
+            // Shield: share of their hits that hit your shield, and not getting it disabled
+            if (shieldBlocks + taken >= 6 && (shieldBlocks > 0 || shieldTicks > 0)) {
+                double block = lin(shieldBlocks / (double) (shieldBlocks + taken), 0.05, 0.5);
+                double kept = 1 - lin(shieldLost / (double) Math.max(1, shieldBlocks), 0, 0.5);
+                s[SHIELD] = pct(block * 0.7 + kept * 0.3);
+            } else s[SHIELD] = -1;
+            n[SHIELD] = shieldBlocks + taken; k[SHIELD] = 40;
+            // Armour: lowest durability each fight, pieces lost, mending it back
+            if (armourLowN >= 2) {
+                double low = lin(armourLowSum / (double) armourLowN, 20, 85);
+                double broke = 1 - lin(armourBroke / (double) armourLowN, 0, 1);
+                double mend = xpBottles == 0 ? 0.5 : lin(armourRepaired / (double) xpBottles, 1, 6);
+                s[ARMOUR] = pct(low * 0.6 + broke * 0.25 + mend * 0.15);
+            } else s[ARMOUR] = -1;
+            n[ARMOUR] = armourLowN; k[ARMOUR] = 6;
+            // Crystal speed: place to break, and crystals you place getting broken
+            if (crystalMsN >= 5) {
+                double speed = 1 - lin(crystalMs / (double) crystalMsN, 60, 450);
+                double used = crystalsPlaced == 0 ? 0.5 : lin(crystalsBroken / (double) crystalsPlaced, 0.4, 0.95);
+                s[CRYSTALS] = pct(speed * 0.7 + used * 0.3);
+            } else s[CRYSTALS] = -1;
+            n[CRYSTALS] = crystalMsN; k[CRYSTALS] = 40;
+            s[DTAPS] = crystalsBroken < 6 ? -1 : pct(lin(dTaps / (double) crystalsBroken, 0.03, 0.35));
+            n[DTAPS] = crystalsBroken; k[DTAPS] = 40;
+            if (anchors >= 2) {
+                double speed = anchorMsN == 0 ? 0.3 : 1 - lin(anchorMs / (double) anchorMsN, 150, 1000);
+                double charged = lin(anchorCharges / (double) anchors, 0.5, 1.0);
+                s[ANCHORS] = pct(speed * 0.7 + charged * 0.3);
+            } else s[ANCHORS] = -1;
+            n[ANCHORS] = anchors; k[ANCHORS] = 10;
+            if (popsDealt + popsTaken >= 2) {
+                double trade = lin(popsDealt / (double) (popsDealt + popsTaken), 0.2, 0.8);
+                double re = retotemN == 0 ? 0.5 : 1 - lin(retotemMs / (double) retotemN, 200, 1500);
+                s[TOTEMS] = pct(trade * 0.7 + re * 0.3);
+            } else s[TOTEMS] = -1;
+            n[TOTEMS] = popsDealt + popsTaken; k[TOTEMS] = 10;
+            if (smashTries >= 3) {
+                double acc = lin(smashHits / (double) smashTries, 0.2, 0.8);
+                double height = smashHits == 0 ? 0 : lin(fallSum / 10.0 / smashHits, 2, 10);
+                s[MACE] = pct(acc * 0.65 + height * 0.35);
+            } else s[MACE] = -1;
+            n[MACE] = smashTries; k[MACE] = 20;
+            s[STUN] = stunChances < 2 ? -1 : pct(lin(stunSlams / (double) stunChances, 0.1, 0.8));
+            n[STUN] = stunChances; k[STUN] = 10;
+            if (spearSwings >= 5) {
+                double acc = lin(spearHits / (double) spearSwings, 0.2, 0.75);
+                double lunge = lunges == 0 ? 0.5 : lin(lungeHits / (double) lunges, 0.2, 0.75);
+                s[LUNGES] = pct(acc * 0.5 + lunge * 0.5);
+            } else s[LUNGES] = -1;
+            n[LUNGES] = spearSwings; k[LUNGES] = 30;
+            s[PROJECTILES] = projShots < 4 ? -1 : pct(lin(projHits / (double) projShots, 0.1, 0.6));
+            n[PROJECTILES] = projShots; k[PROJECTILES] = 20;
+        }
+
         /** The mean of the skills that have a score, or -1. */
         public int overall() { return Profile.overall(scores()); }
     }
@@ -258,6 +372,13 @@ public final class Profile {
     public static int overall(int[] s) {
         int sum = 0, n = 0;
         for (int v : s) if (v >= 0) { sum += v; n++; }
+        return n == 0 ? -1 : Math.round(sum / (float) n);
+    }
+
+    /** The mean of a kit's own skills that have a score, or -1. */
+    public static int overall(int[] s, CoachMode kit) {
+        int sum = 0, n = 0;
+        for (int i : visible(kit)) if (i < s.length && s[i] >= 0) { sum += s[i]; n++; }
         return n == 0 ? -1 : Math.round(sum / (float) n);
     }
 
@@ -305,7 +426,91 @@ public final class Profile {
         s.add(f);
         int[] sc = s.scores(false);
         sc[WINS] = f.result == FightRecord.WIN ? 100 : f.result == FightRecord.LOSS ? 0 : -1;
-        return overall(sc);
+        return overall(sc, kitOf(f));
+    }
+
+    // ------------------------------------------------------------------ kit numbers, in words
+
+    private static String ms(int sum, int n) { return n == 0 ? "-" : Math.round(sum / (double) n) + " ms"; }
+
+    private static String of(int a, int b) { return b == 0 ? "-" : a + "/" + b; }
+
+    /**
+     * The numbers behind a kit's own skills, as label/value pairs in the order the skills show: the Profile page's
+     * Totals and the Profile HUD read them from here. Empty for Sword and All kits.
+     */
+    public static java.util.List<String> kitTotals(CoachMode kit, Sums s) {
+        java.util.List<String> o = new ArrayList<>();
+        for (int i : visible(kit)) {
+            switch (i) {
+                case POTTING -> { o.add("Pots landed"); o.add(of(s.potsLanded, s.potsThrown)); o.add("Pots wasted"); o.add(of(s.potsWasted, s.potsThrown)); }
+                case POT_SPEED -> { o.add("Pot speed"); o.add(ms(s.potMs, s.potMsN)); }
+                case SHIELD -> {
+                    o.add("Shield blocks"); o.add(String.valueOf(s.shieldBlocks));
+                    o.add("Shield up"); o.add(s.fightTicks == 0 ? "-" : Math.round(s.shieldTicks * 100.0 / s.fightTicks) + "%");
+                    o.add("Shield disabled"); o.add(String.valueOf(s.shieldLost));
+                }
+                case DISABLES -> { o.add("Disables"); o.add(of(s.disables, Math.max(s.disables, s.disableChances))); }
+                case UTILITY -> { o.add("Utility landed"); o.add(of(s.utilLanded, s.utilPlaced)); }
+                case HEALS -> { o.add("Gaps eaten"); o.add(String.valueOf(s.heals)); o.add("Gaps wasted"); o.add(of(s.healsWasted, s.heals)); }
+                case ARMOUR -> {
+                    o.add("Lowest armour"); o.add(s.armourLowN == 0 ? "-" : Math.round(s.armourLowSum / (double) s.armourLowN) + "% / fight");
+                    o.add("Armour broken"); o.add(String.valueOf(s.armourBroke));
+                    o.add("XP bottles"); o.add(String.valueOf(s.xpBottles));
+                    o.add("Mended"); o.add(s.armourRepaired + "%");
+                }
+                case CRYSTALS -> {
+                    o.add("Crystals placed / broken"); o.add(s.crystalsPlaced + " / " + s.crystalsBroken);
+                    o.add("Place to break"); o.add(ms(s.crystalMs, s.crystalMsN));
+                }
+                case DTAPS -> { o.add("D-taps"); o.add(String.valueOf(s.dTaps)); }
+                case ANCHORS -> { o.add("Anchors / charges"); o.add(s.anchors + " / " + s.anchorCharges); o.add("Anchor charge"); o.add(ms(s.anchorMs, s.anchorMsN)); }
+                case TOTEMS -> { o.add("Pops dealt / taken"); o.add(s.popsDealt + " / " + s.popsTaken); o.add("Re-totem"); o.add(ms(s.retotemMs, s.retotemN)); }
+                case MACE -> {
+                    o.add("Smash hits"); o.add(of(s.smashHits, s.smashTries));
+                    o.add("Avg fall"); o.add(s.smashHits == 0 ? "-" : String.format("%.1f blocks", s.fallSum / 10.0 / s.smashHits));
+                    o.add("Highest fall"); o.add(s.fallMax == 0 ? "-" : String.format("%.1f blocks", s.fallMax / 10.0));
+                    o.add("Breach hits"); o.add(String.valueOf(s.breachHits));
+                    o.add("Wind charges"); o.add(String.valueOf(s.windCharges));
+                }
+                case STUN -> { o.add("Stun slams"); o.add(of(s.stunSlams, s.stunChances)); }
+                case LUNGES -> { o.add("Spear hits"); o.add(of(s.spearHits, s.spearSwings)); o.add("Lunges landed"); o.add(of(s.lungeHits, s.lunges)); }
+                case PROJECTILES -> { o.add("Bow and rod hits"); o.add(of(s.projHits, s.projShots)); }
+                default -> { }
+            }
+        }
+        if (kit != null && kit.has(CoachMode.Flag.PEARL)) { o.add("Pearls"); o.add(String.valueOf(s.pearls)); }
+        return o;
+    }
+
+    /** Does this kit still use the sword numbers (accuracy, reach, crits...)? Crystal doesn't. */
+    public static boolean swordNumbers(CoachMode kit) { return applies(AIM, kit); }
+
+    /** One fight's kit numbers for the after-fight chat line, like "pots 6/8, 1 wasted"; "" for sword fights. */
+    public static String kitChat(FightRecord r) {
+        CoachMode kit = kitOf(r);
+        if (kit == null) return "";
+        java.util.List<String> out = new ArrayList<>();
+        for (int i : visible(kit)) {
+            switch (i) {
+                case POTTING -> { if (r.potsThrown > 0) out.add("pots " + r.potsLanded + "/" + r.potsThrown + (r.potsWasted > 0 ? ", " + r.potsWasted + " wasted" : "")); }
+                case POT_SPEED -> { if (r.potMsN > 0) out.add("pot " + Math.round(r.potMs / (double) r.potMsN) + " ms"); }
+                case SHIELD -> { if (r.shieldBlocks > 0 || r.shieldLost > 0) out.add("blocked " + r.shieldBlocks + (r.shieldLost > 0 ? ", disabled " + r.shieldLost : "")); }
+                case DISABLES -> { if (r.disables > 0) out.add("disables " + r.disables); }
+                case ARMOUR -> { if (r.armourLow >= 0) out.add("armour " + r.armourLow + "%" + (r.xpBottles > 0 ? ", " + r.xpBottles + " xp" : "")); }
+                case CRYSTALS -> { if (r.crystalsBroken > 0) out.add("crystals " + r.crystalsBroken + (r.crystalMsN > 0 ? " @ " + Math.round(r.crystalMs / (double) r.crystalMsN) + " ms" : "")); }
+                case DTAPS -> { if (r.dTaps > 0) out.add("d-taps " + r.dTaps); }
+                case ANCHORS -> { if (r.anchors > 0) out.add("anchors " + r.anchors); }
+                case TOTEMS -> { if (r.popsDealt + r.popsTaken > 0) out.add("pops " + r.popsDealt + "-" + r.popsTaken); }
+                case MACE -> { if (r.smashTries > 0) out.add("smashes " + r.smashHits + "/" + r.smashTries + (r.fallMax > 0 ? String.format(", top %.1f", r.fallMax / 10.0) : "")); }
+                case STUN -> { if (r.stunSlams > 0) out.add("stun slams " + r.stunSlams); }
+                case LUNGES -> { if (r.spearSwings > 0) out.add("spear " + r.spearHits + "/" + r.spearSwings + (r.lunges > 0 ? ", lunges " + r.lungeHits + "/" + r.lunges : "")); }
+                case PROJECTILES -> { if (r.projShots > 0) out.add("bow/rod " + r.projHits + "/" + r.projShots); }
+                case HEALS -> { if (r.heals > 0) out.add("gaps " + r.heals); }
+                default -> { }
+            }
+        }
+        return String.join(", ", out);
     }
 
     /** Store order: is the newest fight first? */
@@ -351,11 +556,12 @@ public final class Profile {
             recent = last.scores();
             if (before.fights > 0) old = before.scores();
             else { old = new int[SKILLS.length]; java.util.Arrays.fill(old, -1); }
-            overall = Profile.overall(sc);
-            recentOverall = Profile.overall(recent);
-            beforeOverall = before.fights > 0 ? Profile.overall(old) : -1;
+            overall = Profile.overall(sc, kit);
+            recentOverall = Profile.overall(recent, kit);
+            beforeOverall = before.fights > 0 ? Profile.overall(old, kit) : -1;
             int lo = -1, hi = -1;
-            for (int i = 0; i < WINS; i++) {
+            for (int i : visible(kit)) {
+                if (i == WINS) continue;
                 if (sc[i] < 0) continue;
                 if (lo < 0 || sc[i] < sc[lo]) lo = i;
                 if (hi < 0 || sc[i] > sc[hi]) hi = i;
