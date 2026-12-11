@@ -115,6 +115,20 @@ public final class CrosshairPage extends Page {
         } else {
             l.join(cols[0], cols[1]);
         }
+
+        // the colour and sound of each hit tier: the hit flash above, hit indicators and hit sounds all use them
+        hitTiers(l);
+    }
+
+    /** Hit tiers, side by side when there's room. Lived on the Combat page before 1.3.2-beta.21. */
+    static void hitTiers(Layout l) {
+        l.card("Hit colours and sounds", "click a colour or sound to change it");
+        l.add(Widgets.compact(Prefs.Combat.HIT_SOUNDS));
+        java.util.List<Widget> rows = new java.util.ArrayList<>();
+        for (vantage.combat.HitQuality q : vantage.combat.HitQuality.values()) rows.add(new CombatPage.TierRow(q));
+        l.grid(l.width() >= 600 ? 2 : 1, rows);
+        l.add(new Widgets.Note(() -> "Used by the crosshair's hit flash (Flash colour: Hit tier), the Hit indicator HUD and hit sounds."));
+        l.end();
     }
 
     private static void outline(Layout l) {

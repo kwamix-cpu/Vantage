@@ -23,11 +23,11 @@ public final class Pages {
 
     /** The sidebar section label shown above the page that starts each group. */
     private static final java.util.Map<Page, String> GROUP_LABELS = java.util.Map.of(
-            OVERVIEW, "HOME", HUD, "PLAY", PROFILE, "HISTORY", APPEARANCE, "MOD");
+            OVERVIEW, "HOME", HUD, "PLAY", PROFILE, "STATS", HITREG, "MOD");
 
     private Pages() {}
 
-    public static List<Page> main() { return List.of(OVERVIEW, HUD, CROSSHAIR, COMBAT, HITREG, COACH, PROFILE, FIGHT_LOGS, REPLAY, APPEARANCE, GENERAL); }
+    public static List<Page> main() { return List.of(OVERVIEW, HUD, CROSSHAIR, COMBAT, COACH, PROFILE, FIGHT_LOGS, REPLAY, HITREG, APPEARANCE, GENERAL); }
 
     public static boolean startsGroup(Page p) { return GROUP_LABELS.containsKey(p); }
 
