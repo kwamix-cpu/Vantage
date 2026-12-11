@@ -588,6 +588,10 @@ public final class Widgets {
         final String title;
         final Supplier<String[]> cells;   // label, value, label, value, ...
         final int[] colors;
+        private int cols = 3;
+
+        /** Cells per row (3 unless set): wide pages use more so long grids take fewer rows. */
+        public StatGrid cols(int n) { cols = Math.max(1, n); return this; }
 
         public StatGrid(String title, Supplier<String[]> cells, int... colors) {
             super(70);
@@ -599,7 +603,7 @@ public final class Widgets {
         /** Tall enough for every row of cells: 3 per row, 22 high, under the title. */
         @Override public void measure(Font f) {
             String[] cl = cells.get();
-            int rows = Math.max(1, (cl.length / 2 + 2) / 3);
+            int rows = Math.max(1, (cl.length / 2 + cols - 1) / cols);
             h = 25 + rows * 22 + 2;
         }
 
@@ -609,7 +613,7 @@ public final class Widgets {
             Theme.text(c.g, c.font, title, x + PAD, y + 7, Theme.accentSoft());
             Theme.hline(c.g, x + 1, x + w - 1, y + 19, Theme.LINE);
             String[] cl = cells.get();
-            int cols = 3, colW = (w - 8) / cols;
+            int colW = (w - 8) / cols;
             for (int i = 0; i * 2 + 1 < cl.length; i++) {
                 int col = i % cols, row = i / cols;
                 int cx0 = x + 4 + col * colW, yy = y + 25 + row * 22;
