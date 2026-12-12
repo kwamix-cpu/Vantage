@@ -170,6 +170,7 @@ public final class FightTracker {
         if (q.crit()) crits++;
         if (q.sprint()) sprints++;
         if (q.threeBlock()) threeBlock++;
+        Taps.onHit();
         if (zone >= 0 && zone < 4) aim[zone]++;
         if (prevHitForInterval > 0) {
             long gap = now - prevHitForInterval;
@@ -337,6 +338,7 @@ public final class FightTracker {
             damageTaken += lastHealth - health;
             taken++;
             combo = 0;
+            Taps.onTaken();
             lastActivity = now;
             if (track != null) {
                 // was it them, in melee range? Then note how they hit, and measure their reach
@@ -368,6 +370,7 @@ public final class FightTracker {
         if (opponent == null) return;
 
         updateDirection(mc);
+        Taps.tick(mc, opp);
         sample(mc, now);
 
         int verdict = verdict(mc, now);
@@ -513,6 +516,7 @@ public final class FightTracker {
         resetN = 0;
         lastReset = null;
         KitStats.reset();
+        Taps.reset();
 
         combo = bestCombo = streak = bestStreak = 0;
         reachSum = reachMax = damageTaken = damageDealt = 0;
@@ -707,6 +711,14 @@ public final class FightTracker {
         r.dmgHits = dmgHits;
         r.chargeSum = chargeSum;
         r.sweeps = sweeps;
+        Taps.flush();
+        r.tapHits = Taps.windows;
+        r.taps = Taps.taps;
+        r.wTaps = Taps.wTaps;
+        r.sTaps = Taps.sTaps;
+        r.tapsOnTime = Taps.onTime;
+        r.tapsKept = Taps.kept;
+        r.crowded = Taps.crowded;
         r.resetsOk = resetsOk;
         r.regOk = HitReg.ok;
         r.regFail = HitReg.fail;

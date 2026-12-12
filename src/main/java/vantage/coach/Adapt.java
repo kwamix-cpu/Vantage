@@ -229,7 +229,7 @@ public final class Adapt {
         if (lo < 0 || sc[lo] >= 50) return null;
         String tip = switch (lo) {
             case Profile.AIM -> "track their chest and swing less, but on time";
-            case Profile.SPACING -> "stay between 2.5 and 3 blocks and let them step in";
+            case Profile.SPACING -> "w-tap or s-tap right after each hit so they can't hit back";
             case Profile.COMBOS -> "w-tap every hit to hold combos";
             case Profile.CRITS -> "jump for crits on free hits";
             case Profile.SPRINT -> "let go of W for a moment after each hit so the next is a sprint hit";
