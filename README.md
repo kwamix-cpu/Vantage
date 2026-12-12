@@ -1,8 +1,9 @@
 # Vantage
 
 A client-side PvP companion for Fabric, by **KwamiX**.
-Vantage tracks every fight live, shows it on a HUD you can lay out however you like, checks your connection,
-and saves each fight so you can watch it again in 3D, export it as an MP4 or share it as a link.
+Vantage tracks every fight live, shows it on a HUD you can lay out however you like, coaches you while you play,
+grades your skills per kit, checks your connection, and saves each fight so you can watch it again in 3D, export it
+as an MP4 or share it as a link.
 
 ## Downloads
 
@@ -28,10 +29,15 @@ and ends when someone wins or after a few seconds without action. It's saved aut
 |---|---|
 | **Overview** | Your fights at a glance: record, accuracy, reach, best combo and jump resets for this session and all time, with quick actions |
 | **HUD** | Turn HUD modules on or off and open each one's settings |
-| **Combat** | Fight tracking, jump resets, stats output and hit tiers |
-| **Connection check** | Keeps vanilla's network setting on, and shows which of your hits the server registered |
-| **Fight Logs** | Your saved fights (click a result to correct it, right-click to delete, **3D** and **Link** on each) and everyone you've fought, with notes and tags |
+| **Crosshair** | A custom crosshair that changes colour on a player in reach and when your next hit would crit, plus hit tier colours and sounds |
+| **Combat** | Fight tracking, jump resets and where your stats show up |
+| **Tweaks** | Toggle sprint and sneak, the time and weather you see, hurt tint, nametags, hitbox colours, chat and scoreboard |
+| **Coach** | Live gamesense coaching for the gamemode and kit you're playing |
+| **Coach Replays** | Watch your fights back with the coach talking you through them |
+| **Tier Ranking** | Your skill grades per kit, an overall PvP tier, and how they're moving |
+| **Fight Logs** | Your saved fights in a folder per player (click a result to correct it, right-click to delete, **3D** and **Link** on each), everyone you've fought with notes and tags, and your recordings |
 | **Replays** | Recording, the 3D camera, replay sounds and MP4 videos |
+| **Optimizer** | Keeps vanilla's network setting on, and shows which of your hits the server registered |
 | **Appearance** | Accent colour and how menus look |
 | **General** | Sharing, resetting every setting, and about |
 
@@ -39,10 +45,30 @@ and ends when someone wins or after a few seconds without action. It's saved aut
 
 ## HUD
 
-Live numbers from the current fight are drawn by small modules: **Fight panel**, **Hit indicator**, **Combo counter**,
-**Direction light**, **Reach display**, **CPS counter**, **Hit registration** and **Fight summary**.
+Small modules draw what you need on screen, grouped on the HUD page:
+
+* **During a fight:** Fight panel, Fight summary, Direction light, Combo counter
+* **Hits and input:** Hit indicator, Reach display, Hit registration, CPS counter
+* **Coaching:** Coach panel, Hit map, Aim angle, Profile stats
+* **Keys and status:** Keystrokes, Armour status, Potion effects, FPS and ping
+* **World and movement:** Coordinates (with facing and biome), Speed, Day and time, Sprint status
+* **Info:** Clock, Play time, Server, Memory
+
 In the layout editor (`/vantage hud`), drag a module to move it, drag its corner or scroll to resize it, and
 double-click it for its settings. Each module can be styled or switched off.
+
+## Tweaks
+
+Small changes to the game, all on the **Tweaks** page. Only what you see changes; the server sees nothing different.
+
+* **Toggle sprint and toggle sneak:** bind their keys under Vantage in Controls. They're kept after a restart, sneak
+  turns off when you start flying, and the **Sprint status** HUD module shows what's on.
+* **Time and weather:** pick the time of day (or follow your real clock), and clear, rain or thunder with a strength slider.
+* **Hurt tint:** the colour and strength of the flash players and mobs get when they're hurt.
+* **Nametags:** show your own nametag in third person, or hide every nametag.
+* **Hitboxes:** colours for the F3 + B hitboxes, with their own colours for what you're looking at and for players
+  and mobs that can't be hit yet.
+* **Chat and scoreboard:** repeated messages stack as "(x3)", and the red sidebar scoreboard numbers can be hidden.
 
 ## Commands
 
@@ -98,7 +124,7 @@ Vantage runs entirely on your own game. Nothing is sent to any server.
    reach on you is measured too, corrected for both pings. Jump resets are timed to the moment the server says you
    were hit.
 2. **HUD.** The modules above draw the current fight live.
-3. **Connection check.** Vanilla already turns Nagle's algorithm off (TCP_NODELAY) on your connection, but only tries
+3. **Optimizer.** Vanilla already turns Nagle's algorithm off (TCP_NODELAY) on your connection, but only tries
    once. Vantage checks every second and puts vanilla's setting back if a proxy or another mod changed it. It changes
    nothing the server sees: packets, timing, reach and clicks stay vanilla. It also checks whether each of your hits
    was accepted by the server by watching for the opponent's hurt animation (read-only).
@@ -140,12 +166,15 @@ version and publishes them together on one release (`.github/workflows/release.y
 | `vantage.compat` | Drawing, screens and game calls that differ between Minecraft versions, one copy per version in `versions/<minecraft>/` |
 | `vantage.config` | Typed options (`Prefs`) saved to `settings.json` |
 | `vantage.data` | Saved fights and opponents (`Store`) |
-| `vantage.combat` | Hit grading, fight tracking, opponent reach, jump resets, connection check |
+| `vantage.combat` | Hit grading, fight tracking, opponent reach, jump resets, optimizer |
+| `vantage.coach` | Live coaching, gamemode and kit detection, Tier Ranking |
+| `vantage.crosshair` | The custom crosshair |
+| `vantage.tweaks` | Toggle sprint and sneak, time, weather, hurt tint, nametags, hitbox colours, chat stacking |
 | `vantage.hud` | HUD modules and the layout editor |
 | `vantage.replay` | Block recording (`WorldTape`, `Arena`), 3D replay and its overlay, MP4 |
 | `vantage.ui` | Menu screen, widgets, theme; `ui.pages` has one class per sidebar page |
 | `vantage.share` | Shareable stats links (`ShareCodec` packs a fight or your stats into the link) |
-| `vantage.mixin` | Connection check on connect, attack clicks, jump and damage timing for jump resets |
+| `vantage.mixin` | Optimizer on connect, attack clicks, jump and damage timing for jump resets, and the Tweaks hooks |
 
 `docs/` is the stats page, served by GitHub Pages.
 
@@ -154,7 +183,9 @@ version and publishes them together on one release (`.github/workflows/release.y
 Made by **KwamiX**. Inspired by builtdoor's mods **Combat Tracker**, **Directional Momentum** and **KWAMSTER**.
 Hit tiers and their default colours follow KWAMSTER (MIT), the jump reset detection approach is adapted from
 Combat Tracker (MIT), and the opponent reach check is adapted from Recon: see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Ideas for the Tweaks page and the info HUD modules come from
+Polyfrost's PolySprint, PolyTime, PolyWeather, DamageTint, PolyNametag, PolyHitbox, Chatting, VanillaHUD and
+EvergreenHUD; Vantage's versions are written from scratch and use none of their code.
 
 ## License
 
