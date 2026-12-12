@@ -182,6 +182,8 @@ public final class ProfilePage extends Page {
                 "Avg reach", all.hits == 0 ? "-" : String.format("%.2f", all.reach()),
                 "CPS", all.cps() <= 0 ? "-" : String.format("%.1f", all.cps()),
                 "Best combo / fight", all.fights == 0 ? "-" : String.format("%.1f", all.comboSum / (double) all.fights),
+                "Hits in a row", all.runs == 0 ? "-" : String.format("%.1f avg", all.runHits / (double) all.runs),
+                "Hits in 3+ runs", all.runHits == 0 ? "-" : Theme.pct(all.longRunHits, all.runHits),
                 "Crits", Theme.pct(all.crits, all.hits),
                 "Sprint hits", Theme.pct(all.sprints, all.hits),
                 "3-block", Theme.pct(all.three, all.hits),

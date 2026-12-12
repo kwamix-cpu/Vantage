@@ -29,7 +29,7 @@ public final class Profile {
             "Accuracy, plus how many of your hits land in the middle of their hitbox",
             "W-taps and S-taps after your hits: how often you tap, whether it's on time (within 150 ms of the hit), whether you keep the exchange (they don't hit you back first) and don't run into them. Your first-hit rate and distance count a little. Older fights without tap data use first hits and distance (1.3.4-beta.1 on)",
             "How far your hits land: further (up to 3 blocks) means you hit first",
-            "Your best combo in each fight",
+            "Holding combos: your best combo per fight, how many hits you land in a row before they hit you back, how many of your hits are part of a 3+ hit run, and your W-taps and S-taps that keep the exchange (1.3.4-beta.2 on)",
             "How many of your hits are crits",
             "How many of your hits are sprint hits (w-taps between hits), and how few are sweep hits (charged hits from the ground without sprinting, the weakest knockback)",
             "Not getting comboed: their longest run of hits on you, and how often you deflect",
@@ -113,6 +113,8 @@ public final class Profile {
         public int dmgHits, chargeSum, sweeps;
         // 1.3.4-beta.1: W-taps and S-taps (Taps)
         public int tapHits, taps, wTaps, sTaps, tapsOnTime, tapsKept, crowded;
+        // 1.3.4-beta.2: your runs of hits before they hit back, from the fight's event list
+        public int runs, runHits, longRunHits;
         public final int[] aim = new int[4], heat = new int[40], reachHist = new int[5];
         public final int[] angleHits = new int[3], angleSwings = new int[3];
         public final List<short[]> dots = new ArrayList<>();      // u*100, v*100, hit; newest fights first, up to 300
@@ -164,6 +166,20 @@ public final class Profile {
                 }
                 oppComboSum += best;
                 oppComboFights++;
+                // your runs: hits in a row without one of theirs in between (misses don't break a run, a
+                // 1.5 s pause does)
+                int mine = 0;
+                long last = -1;
+                for (int i = 0; i <= f.ek.length; i++) {
+                    byte k = i < f.ek.length ? f.ek[i] : 1;
+                    long t = f.et != null && i < f.et.length ? f.et[i] : -1;
+                    boolean pause = k == 0 && mine > 0 && t >= 0 && last >= 0 && t - last > 1500;
+                    if (k == 1 || pause) {
+                        if (mine > 0) { runs++; runHits += mine; if (mine >= 3) longRunHits += mine; }
+                        mine = 0;
+                    }
+                    if (k == 0) { mine++; last = t; }
+                }
             }
             disables += f.disables;
             disableChances += f.disableChances;
@@ -263,7 +279,18 @@ public final class Profile {
                 s[SPACING] = pct(score);
             } else s[SPACING] = -1;
             n[SPACING] = hits; k[SPACING] = 60;
-            s[COMBOS] = fights == 0 ? -1 : pct(lin(comboSum / (double) fights, 1.5, 9));
+            if (fights == 0) s[COMBOS] = -1;
+            else {
+                // 1.3.4-beta.2: a 9-hit combo every fight isn't the bar; 6 is. Runs of hits before they hit back
+                // and taps that keep the exchange count too, so Combos moves with your spacing and first hits.
+                double sum = lin(comboSum / (double) fights, 1.5, 6) * 0.35, wt = 0.35;
+                if (runs >= 5) {
+                    sum += lin(runHits / (double) runs, 1.2, 3.2) * 0.3; wt += 0.3;
+                    sum += lin(longRunHits / (double) Math.max(1, runHits), 0.1, 0.6) * 0.2; wt += 0.2;
+                }
+                if (taps >= 5) { sum += lin(tapsKept / (double) taps, 0.35, 0.85) * 0.15; wt += 0.15; }
+                s[COMBOS] = pct(sum / wt);
+            }
             n[COMBOS] = fights; k[COMBOS] = 8;
             s[CRITS] = hits < 5 ? -1 : pct(lin(crits / (double) hits, 0.05, 0.5));
             n[CRITS] = hits; k[CRITS] = 60;
