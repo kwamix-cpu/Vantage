@@ -27,7 +27,7 @@ public final class Profile {
             "Mace slams", "Stun slams", "Lunges", "Bow and rod", "Wins", "Damage trade"};
     public static final String[] HELP = {
             "Accuracy, plus how many of your hits land in the middle of their hitbox",
-            "How close your hits are to 3 blocks, how many are 3-block hits, and how rarely you swing out of range",
+            "W-taps and S-taps after your hits: how often you tap, whether it's on time (within 150 ms of the hit), whether you keep the exchange (they don't hit you back first) and don't run into them. Your first-hit rate and distance count a little. Older fights without tap data use first hits and distance (1.3.4-beta.1 on)",
             "How far your hits land: further (up to 3 blocks) means you hit first",
             "Your best combo in each fight",
             "How many of your hits are crits",
@@ -111,6 +111,8 @@ public final class Profile {
         // 1.3.3-beta.17: estimated damage you dealt, the hits it was worked out for, and their attack charge (% summed)
         public double dealt;
         public int dmgHits, chargeSum, sweeps;
+        // 1.3.4-beta.1: W-taps and S-taps (Taps)
+        public int tapHits, taps, wTaps, sTaps, tapsOnTime, tapsKept, crowded;
         public final int[] aim = new int[4], heat = new int[40], reachHist = new int[5];
         public final int[] angleHits = new int[3], angleSwings = new int[3];
         public final List<short[]> dots = new ArrayList<>();      // u*100, v*100, hit; newest fights first, up to 300
@@ -200,6 +202,8 @@ public final class Profile {
             dmgHits += f.dmgHits;
             chargeSum += f.chargeSum;
             sweeps += f.sweeps;
+            tapHits += f.tapHits; taps += f.taps; wTaps += f.wTaps; sTaps += f.sTaps;
+            tapsOnTime += f.tapsOnTime; tapsKept += f.tapsKept; crowded += f.crowded;
             if (f.aim != null) for (int i = 0; i < 4 && i < f.aim.length; i++) aim[i] += f.aim[i];
             if (f.heat != null) for (int i = 0; i < heat.length && i < f.heat.length; i++) heat[i] += f.heat[i];
             for (int i = 0; i < 3; i++) {
@@ -232,13 +236,31 @@ public final class Profile {
             } else s[AIM] = -1;
             n[AIM] = swings; k[AIM] = 80;
             if (hits >= 5) {
-                // 1.3.3-beta.17: anywhere from 2.5 to 3 blocks is good spacing; 3-block hits only add a little,
-                // since nobody lands them every hit. Swinging out of range and hitting from too close cost more.
+                // Distance (1.3.3-beta.17): anywhere from 2.5 to 3 blocks is good; swinging out of range costs.
                 double r = reach();
                 double near = r >= 2.5 ? 1 : lin(r, 1.8, 2.5);
                 double tb = lin(three / (double) hits, 0, 0.25);
                 double ok = 1 - lin(over / (double) Math.max(1, swings), 0, 0.15);
-                s[SPACING] = pct(near * 0.5 + ok * 0.35 + tb * 0.15);
+                double dist = near * 0.5 + ok * 0.35 + tb * 0.15;
+                // First hits are what good spacing wins you, so they count toward it too (1.3.4-beta.1)
+                boolean hasFirst = firstTotal >= 4;
+                double first = hasFirst ? lin(firstWon / (double) firstTotal, 0.4, 1.0) : 0;
+                // Fights from before tap tracking: first hits and distance only
+                double old = hasFirst ? first * 0.5 + dist * 0.5 : dist;
+                double score = old;
+                if (tapHits > 0) {
+                    // 1.3.4-beta.1: spacing is mostly your W-taps and S-taps after each hit
+                    double rate = lin(taps / (double) tapHits, 0.15, 0.75);
+                    double timing = taps == 0 ? 0 : lin(tapsOnTime / (double) taps, 0.2, 0.85);
+                    double keep = taps == 0 ? 0 : lin(tapsKept / (double) taps, 0.35, 0.85);
+                    double room = 1 - lin(crowded / (double) tapHits, 0.1, 0.5);
+                    double tap = rate * 0.3 + timing * 0.25 + keep * 0.25 + room * 0.2;
+                    double now = hasFirst ? tap * 0.65 + first * 0.2 + dist * 0.15 : tap * 0.8 + dist * 0.2;
+                    // blend in as tap data builds up, so old fights don't swing it on a handful of new hits
+                    double w = Math.min(1, tapHits / 60.0);
+                    score = now * w + old * (1 - w);
+                }
+                s[SPACING] = pct(score);
             } else s[SPACING] = -1;
             n[SPACING] = hits; k[SPACING] = 60;
             s[COMBOS] = fights == 0 ? -1 : pct(lin(comboSum / (double) fights, 1.5, 9));
