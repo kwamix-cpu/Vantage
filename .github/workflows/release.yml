@@ -1,7 +1,8 @@
 # Publishes the mod jar as a GitHub release. Runs only when started by hand
 # (Actions > release > Run workflow); pushes to main never release.
 # - A new mod_version in gradle.properties makes a new release, tagged v<version>. Its notes come from
-#   .github/release-notes/v<version>.md when that file exists, otherwise a list of the merged changes.
+#   .github/release-notes/v<version>.md when that file exists, otherwise a list of the merged changes
+#   (just the changes, no "by @user in #PR" and no New Contributors section).
 # - Every Minecraft version under versions/ is built and its jar attached to the same release
 #   (or only the ones named in the "mc" input, e.g. to add one version's jar to an existing release).
 # - Running it again with the same version replaces the jars on that version's release.
@@ -67,21 +68,18 @@ jobs:
             echo "Updated the jars on $TAG"
           else
             notes=".github/release-notes/$TAG.md"
-            if [ -f "$notes" ]; then
-              # hand-written notes for this version: plain lines, no PR list
-              gh release create "$TAG" dist/*.jar \
-                --target "$GITHUB_SHA" \
-                --title "Vantage $VERSION for Minecraft $MCS" \
-                --notes-file "$notes"
-            else
-              gh release create "$TAG" dist/*.jar \
-                --target "$GITHUB_SHA" \
-                --title "Vantage $VERSION for Minecraft $MCS" \
-                --generate-notes
-              # plain list of changes: drop the "by @user in <PR link>" GitHub adds to each line
-              gh release view "$TAG" --json body -q .body \
-                | sed -E 's# by @[^ ]+ in https://github\.com/[^ ]+/pull/[0-9]+$##' > notes.md
-              gh release edit "$TAG" --notes-file notes.md
+            if [ ! -f "$notes" ]; then
+              # GitHub's generated notes, without "by @user in <PR link>" on each line
+              # and without the New Contributors section
+              notes=notes.md
+              gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+                -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" --jq .body \
+                | sed -E -e 's# by @[^ ]+ in https://github\.com/[^ ]+/pull/[0-9]+[[:space:]]*$##' \
+                         -e '/^## New Contributors/,/^[[:space:]]*$/d' > "$notes"
             fi
+            gh release create "$TAG" dist/*.jar \
+              --target "$GITHUB_SHA" \
+              --title "Vantage $VERSION for Minecraft $MCS" \
+              --notes-file "$notes"
             echo "Released $TAG"
           fi
