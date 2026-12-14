@@ -10,7 +10,11 @@ import vantage.ui.Theme;
  */
 abstract class InfoLine extends HudModule {
     InfoLine(String id, String name, String description, int anchor, int offY) {
-        super(id, name, description, false, anchor, -6, offY, true, 0);
+        this(id, name, description, anchor, -6, offY);
+    }
+
+    InfoLine(String id, String name, String description, int anchor, int offX, int offY) {
+        super(id, name, description, false, anchor, offX, offY, true, 0);
     }
 
     /** The grey part in front, or "" for none. */

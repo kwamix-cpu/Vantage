@@ -115,4 +115,12 @@ public final class Mc {
 
     /** Ticks since the world began on its day clock (24000 a day), as you see it. */
     public static long dayTime(net.minecraft.client.multiplayer.ClientLevel level) { return level.getDefaultClockTime(); }
+
+    /** Minecraft's Options screen, returning to {@code parent}. */
+    public static Screen optionsScreen(Screen parent) { return new net.minecraft.client.gui.screens.options.OptionsScreen(parent, Minecraft.getInstance().options, false); }
+
+    public static String minecraftVersion() {
+        return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft")
+                .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("?");
+    }
 }

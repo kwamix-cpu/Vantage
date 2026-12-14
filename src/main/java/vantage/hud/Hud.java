@@ -36,9 +36,11 @@ public final class Hud {
     public static final ServerHud SERVER = new ServerHud();
     public static final PlayTime PLAYTIME = new PlayTime();
     public static final SprintStatus SPRINT = new SprintStatus();
+    // 1.3.4-beta.7: from Vantage Client
+    public static final WatermarkHud WATERMARK = new WatermarkHud();
 
     public static final List<HudModule> MODULES = List.of(PANEL, HIT, COMBO, DIRECTION, REACH, CPS, HITREG, SUMMARY, COACH, HITMAP, AIMANGLE, PROFILE, KEYS, ARMOR, EFFECTS, FPS,
-            COORDS, SPEED, CLOCK, DAY, MEMORY, SERVER, PLAYTIME, SPRINT);
+            COORDS, SPEED, CLOCK, DAY, MEMORY, SERVER, PLAYTIME, SPRINT, WATERMARK);
 
     private Hud() {}
 

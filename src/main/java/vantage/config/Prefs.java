@@ -57,6 +57,8 @@ public final class Prefs {
                 2, "Auto", "1", "2", "3", "4");
         public static final BoolOption ROUNDED = new BoolOption("app.rounded", "Rounded corners",
                 "Round the corners of menus, buttons and HUD panels", true);
+        public static final BoolOption TITLE_MENU = new BoolOption("app.titleMenu", "Custom main menu",
+                "Replace Minecraft's title screen with Vantage's menu. Its Vanilla menu button still opens the normal one.", true);
         public static final IntOption RADIUS = new IntOption("app.radius", "Corner radius",
                 "How round the corners are when Rounded corners is on", 6, 2, 8, 1, v -> v + " px");
     }
