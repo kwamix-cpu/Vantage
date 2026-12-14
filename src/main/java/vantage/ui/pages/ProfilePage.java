@@ -118,8 +118,8 @@ public final class ProfilePage extends Page {
                 + Profile.tierTable() + "); arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them, "
                 + "and scores from only a few fights are pulled toward the middle until there's enough to go on."));
         sl.add(Widgets.option(vantage.hud.Hud.PROFILE.enabled));
-        sl.add(new Widgets.ActionRow("Start ranking over", confirmReset ? "Sure? Your saved rank points go, and your saved fights are ranked again from placements"
-                : "Rank your saved fights again from scratch, starting with placements", confirmReset ? "Sure?" : "Reset", false, () -> {
+        sl.add(new Widgets.ActionRow("Start ranking over", confirmReset ? "Sure? Every rank goes back to placements, and only fights from now on count"
+                : "A fresh start: every rank goes back to placements on your next fights", confirmReset ? "Sure?" : "Reset", false, () -> {
             if (!confirmReset) { confirmReset = true; s.requestRebuild(); return; }
             confirmReset = false;
             Rank.reset();
@@ -330,11 +330,12 @@ public final class ProfilePage extends Page {
     }
 
     /** How ranks work, for the notes under them. */
-    static final String RANK_NOTE = "Rank works like Valorant's: each tier has 100 rank points (RR). A win gives about 10 to 30 and a loss "
-            + "takes about 4 to 18, depending on how you played that fight (its score and how close it was) and, in every kit but Sword, on your hidden MMR: if you play above your rank, "
-            + "wins give more and losses take less until your rank catches up. 100 ranks you up; dropping below 0 ranks you down, but a loss "
-            + "from above 0 stops at 0 first. Only wins and losses count: fights with no result and free hits (AFK, never fought back) don't. "
-            + "Your first " + Rank.PLACEMENTS + " counted fights in a kit are placements. Skill is the stat-based tier from your skill grades.";
+    static final String RANK_NOTE = "Rank works like Valorant's: each tier has 100 rank points (RR). A win gives about 20 and a loss takes "
+            + "about 20 (10 to 30), nudged by your hidden MMR: win streaks lift it above your rank, so your wins pay more and losses cost less "
+            + "until your rank catches up; losing streaks do the opposite. How you played doesn't change RR, that's what Skill is for. "
+            + "100 ranks you up; dropping below 0 ranks you down, but a loss from above 0 stops at 0 first. HT1 tops out at 100. "
+            + "Only wins and losses count: fights with no result and free hits (AFK, never fought back) don't. "
+            + "Your first " + Rank.PLACEMENTS + " counted fights in a kit are placements, placed by how many you win.";
 
     /** A tier's colour: one colour per pair of tiers (tier 5 red, 4 amber, 3 accent, 2 and 1 green), so a tier never changes colour. */
     public static int gradeColor(int score) { return tierColor(Profile.tierIndex(score)); }
@@ -391,9 +392,8 @@ public final class ProfilePage extends Page {
 
         @Override public String tooltip(Ctx c) {
             return RANK_NOTE + "\n" + r.played + " ranked fights: " + r.wins + "W " + r.losses + "L"
-                    + (!r.hasMmr() ? "\nNo hidden MMR here: points come from the result and how you played."
-                    : r.mmrLean() > 0 ? "\nYour hidden MMR is above your rank: wins give more RR and losses take less."
-                    : r.mmrLean() < 0 ? "\nYour hidden MMR is below your rank: wins give less RR." : "\nYour hidden MMR is around your rank.")
+                    + (r.mmrLean() > 0 ? "\nYour hidden MMR is above your rank: wins give more RR and losses take less."
+                    : r.mmrLean() < 0 ? "\nYour hidden MMR is below your rank: wins give less RR and losses take more." : "\nYour hidden MMR is around your rank.")
                     + "\nSkill is the stat-based tier from your skill grades.";
         }
     }
