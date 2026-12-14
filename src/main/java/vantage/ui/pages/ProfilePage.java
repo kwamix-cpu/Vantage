@@ -178,6 +178,7 @@ public final class ProfilePage extends Page {
         }
         String[] sword = new String[]{
                 "Accuracy", Theme.pct(all.hits, all.swings),
+                "Crosshair on them", all.trackTicks == 0 ? "-" : Theme.pct(all.trackOn, all.trackTicks),
                 "Hits / taken", all.hits + " / " + all.taken,
                 "Avg reach", all.hits == 0 ? "-" : String.format("%.2f", all.reach()),
                 "CPS", all.cps() <= 0 ? "-" : String.format("%.1f", all.cps()),

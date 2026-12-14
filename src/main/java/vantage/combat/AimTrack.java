@@ -120,6 +120,19 @@ public final class AimTrack {
         return d;
     }
 
+    /**
+     * Whether your crosshair is on their hitbox right now: your look ray from your eyes goes through their box,
+     * the same box the game's own hit check uses. Distance isn't checked here, so tracking counts even a step
+     * outside reach.
+     */
+    public static boolean onBox(Player self, Entity target) {
+        net.minecraft.world.phys.Vec3 eye = self.getEyePosition();
+        net.minecraft.world.phys.AABB box = target.getBoundingBox();
+        if (box.contains(eye)) return true;
+        net.minecraft.world.phys.Vec3 end = eye.add(self.getViewVector(1f).scale(16));
+        return box.clip(eye, end).isPresent();
+    }
+
     /** Records a swing against this target: a hit, or a miss while they were the one you were fighting. */
     public static void swing(Player self, Entity target, boolean hit) {
         if (self == null || target == null || target.isRemoved()) return;

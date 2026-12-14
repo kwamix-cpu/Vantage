@@ -25,6 +25,8 @@ public final class FightRecord {
     public int sweeps;                   // sweep hits: charged sword hits from the ground, no sprint, no crit (1.3.3-beta.18 on)
     // 1.3.4-beta.1: W-taps and S-taps after your hits (Taps); 0 in older fights (tapHits 0 = not tracked)
     public int tapHits, taps, wTaps, sTaps, tapsOnTime, tapsKept, crowded;
+    // 1.3.4-beta.4: ticks you were fighting them in range, and ticks your crosshair was on their hitbox (0 = not tracked)
+    public int trackTicks, trackOn;
     public double missReachAvg, missReachMax;
     public int overReach;
     // the opponent's reach on hits they landed on you, ping-corrected (OppReach); 0 in fights before 1.3
