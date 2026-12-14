@@ -10,7 +10,7 @@
     "sources": "https://github.com/kwamix-cpu/vantage",
     "issues": "https://github.com/kwamix-cpu/vantage/issues"
   },
-  "license": "MIT",
+  "license": "LicenseRef-All-Rights-Reserved",
   "icon": "assets/vantage/icon.png",
   "environment": "client",
   "entrypoints": {
