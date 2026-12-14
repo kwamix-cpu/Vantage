@@ -40,6 +40,7 @@ public final class ProfileHud extends HudModule {
         java.util.Arrays.fill(SAMPLE, -1);
         System.arraycopy(new int[]{74, 81, 77, 63, 52, 88, 59, 46, 70, 66, 83, 72}, 0, SAMPLE, 0, 12);
         SAMPLE[Profile.DAMAGE] = 61;
+        for (int i = Profile.TRACKING; i < SAMPLE.length; i++) SAMPLE[i] = 48 + (i * 37) % 45;
     }
 
     /** The numbers drawn, worked out from the saved fights about once a second (not every frame). */

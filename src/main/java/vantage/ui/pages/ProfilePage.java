@@ -197,7 +197,7 @@ public final class ProfilePage extends Page {
     /**
      * The groups (1.3.5-beta.12): a title, then label/value pairs. Results first, then one group for each skill the
      * kit is graded on, in the kit's own order, with everything tracked for it. Never anything about the opponent,
-     * and nothing for the ungraded skills (sprint hits, crits, trading, damage trade, defence, knockback).
+     * and nothing for the ungraded skills (sprint hits, crits, trading, damage trade, defence, knockback, first hits, pot speed, armour). The finer skills show under their main skill.
      */
     private static List<String[]> groups(CoachMode kit, Profile.Sums a) {
         List<String[]> out = new ArrayList<>();
@@ -211,7 +211,8 @@ public final class ProfilePage extends Page {
         if (kit != null && kit.has(CoachMode.Flag.PEARL)) { res.add("Pearls / fight"); res.add(per(a.pearls, a.fights)); }
         out.add(res.toArray(new String[0]));
         java.util.Set<Integer> done = new java.util.HashSet<>();
-        for (int i : Profile.visible(kit)) {
+        for (int skill : Profile.visible(kit)) {
+            int i = Profile.parent(skill);
             if (!done.add(i)) continue;
             String[] g = group(i, a, done);
             if (g != null) out.add(g);
@@ -232,6 +233,7 @@ public final class ProfilePage extends Page {
                     "Swings that hit", Theme.pct(a.hits, a.swings),
                     "Crosshair on them", a.trackTicks == 0 ? "-" : Theme.pct(a.trackOn, a.trackTicks),
                     "Clicks per second", a.cps() <= 0 ? "-" : String.format("%.1f", a.cps()),
+                    "Hit charge (avg)", a.dmgHits == 0 ? "-" : Math.round(a.chargeSum / (double) a.dmgHits) + "%",
                     "Time between swings", a.intervalFights == 0 ? "-" : Math.round(a.intervalSum / (double) a.intervalFights) + " ms",
                     "Swings / fight", per(a.swings, a.fights)};
             case Profile.SPACING -> new String[]{"Spacing",
@@ -260,6 +262,7 @@ public final class ProfilePage extends Page {
                     "Disables", of(a.disables, Math.max(a.disables, a.disableChances)),
                     "Followed up", of(a.disableFollow, a.disables),
                     "Sword hits into their shield", String.valueOf(a.swordIntoShield),
+                    "Hits inside their shield delay", String.valueOf(a.delayPunish),
                     "Axe to sword swap", ms(a.swapMsSum, a.swapN)};
             case Profile.UTILITY -> new String[]{"Utility",
                     "Webs, lava and water placed", String.valueOf(a.utilPlaced),
