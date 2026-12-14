@@ -329,6 +329,8 @@ public final class Prefs {
                 "Hide the names above players and mobs", false);
         public static final BoolOption ROLE_BADGES = new BoolOption("tweaks.roleBadges", "Vantage badges",
                 "The Vantage logo next to the names of Vantage players, coloured by their role", true);
+        public static final BoolOption CHECK_IN = new BoolOption("tweaks.checkIn", "Show others you use Vantage",
+                "Check in with the Vantage server (your Minecraft UUID only) so Vantage players see each other's logo", true);
         public static final BoolOption NICK_HIDER = new BoolOption("tweaks.nickHider", "Nick hider",
                 "Show a nick in place of your name everywhere on your screen. Only you see it", false);
         public static final TextOption NICK = new TextOption("tweaks.nick", "Your nick",

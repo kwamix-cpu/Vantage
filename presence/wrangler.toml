@@ -1,0 +1,14 @@
+# Vantage check-in server: tells Vantage clients which players they can see also run Vantage.
+# Deploy with: npx wrangler deploy   (see DEPLOY.md)
+name = "vantage-presence"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[durable_objects.bindings]]
+name = "PRESENCE"
+class_name = "Presence"
+
+# Free plan: Durable Objects must use the SQLite backend. Nothing is written to storage; who's online lives in memory.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Presence"]

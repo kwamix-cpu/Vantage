@@ -32,7 +32,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * The Vantage logo next to a player's nametag, coloured by their role. Roles are handed out by in-game name in
  * roles.json on the main branch of the Vantage repo, so only whoever controls the repo can give anyone a colour.
- * You always see your own badge (grey unless you're listed); anyone listed shows their colour to every Vantage user.
+ * You always see your own badge (grey unless you're listed); anyone listed shows their colour to every Vantage user,
+ * and other Vantage players show grey once they check in with the server (see {@link Presence}).
  */
 public final class Roles {
     private Roles() {}
@@ -62,9 +63,14 @@ public final class Roles {
 
     /** Lower-case in-game name to role. Swapped whole, so the render thread never sees half a list. */
     private static volatile Map<String, Role> byName = Map.of();
+    /** The check-in server's address ("presence" in roles.json), or null for none. */
+    private static volatile String presence;
+
+    public static String presenceUrl() { return presence; }
 
     public static void init() {
-        byName = parse(bundled());
+        load(bundled());
+        Presence.init();
         ScheduledExecutorService ex = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "Vantage roles");
             t.setDaemon(true);
@@ -78,7 +84,8 @@ public final class Roles {
         Role r = byName.get(p.getName().getString().toLowerCase(Locale.ROOT));
         if (r != null) return r;
         Minecraft mc = Minecraft.getInstance();
-        return mc.player != null && p.getUUID().equals(mc.player.getUUID()) ? Role.MEMBER : null;
+        if (mc.player != null && p.getUUID().equals(mc.player.getUUID())) return Role.MEMBER;
+        return Presence.isOnline(p.getUUID()) ? Role.MEMBER : null;
     }
 
     /** The nametag with the logo in front, or the nametag as it was. */
@@ -96,7 +103,7 @@ public final class Roles {
             HttpRequest req = HttpRequest.newBuilder(URI.create(URL)).timeout(Duration.ofSeconds(15))
                     .header("User-Agent", "Vantage").GET().build();
             HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
-            if (res.statusCode() == 200) byName = parse(JsonParser.parseString(res.body()));
+            if (res.statusCode() == 200) load(JsonParser.parseString(res.body()));
         } catch (Throwable t) {
             Vantage.LOG.debug("couldn't fetch Vantage roles, keeping the last list", t);
         }
@@ -109,6 +116,17 @@ public final class Roles {
             Vantage.LOG.debug("couldn't read the bundled roles", t);
         }
         return new JsonObject();
+    }
+
+    private static void load(JsonElement json) {
+        byName = parse(json);
+        String p = null;
+        if (json != null && json.isJsonObject() && json.getAsJsonObject().get("presence") instanceof JsonElement e
+                && e.isJsonPrimitive()) {
+            String s = e.getAsString().trim();
+            if (s.startsWith("https://")) p = s;
+        }
+        presence = p;
     }
 
     /** { "owner": ["Name"], "dev": [...], ... }. A name in two lists keeps the higher role. */
