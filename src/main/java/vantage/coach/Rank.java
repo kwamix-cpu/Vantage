@@ -18,7 +18,7 @@ import java.util.Map;
 
 /**
  * Ranked tiers that work like Valorant's (1.3.5): each tier (LT5 to HT1) has 0-100 rank points (RR). A win gains
- * about 10-30 RR and a loss costs about 5-30, depending on how well you played that fight for your rank (its fight
+ * about 10-30 RR and a loss costs about 4-18 (20 at most), depending on how well you played that fight for your rank (its fight
  * score against the score your tier stands for) and on your hidden MMR: when your MMR is above your rank, wins give
  * more and losses take less, and the other way round. At 100 you rank up and the rest carries over; below 0 you
  * rank down, but a loss from above 0 stops at 0 first. Only fights that end in a win or a loss count; fights with
@@ -279,13 +279,19 @@ public final class Rank {
     }
 
     /**
-     * Points for a fight: win +10..+30, loss -5..-30 from how you played, then scaled by your hidden MMR against
-     * your rank (up to half more or half less): win 5..45, loss 3..45.
+     * Points for a fight. A win gives +10..+30 from how you played, scaled by your hidden MMR against your rank (half
+     * as much up to half more): 5..45. Losses were softened in 1.3.5-beta.3: -4..-18 from how you played (a loss
+     * is judged a little kinder, since losing drags a fight's score down anyway), and the MMR can only add a fifth
+     * more when it's below your rank, or take up to half off when it's above: 2..20.
      */
     static int points(int result, double perf, int mmrGap) {
         double lean = Math.max(-0.5, Math.min(0.5, mmrGap / 200.0));
         if (result == FightRecord.WIN) return (int) Math.max(5, Math.min(45, Math.round((10 + 20 * perf) * (1 + lean))));
-        if (result == FightRecord.LOSS) return -(int) Math.max(3, Math.min(45, Math.round((5 + 25 * (1 - perf)) * (1 - lean))));
+        if (result == FightRecord.LOSS) {
+            double kind = Math.min(1, perf + 0.25);
+            double base = 4 + 14 * (1 - kind);
+            return -(int) Math.max(2, Math.min(20, Math.round(base * (1 - Math.max(-0.2, lean)))));
+        }
         return 0;
     }
 
