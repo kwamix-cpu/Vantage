@@ -169,56 +169,69 @@ public final class ProfilePage extends Page {
         }
 
         l.card("Numbers", kitName);
-        l.add(new Widgets.StatGrid("Totals", () -> totals(kit, all)).cols(wide ? 5 : 3));
+        numbers(l, wide, kit, all);
         l.end();
 
         if (kit == null && !wide) byKit(s, l, modes);
     }
 
     /**
-     * The Totals grid: the kit's own numbers first (pots, shield, crystals, mace...), from the same sums as its
-     * skills, then the general ones. Kits without sword fighting (Crystal) leave the sword numbers out.
+     * The Numbers card (1.3.5-beta.9): your own numbers only, in small groups that match the graded skills, side by
+     * side (three columns when wide, two otherwise). Nothing about the opponent.
      */
-    private static String[] totals(CoachMode kit, Profile.Sums all) {
-        List<String> out = new ArrayList<>();
-        out.add("Record");
-        out.add(record(all));
-        out.add("Win rate");
-        out.add(all.wins + all.losses == 0 ? "-" : Theme.pct(all.wins, all.wins + all.losses));
-        out.addAll(Profile.kitTotals(kit, all));
-        if (!Profile.swordNumbers(kit)) {
-            out.addAll(List.of(
-                    "Avg fight", all.fights == 0 ? "-" : String.format("%.0f s", all.durationMs / 1000.0 / all.fights)));
-            return out.toArray(new String[0]);
+    private static void numbers(Layout l, boolean wide, CoachMode kit, Profile.Sums all) {
+        List<String[]> groups = groups(kit, all);
+        int n = wide ? 3 : l.fullWidth() >= 360 ? 2 : 1;
+        for (int i = 0; i < groups.size(); i += n) {
+            Widget[] row = new Widget[n];
+            for (int k = 0; k < n; k++) {
+                if (i + k >= groups.size()) { row[k] = new Layout.Spacer(16); continue; }
+                String[] g = groups.get(i + k);
+                String[] cells = java.util.Arrays.copyOfRange(g, 1, g.length);
+                row[k] = new Widgets.StatGrid(g[0], () -> cells).cols(2);
+            }
+            if (n == 1) l.add(row[0]); else l.row(row);
         }
-        // 1.3.5-beta.8: only the numbers behind the graded skills (Aim, Spacing, Combos, Jump resets, Gamesense),
-        // grouped in that order; "Accuracy" is "Hit accuracy" so it isn't read as a win rate
-        String[] sword = new String[]{
-                // Aim
-                "Hit accuracy", Theme.pct(all.hits, all.swings),
+    }
+
+    /** The groups: a title, then label/value pairs. */
+    private static List<String[]> groups(CoachMode kit, Profile.Sums all) {
+        List<String[]> out = new ArrayList<>();
+        int played = all.wins + all.losses;
+        out.add(new String[]{"Results",
+                "Wins / losses", all.wins + " / " + all.losses,
+                "Win rate", played == 0 ? "-" : Theme.pct(all.wins, played),
+                "No result", String.valueOf(all.fights - played),
+                "Avg fight", all.fights == 0 ? "-" : String.format("%.0f s", all.durationMs / 1000.0 / all.fights)});
+        List<String> kt = Profile.kitTotals(kit, all);
+        if (!kt.isEmpty()) {
+            List<String> g = new ArrayList<>();
+            g.add((kit == null ? "Kit" : kit.label) + " numbers");
+            g.addAll(kt);
+            out.add(g.toArray(new String[0]));
+        }
+        if (!Profile.swordNumbers(kit)) return out;
+        out.add(new String[]{"Aim",
+                "Swings that hit", Theme.pct(all.hits, all.swings),
                 "Crosshair on them", all.trackTicks == 0 ? "-" : Theme.pct(all.trackOn, all.trackTicks),
-                "CPS", all.cps() <= 0 ? "-" : String.format("%.1f", all.cps()),
-                // Spacing
-                "Avg reach", all.hits == 0 ? "-" : String.format("%.2f", all.reach()),
-                "W-taps / S-taps", all.tapHits == 0 ? "-" : all.wTaps + " / " + all.sTaps + " (" + Theme.pct(all.taps, all.tapHits) + " of hits)",
+                "Clicks per second", all.cps() <= 0 ? "-" : String.format("%.1f", all.cps())});
+        out.add(new String[]{"Spacing",
+                "Avg hit distance", all.hits == 0 ? "-" : String.format("%.2f blocks", all.reach()),
+                "Hits you tapped after", all.tapHits == 0 ? "-" : Theme.pct(all.taps, all.tapHits),
                 "Taps on time", all.taps == 0 ? "-" : Theme.pct(all.tapsOnTime, all.taps),
-                "Taps that kept it", all.taps == 0 ? "-" : Theme.pct(all.tapsKept, all.taps),
-                // Combos
-                "Best combo / fight", all.fights == 0 ? "-" : String.format("%.1f", all.comboSum / (double) all.fights),
-                "Hits in a row", all.runs == 0 ? "-" : String.format("%.1f avg", all.runHits / (double) all.runs),
-                "Hits in 3+ runs", all.runHits == 0 ? "-" : Theme.pct(all.longRunHits, all.runHits),
-                // Jump resets
-                "Jump resets", all.resetsTried == 0 ? "-" : all.resetsOk + "/" + all.resetsTried + " on time",
-                "Reset rate", Theme.pct(all.resetsTried, all.taken),
-                "Reset timing", all.resetMsN == 0 ? "-" : Math.round(all.resetMsSum / (double) all.resetMsN) + " ms off",
-                // Gamesense
+                "Taps that kept the trade", all.taps == 0 ? "-" : Theme.pct(all.tapsKept, all.taps)});
+        out.add(new String[]{"Combos",
+                "Best combo (avg)", all.fights == 0 ? "-" : String.format("%.1f hits", all.comboSum / (double) all.fights),
+                "Hits in a row (avg)", all.runs == 0 ? "-" : String.format("%.1f", all.runHits / (double) all.runs),
+                "Hits in 3+ hit combos", all.runHits == 0 ? "-" : Theme.pct(all.longRunHits, all.runHits)});
+        out.add(new String[]{"Jump resets",
+                "Hits you reset", Theme.pct(all.resetsTried, all.taken),
+                "Resets on time", all.resetsTried == 0 ? "-" : Theme.pct(all.resetsOk, all.resetsTried),
+                "Timing off by (avg)", all.resetMsN == 0 ? "-" : Math.round(all.resetMsSum / (double) all.resetMsN) + " ms"});
+        out.add(new String[]{"Gamesense",
                 "Deflects", String.valueOf(all.deflects),
-                "Coach tips followed", all.tipsFollowed + all.tipsIgnored == 0 ? "-" : all.tipsFollowed + "/" + (all.tipsFollowed + all.tipsIgnored),
-                // the fights
-                "Avg fight", all.fights == 0 ? "-" : String.format("%.0f s", all.durationMs / 1000.0 / all.fights),
-                "Their reach", all.oppReachN == 0 ? "-" : String.format("%.2f", all.oppReachW / all.oppReachN)};
-        out.addAll(List.of(sword));
-        return out.toArray(new String[0]);
+                "Coach tips followed", all.tipsFollowed + all.tipsIgnored == 0 ? "-" : Theme.pct(all.tipsFollowed, all.tipsFollowed + all.tipsIgnored)});
+        return out;
     }
 
     /** A kit's name short enough for a skill row. */
