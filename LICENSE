@@ -1,21 +1,90 @@
-MIT License
+Vantage License (All Rights Reserved)
 
-Copyright (c) 2026 KwamiX
+Copyright (c) 2026 KwamiX. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This license applies to Vantage from the version that first includes this file
+onwards. "Vantage" means this repository and everything in it, including the
+source code, compiled builds, textures, icons, sounds, translations, user
+interface designs, documentation and the Vantage name and branding, except for
+the third-party material described in section 5.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Vantage is source-available, not open source. The source code is published so
+that people can read it and check what the mod does. Publishing it does not give
+anyone the right to reuse it.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+1. What you may do
+
+   a. View and read the source code, for example on GitHub.
+   b. Download official builds of Vantage from KwamiX's official release pages
+      (such as the GitHub releases of this repository) and use them on your own
+      computer for personal play.
+   c. Build the source code on your own computer only to check that it matches
+      an official build, as long as you do not share the result.
+   d. Link to the official repository and official release pages.
+   e. Make videos, streams or screenshots that show Vantage being used.
+
+2. What you may not do
+
+   Unless KwamiX has given you written permission first, you may not:
+
+   a. Copy, reupload, mirror, redistribute, sell, rent, sublicense or otherwise
+      share Vantage or any part of it, in source or compiled form, including on
+      mod sites, launchers, modpacks or file hosts.
+   b. Modify Vantage, or make, publish or share any modified version, fork,
+      port, translation or derivative work of it. A GitHub fork that only exists
+      so you can open a pull request to this repository is allowed, as long as
+      it is not used for anything else.
+   c. Copy any of Vantage's code, assets or designs into another project, mod,
+      client or program, in whole or in part, whether or not it is renamed or
+      rewritten line by line.
+   d. Recreate Vantage or a substantially similar product by using its source
+      code, assets or designs as a reference, or present any version of Vantage
+      as your own work.
+   e. Remove or change this license, the copyright notice, or the credits in
+      Vantage.
+   f. Use the Vantage name, logo or branding for any other project.
+   g. Use Vantage's source code or assets to train or tune a machine learning
+      or AI model.
+
+3. Contributions
+
+   If you send a contribution (such as a pull request) to this repository, you
+   agree that KwamiX may use, change and release it as part of Vantage under
+   this license or any other license KwamiX chooses.
+
+4. Ownership
+
+   Vantage is licensed, not sold. KwamiX keeps all copyright and other rights in
+   Vantage. Any right not clearly given in this license is kept by KwamiX.
+
+5. Third-party material
+
+   Some parts of Vantage are adapted from other projects that were released
+   under their own licenses (such as the MIT License). Those parts, and the
+   rights their own licenses give you, are listed in THIRD_PARTY_NOTICES.md.
+   This license does not limit the rights their licenses give you in their
+   original code, and it does not give you any rights in KwamiX's own code or
+   assets around them.
+
+6. Ending this license
+
+   If you break any of these terms, your permission to use Vantage ends right
+   away, and you must stop using it and delete any copies you have.
+
+7. No warranty
+
+   VANTAGE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH VANTAGE OR THE USE OR OTHER DEALINGS IN IT.
+
+8. Earlier versions
+
+   Versions of Vantage released before this license was added were released
+   under the MIT License, and anyone who received those versions keeps the
+   rights the MIT License gave them for those versions only.
+
+For permission to do anything this license does not allow, contact KwamiX
+through https://github.com/kwamix-cpu.
