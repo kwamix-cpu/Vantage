@@ -75,6 +75,8 @@ public final class FightSummary extends HudModule {
         try {
             vantage.coach.CoachMode kit = vantage.coach.Profile.kitOf(r);
             if (kit == null) return "";
+            if (vantage.coach.Profile.freeHit(r)) return "Free hit, not ranked";
+            if (r.result != FightRecord.WIN && r.result != FightRecord.LOSS) return "Not ranked";
             vantage.coach.Rank.Change c = vantage.coach.Rank.changeFor(r.start, kit);
             if (c == null) return "";
             if (c.move == 2 || c.placement > 0) return vantage.coach.Rank.changeText(c);

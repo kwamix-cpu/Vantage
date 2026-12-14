@@ -17,12 +17,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Ranked tiers that work like Valorant's visible rank (1.3.5): each tier (LT5 to HT1) has 0-100 rank points (RR).
- * A win gains 10-30 RR and a loss costs 5-30, depending on how well you played that fight for your rank (its
- * fight score against the score your tier stands for). At 100 you rank up and the rest carries over; below 0 you
- * rank down, but a loss from above 0 stops at 0 first. A fight with no result is a draw: -5 to +5. Your first
- * {@link #PLACEMENTS} fights in a kit (and overall) are placements, which put you in a tier from how you played them.
- * There is no hidden MMR: what you see is all there is.
+ * Ranked tiers that work like Valorant's (1.3.5): each tier (LT5 to HT1) has 0-100 rank points (RR). A win gains
+ * about 10-30 RR and a loss costs about 5-30, depending on how well you played that fight for your rank (its fight
+ * score against the score your tier stands for) and on your hidden MMR: when your MMR is above your rank, wins give
+ * more and losses take less, and the other way round. At 100 you rank up and the rest carries over; below 0 you
+ * rank down, but a loss from above 0 stops at 0 first. Only fights that end in a win or a loss count; fights with
+ * no result, and free hits (you were AFK or never fought back), don't. Your first {@link #PLACEMENTS} counted
+ * fights in a kit (and overall) are placements, which put you in a tier from how you played them.
  *
  * <p>Every fight's result and score go into a ledger (config/vantage/rank.json) that outlives the 300 kept fights,
  * so your points are saved and don't change when old fights are deleted. The ranks are the ledger played back in
@@ -45,6 +46,8 @@ public final class Rank {
         String mode;
         int result;
         int score;
+        /** A free hit: you were AFK or never fought back. Doesn't count. */
+        boolean free;
     }
 
     private static final class SaveFile {
@@ -78,10 +81,22 @@ public final class Rank {
         /** Placement fights played so far. */
         public int placed;
         public int peakTier = -1, peakRr;
+        /** Hidden MMR, on the same scale as {@link #position()} (100 per tier). */
+        int mmr;
         final List<Change> history = new ArrayList<>();
         private int placeSum, placeWins, placeLosses;
 
         public boolean ranked() { return tier >= 0; }
+
+        /** Where the rank sits on one scale: 100 per tier plus the rank points. */
+        public int position() { return tier < 0 ? -1 : tier * 100 + rr; }
+
+        /** -1, 0 or 1: is your hidden MMR clearly below, around or above your rank? */
+        public int mmrLean() {
+            if (tier < 0) return 0;
+            int gap = mmr - position();
+            return gap >= 60 ? 1 : gap <= -60 ? -1 : 0;
+        }
 
         /** The latest change, or null. */
         public Change last() { return history.isEmpty() ? null : history.get(history.size() - 1); }
@@ -166,6 +181,7 @@ public final class Rank {
             e.mode = f.mode;
             e.result = f.result;
             e.score = safeScore(f);
+            e.free = Profile.freeHit(f);
             BY_START.put(e.start, e);
             // keep the ledger in time order (fights almost always arrive newest last)
             int i = LEDGER.size();
@@ -177,6 +193,8 @@ public final class Rank {
         boolean ch = false;
         if (e.result != f.result) { e.result = f.result; ch = true; }
         if (f.mode != null && !f.mode.equals(e.mode)) { e.mode = f.mode; ch = true; }
+        boolean free = Profile.freeHit(f);
+        if (free != e.free) { e.free = free; ch = true; }
         return ch;
     }
 
@@ -208,7 +226,7 @@ public final class Rank {
         SaveFile s = new SaveFile();
         for (Entry e : LEDGER) {
             Entry c = new Entry();
-            c.start = e.start; c.mode = e.mode; c.result = e.result; c.score = e.score;
+            c.start = e.start; c.mode = e.mode; c.result = e.result; c.score = e.score; c.free = e.free;
             s.fights.add(c);
         }
         Io.run(() -> {
@@ -230,6 +248,8 @@ public final class Rank {
         Ladder all = new Ladder();
         Map<CoachMode, Ladder> by = new EnumMap<>(CoachMode.class);
         for (Entry e : LEDGER) {
+            // only wins and losses count; fights with no result and free hits don't use a placement or move RR
+            if (e.result != FightRecord.WIN && e.result != FightRecord.LOSS || e.free) continue;
             apply(all, e);
             CoachMode m = mode(e.mode);
             if (m != null) apply(by.computeIfAbsent(m, k -> new Ladder()), e);
@@ -258,11 +278,29 @@ public final class Rank {
         return Math.max(0, Math.min(1, (d + 20) / 40.0));
     }
 
-    /** Points for a fight: win +10..+30, loss -5..-30, no result -5..+5, scaled by how you played. */
-    static int points(int result, double perf) {
-        if (result == FightRecord.WIN) return (int) Math.round(10 + 20 * perf);
-        if (result == FightRecord.LOSS) return -(int) Math.round(5 + 25 * (1 - perf));
-        return (int) Math.round(-5 + 10 * perf);
+    /**
+     * Points for a fight: win +10..+30, loss -5..-30 from how you played, then scaled by your hidden MMR against
+     * your rank (up to half more or half less): win 5..45, loss 3..45.
+     */
+    static int points(int result, double perf, int mmrGap) {
+        double lean = Math.max(-0.5, Math.min(0.5, mmrGap / 200.0));
+        if (result == FightRecord.WIN) return (int) Math.max(5, Math.min(45, Math.round((10 + 20 * perf) * (1 + lean))));
+        if (result == FightRecord.LOSS) return -(int) Math.max(3, Math.min(45, Math.round((5 + 25 * (1 - perf)) * (1 - lean))));
+        return 0;
+    }
+
+    /** Where one fight's score alone would put you, on the 100-per-tier scale. */
+    static int scorePosition(int score) {
+        int t = Profile.tierIndex(Math.max(0, score));
+        int lo = Profile.TIER_MIN[t], hi = t >= TOP ? 100 : Profile.TIER_MIN[t + 1];
+        return t * 100 + (int) Math.round(Math.max(0, Math.min(99, (score - lo) * 100.0 / Math.max(1, hi - lo))));
+    }
+
+    /** Moves the hidden MMR: toward where the fight's score puts you, plus a step for winning or losing. */
+    private static void moveMmr(Ladder l, Entry e) {
+        int target = e.score < 0 ? l.mmr : scorePosition(e.score);
+        double step = (target - l.mmr) * 0.15 + (e.result == FightRecord.WIN ? 15 : -15);
+        l.mmr = (int) Math.round(Math.max(0, Math.min(TOP * 100 + 300, l.mmr + step)));
     }
 
     private static void apply(Ladder l, Entry e) {
@@ -287,10 +325,13 @@ public final class Rank {
                 int rr = (int) Math.round((avg - lo) * 100.0 / (hi - lo));
                 l.tier = t;
                 l.rr = Math.max(0, Math.min(90, rr));
+                // the MMR starts where your placement fights put you, before the cap and win/loss nudge
+                l.mmr = scorePosition((int) Math.round(avg)) + (l.placeWins - l.placeLosses) * 15;
                 move = 2;
             }
         } else {
-            delta = points(e.result, performance(e.score, l.tier));
+            delta = points(e.result, performance(e.score, l.tier), l.mmr - l.position());
+            moveMmr(l, e);
             int was = l.rr;
             l.rr += delta;
             if (l.rr >= 100 && l.tier < TOP) {
@@ -350,7 +391,7 @@ public final class Rank {
     /** A made-up rank for HUD previews. */
     public static Ladder sample() {
         Ladder l = new Ladder();
-        l.tier = 5; l.rr = 64; l.played = 42; l.wins = 27; l.losses = 15; l.peakTier = 6; l.peakRr = 12;
+        l.tier = 5; l.rr = 64; l.mmr = 560; l.played = 42; l.wins = 27; l.losses = 15; l.peakTier = 6; l.peakRr = 12;
         l.history.add(new Change(0, 21, 5, 64, FightRecord.WIN, 0, 0));
         return l;
     }

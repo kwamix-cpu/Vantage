@@ -70,15 +70,17 @@ public final class Profile {
 
     /**
      * Skills that are tracked and coached but no longer graded in Tier Ranking (1.3.4-beta.13): Sprint hits,
-     * Knockback, Defence and First hits. Coaching tips about them still show, so {@link #applies} keeps them.
+     * Knockback, Defence and First hits; Damage trade, Trading, Crits, Armour and Pot speed too (1.3.5). Coaching tips
+     * about them still show, so {@link #applies} keeps them.
      */
-    private static final java.util.Set<Integer> UNGRADED = java.util.Set.of(SPRINT, KNOCKBACK, DEFENCE, FIRST);
+    private static final java.util.Set<Integer> UNGRADED = java.util.Set.of(SPRINT, KNOCKBACK, DEFENCE, FIRST,
+            DAMAGE, TRADING, CRITS, ARMOUR, POT_SPEED);
 
     /** Every skill that matters in a kit, graded or not: decides which coaching tips fit the kit. */
     private static int[] kitSkills(CoachMode kit) {
         if (kit == null) return SWORD_SKILLS;
         return switch (kit) {
-            case SWORD, BEDWARS -> SWORD_SKILLS;
+            case SWORD -> SWORD_SKILLS;
             case AXE -> new int[]{SHIELD, DISABLES, AIM, SPACING, CRITS, SPRINT, KNOCKBACK, TRADING, DEFENCE, FIRST, GAMESENSE, DAMAGE};
             case NETH_POT -> new int[]{POTTING, POT_SPEED, ARMOUR, AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, GAMESENSE, DAMAGE};
             case DIA_POT -> new int[]{POTTING, POT_SPEED, ARMOUR, AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, GAMESENSE, DAMAGE};
@@ -509,11 +511,24 @@ public final class Profile {
 
     private static int pct(double v) { return (int) Math.round(Math.max(0, Math.min(1, v)) * 100); }
 
-    /** Fights for a kit (null = all), newest first, as the store keeps them. */
+    /**
+     * A free hit (1.3.5): you were AFK or never fought back, so the fight says nothing about how you play. You
+     * landed at most one hit and barely did anything else: under 4 swings, and no pots, gaps, crystals, shield
+     * blocks, shots or utility worth counting. These don't count for Skill or Rank.
+     */
+    public static boolean freeHit(FightRecord f) {
+        if (f == null) return false;
+        int acted = f.swings + f.potsThrown + f.heals + f.crystalsPlaced + f.anchors + f.shieldBlocks
+                + f.projShots + f.spearSwings + f.utilPlaced + f.smashTries;
+        return f.hitsDealt <= 1 && acted < 4;
+    }
+
+    /** Fights for a kit (null = all), newest first, as the store keeps them. Free hits are left out (1.3.5). */
     public static List<FightRecord> fights(CoachMode kit) {
         List<FightRecord> out = new ArrayList<>();
         for (FightRecord f : Store.fights()) {
             if (kit != null && !kit.name().equals(f.mode)) continue;
+            if (freeHit(f)) continue;
             out.add(f);
         }
         return out;
@@ -818,6 +833,10 @@ public final class Profile {
     public static String afterFight(FightRecord r) {
         CoachMode kit = kitOf(r);
         if (kit == null) kit = CoachMode.current();
+        if (freeHit(r)) {
+            Rank.record(r);
+            return "Free hit (you didn't fight back): not counted for your " + kit.label + " Rank or Skill.";
+        }
         List<FightRecord> prev = recent(kit);
         prev.remove(r);
         List<FightRecord> now = new ArrayList<>(prev.size() + 1);
@@ -828,8 +847,9 @@ public final class Profile {
         Rank.record(r);
         int kitsPlayed = 1;
         for (KitTier t : kitTiers()) if (t.kit != kit) kitsPlayed++;
-        String rank = Rank.line(kit.label + " rank:", kit, r.start);
-        String overallRank = kitsPlayed < 2 ? "" : " | " + Rank.line("overall", null, r.start);
+        String rank = Rank.line(kit.label + " Rank:", kit, r.start)
+                + (r.result == FightRecord.WIN || r.result == FightRecord.LOSS ? "" : " (no result, not ranked)");
+        String overallRank = kitsPlayed < 2 ? "" : " | " + Rank.line("Overall", null, r.start);
         if (is.overall < 0) return rank + overallRank + ".";
         int a = is.overall, b = was.overall;
         String change = b < 0 ? "" : a > b ? " (+" + (a - b) + ")" : a < b ? " (" + (a - b) + ")" : " (no change)";
@@ -838,6 +858,6 @@ public final class Profile {
                 + (is.hasTrend() ? " " + trend(is.recentOverall, is.beforeOverall) : "");
         String tail = is.best < 0 ? "" : " | best " + SKILLS[is.best] + " " + tier(is.sc[is.best])
                 + ", weakest " + SKILLS[is.weakest] + " " + tier(is.sc[is.weakest]);
-        return rank + overallRank + " | skill " + tier(a) + " (" + a + "/100)" + change + lastTen + tail + ".";
+        return rank + overallRank + " | Skill " + tier(a) + " (" + a + "/100)" + change + lastTen + tail + ".";
     }
 }

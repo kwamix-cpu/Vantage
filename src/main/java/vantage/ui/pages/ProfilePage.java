@@ -88,7 +88,7 @@ public final class ProfilePage extends Page {
         Layout[] top = wide ? l.split(0.64f) : null;
         Layout sl = top == null ? l : top[0];
         sl.card("Tier Ranking", kitName + " · " + fights.size() + (fights.size() == 1 ? " fight" : " fights"));
-        sl.add(new RankHead(kit == null ? "Overall rank" : kit.label + " rank", Rank.of(kit), snap.overall, snap.recentOverall, snap.beforeOverall));
+        sl.add(new RankHead(kit == null ? "Overall Rank" : kit.label + " Rank", Rank.of(kit), snap.overall, snap.recentOverall, snap.beforeOverall));
         int[] shown = Profile.visible(kit);
         int nSk = shown.length;
         if (kit == null && !snap.kits.isEmpty()) {
@@ -194,13 +194,11 @@ public final class ProfilePage extends Page {
         String[] sword = new String[]{
                 "Accuracy", Theme.pct(all.hits, all.swings),
                 "Crosshair on them", all.trackTicks == 0 ? "-" : Theme.pct(all.trackOn, all.trackTicks),
-                "Hits / taken", all.hits + " / " + all.taken,
                 "Avg reach", all.hits == 0 ? "-" : String.format("%.2f", all.reach()),
                 "CPS", all.cps() <= 0 ? "-" : String.format("%.1f", all.cps()),
                 "Best combo / fight", all.fights == 0 ? "-" : String.format("%.1f", all.comboSum / (double) all.fights),
                 "Hits in a row", all.runs == 0 ? "-" : String.format("%.1f avg", all.runHits / (double) all.runs),
                 "Hits in 3+ runs", all.runHits == 0 ? "-" : Theme.pct(all.longRunHits, all.runHits),
-                "Crits", Theme.pct(all.crits, all.hits),
                 "Sprint hits", Theme.pct(all.sprints, all.hits),
                 "3-block", Theme.pct(all.three, all.hits),
                 "W-taps / S-taps", all.tapHits == 0 ? "-" : all.wTaps + " / " + all.sTaps + " (" + Theme.pct(all.taps, all.tapHits) + " of hits)",
@@ -213,7 +211,6 @@ public final class ProfilePage extends Page {
                 "Deflects", String.valueOf(all.deflects),
                 "Their crits", Theme.pct(all.oppCrits, all.taken),
                 "HP lost / fight", all.fights == 0 ? "-" : String.format("%.1f ❤", all.damage / 2.0 / all.fights),
-                "Damage dealt / taken", Profile.damageLine(all),
                 "Hit charge", all.dmgHits == 0 ? "-" : Math.round(all.chargeSum / (double) all.dmgHits) + "%",
                 "Sweep hits", all.dmgHits == 0 ? "-" : Theme.pct(all.sweeps, all.dmgHits),
                 "Hits registered", all.regOk + all.regFail == 0 ? "-" : Theme.pct(all.regOk, all.regOk + all.regFail),
@@ -235,7 +232,7 @@ public final class ProfilePage extends Page {
     }
 
     /** A kit's name short enough for a skill row. */
-    public static String shortKit(CoachMode m) { return m == CoachMode.BEDWARS ? "Bedwars" : m.label; }
+    public static String shortKit(CoachMode m) { return m.label; }
 
     private static Widget bar(int i, int[] sc, int[] recent, int[] old, boolean hasOld) {
         return new SkillBar(Profile.SKILLS[i], Profile.HELP[i], sc[i], recent[i], hasOld ? old[i] : -1);
@@ -333,10 +330,11 @@ public final class ProfilePage extends Page {
     }
 
     /** How ranks work, for the notes under them. */
-    static final String RANK_NOTE = "Ranks work like Valorant's: each tier has 100 rank points (RR). A win gives 10 to 30 and a loss takes "
-            + "5 to 30, more or less depending on how you played that fight for your rank. 100 ranks you up; dropping below 0 ranks you down, "
-            + "but a loss from above 0 stops at 0 first. A fight with no result moves you 5 at most. Your first " + Rank.PLACEMENTS
-            + " fights in a kit are placements. No hidden MMR.";
+    static final String RANK_NOTE = "Rank works like Valorant's: each tier has 100 rank points (RR). A win gives about 10 to 30 and a loss "
+            + "takes about 5 to 30, depending on how you played that fight for your rank and on your hidden MMR: if you play above your rank, "
+            + "wins give more and losses take less until your rank catches up. 100 ranks you up; dropping below 0 ranks you down, but a loss "
+            + "from above 0 stops at 0 first. Only wins and losses count: fights with no result and free hits (AFK, never fought back) don't. "
+            + "Your first " + Rank.PLACEMENTS + " counted fights in a kit are placements. Skill is the stat-based tier from your skill grades.";
 
     /** A tier's colour: one colour per pair of tiers (tier 5 red, 4 amber, 3 accent, 2 and 1 green), so a tier never changes colour. */
     public static int gradeColor(int score) { return tierColor(Profile.tierIndex(score)); }
@@ -382,6 +380,7 @@ public final class ProfilePage extends Page {
             int fill = r.ranked() ? Math.min(100, r.rr) : r.placed * 100 / Rank.PLACEMENTS;
             if (fill > 0) Theme.box(c.g, bx, y + 19, Math.max(2, bw * fill / 100), 6, r.ranked() ? col : Theme.DIM);
             String skill = score < 0 ? "Skill -" : "Skill " + Profile.tier(score) + " · " + score + "/100";
+            if (r.mmrLean() != 0) skill += r.mmrLean() > 0 ? "  · MMR above rank" : "  · MMR below rank";
             Theme.text(c.g, c.font, skill, tx, y + 31, Theme.DIM);
             String t = before < 0 ? "" : "last " + WINDOW + ": " + recent + " " + trend(recent, before);
             int rx = x + w - 6;
@@ -392,7 +391,9 @@ public final class ProfilePage extends Page {
 
         @Override public String tooltip(Ctx c) {
             return RANK_NOTE + "\n" + r.played + " ranked fights: " + r.wins + "W " + r.losses + "L"
-                    + "\nSkill is the old tier score from your skill grades; it still decides how much each fight is worth.";
+                    + (r.mmrLean() > 0 ? "\nYour hidden MMR is above your rank: wins give more RR and losses take less."
+                    : r.mmrLean() < 0 ? "\nYour hidden MMR is below your rank: wins give less RR and losses take more." : "\nYour hidden MMR is around your rank.")
+                    + "\nSkill is the stat-based tier from your skill grades.";
         }
     }
 
