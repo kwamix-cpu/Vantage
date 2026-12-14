@@ -70,11 +70,11 @@ public final class Profile {
 
     /**
      * Skills that are tracked and coached but no longer graded in Tier Ranking (1.3.4-beta.13): Sprint hits,
-     * Knockback, Defence and First hits; Damage trade, Trading, Crits, Armour and Pot speed too (1.3.5). Coaching tips
-     * about them still show, so {@link #applies} keeps them.
+     * Knockback and Defence; Damage trade, Trading, Crits, First hits, Armour and Pot speed too (1.3.5). Coaching
+     * tips about the ungraded ones still show, so {@link #applies} keeps them.
      */
-    private static final java.util.Set<Integer> UNGRADED = java.util.Set.of(SPRINT, KNOCKBACK, DEFENCE, FIRST,
-            DAMAGE, TRADING, CRITS, ARMOUR, POT_SPEED);
+    private static final java.util.Set<Integer> UNGRADED = java.util.Set.of(SPRINT, KNOCKBACK, DEFENCE,
+            FIRST, DAMAGE, TRADING, CRITS, ARMOUR, POT_SPEED);
 
     /** Every skill that matters in a kit, graded or not: decides which coaching tips fit the kit. */
     private static int[] kitSkills(CoachMode kit) {
