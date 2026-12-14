@@ -32,6 +32,9 @@ public abstract class VScreen extends Screen {
 
     protected final void drawVanilla(Gfx g, int mx, int my, float delta) { super.render(g.raw, mx, my, delta); }
 
+    /** Minecraft's spinning panorama alone, without the blur and dim drawn over it. */
+    protected final void drawPanorama(Gfx g, float delta) { super.renderPanorama(g.raw, delta); }
+
     protected final void drawVanillaBackground(Gfx g, int mx, int my, float delta) { super.renderBackground(g.raw, mx, my, delta); }
 
     @Override

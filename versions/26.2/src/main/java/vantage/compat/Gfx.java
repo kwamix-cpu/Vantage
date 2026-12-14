@@ -60,4 +60,7 @@ public final class Gfx {
 
     /** An item's icon, 16 x 16, at (x, y). */
     public void item(net.minecraft.world.item.ItemStack stack, int x, int y) { raw.item(stack, x, y); }
+
+    /** A player's face (with the hat layer), size x size, at (x, y). */
+    public void face(net.minecraft.world.entity.player.PlayerSkin skin, int x, int y, int size) { net.minecraft.client.gui.components.PlayerFaceExtractor.extractRenderState(raw, skin, x, y, size); }
 }

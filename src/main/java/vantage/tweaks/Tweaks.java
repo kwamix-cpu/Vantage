@@ -20,6 +20,10 @@ public final class Tweaks {
     private Tweaks() {}
 
     private static KeyMapping sprintKey, sneakKey;
+
+    public static KeyMapping sprintKey() { return sprintKey; }
+
+    public static KeyMapping sneakKey() { return sneakKey; }
     /** Whether Vantage pressed the key last tick, so it lets go exactly once when a toggle turns off. */
     private static boolean heldSprint, heldSneak;
     private static boolean wasFlying;

@@ -44,6 +44,18 @@ public class Vantage implements ModInitializer {
     private static KeyMapping crosshairKey;
     private static KeyMapping recordKey;
 
+    public static KeyMapping crosshairKey() { return crosshairKey; }
+
+    /** The key bound to a key mapping as the menus show it ("V"), or null when there's none. */
+    public static String keyName(KeyMapping k) {
+        try {
+            if (k == null || k.isUnbound()) return null;
+            return k.getTranslatedKeyMessage().getString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /** What to open a few ticks from now: chat closes itself after a command, so screens wait for it. */
     private enum Pending { NONE, MENU, EDITOR, REPLAY }
 
