@@ -491,8 +491,8 @@ public final class Profile {
     /** A skill or overall score as a PvP tier (LT5 to HT1). Letter grades were used before 1.3.2-beta.22. */
     public static String grade(int score) { return tier(score); }
 
-    /** PvP tiers, lowest first. */
-    public static final String[] TIERS = {"LT5", "HT5", "LT4", "HT4", "LT3", "HT3", "LT2", "HT2", "LT1", "HT1"};
+    /** PvP tiers, lowest first: low, mid (1.3.5-beta.11) and high for each tier number. */
+    public static final String[] TIERS = {"LT5", "MT5", "HT5", "LT4", "MT4", "HT4", "LT3", "MT3", "HT3", "LT2", "MT2", "HT2", "LT1", "MT1", "HT1"};
 
     /** The overall score as a tier, like the tier lists: LT5 lowest, HT1 highest. Skills use the same tiers. */
     public static String tier(int score) {
@@ -502,10 +502,10 @@ public final class Profile {
 
     /**
      * The lowest score for each tier. The top is steep, like real tier lists: most players sit in tiers 3 to 5,
-     * and HT1 (94+) or LT1 (88+) take near-perfect numbers over many fights. Eased in 1.3.3-beta.12 (was 18, 32,
-     * 45, 58, 70, 80, 87, 93, 97), so solid play reaches the middle tiers sooner.
+     * and HT1 (96+) or LT1 (88+) take near-perfect numbers over many fights. Mid tiers (MT) split each tier number
+     * in three in 1.3.5-beta.11; each tier number keeps the same range of scores as before (tier 3 is 52-72).
      */
-    public static final int[] TIER_MIN = {0, 15, 28, 40, 52, 63, 73, 81, 88, 94};
+    public static final int[] TIER_MIN = {0, 9, 19, 28, 36, 44, 52, 59, 66, 73, 78, 83, 88, 92, 96};
 
     private static double lin(double v, double lo, double hi) { return Math.max(0, Math.min(1, (v - lo) / (hi - lo))); }
 
@@ -816,11 +816,11 @@ public final class Profile {
         return b.toString();
     }
 
-    /** 0 (LT5) to 9 (HT1), or -1 for no score. */
+    /** 0 (LT5) to 14 (HT1), or -1 for no score. */
     public static int tierIndex(int score) {
         if (score < 0) return -1;
         int t = 0;
-        while (t < 9 && score >= TIER_MIN[t + 1]) t++;
+        while (t < TIERS.length - 1 && score >= TIER_MIN[t + 1]) t++;
         return t;
     }
 

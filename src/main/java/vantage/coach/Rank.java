@@ -35,9 +35,9 @@ public final class Rank {
     /** Placement fights per kit (and overall) before you get a tier. */
     public static final int PLACEMENTS = 10;   // 5 before 1.3.5-beta.10
     /** The highest tier placements can put you in (HT3), like Valorant capping placements below the top. */
-    public static final int PLACE_CAP = 5;
+    public static final int PLACE_CAP = 8;   // HT3
     /** The top tier: it tops out at 100 RR. */
-    private static final int TOP = 9;
+    private static final int TOP = 14;   // HT1 (15 tiers with mid tiers, 1.3.5-beta.11)
     private static final int MAX_ENTRIES = 20000, HISTORY = 30;
 
     /** One fight in the ledger. */
@@ -300,7 +300,7 @@ public final class Rank {
     }
 
     /** Where a new MMR starts, and the MMR a 50% win rate settles at: the middle of LT3. */
-    private static final int MMR_START = 450;
+    private static final int MMR_START = 650;   // the middle of LT3
 
     /**
      * Moves the hidden MMR by the result alone, Elo-style: a win adds more the lower your MMR is, and a loss takes
@@ -310,7 +310,7 @@ public final class Rank {
     private static void moveMmr(Ladder l, Entry e) {
         boolean won = e.result == FightRecord.WIN;
         l.streak = won ? Math.max(1, l.streak + 1) : Math.min(-1, l.streak - 1);
-        double expect = 1 / (1 + Math.pow(10, -(l.mmr - MMR_START) / 1700.0));
+        double expect = 1 / (1 + Math.pow(10, -(l.mmr - MMR_START) / 2800.0));
         double k = 60 * Math.min(1.5, 1 + (Math.abs(l.streak) - 1) * 0.1);
         l.mmr = (int) Math.round(Math.max(0, Math.min(TOP * 100 + 100, l.mmr + k * ((won ? 1 : 0) - expect))));
     }
@@ -322,8 +322,8 @@ public final class Rank {
         int delta = 0, move = 0, placement = 0;
         if (l.tier < 0) {
             // placements: no points until they're done, then a tier from your wins and losses in them (beta.6:
-            // not from how you played). Ten fights since beta.10: 8+ wins places HT3, 6-7 LT3, 4-5 HT4, 2-3 LT4,
-            // 0-1 HT5.
+            // not from how you played). Ten fights since beta.10: 8+ wins places HT3, 7 MT3, 6 LT3, 4-5 HT4,
+            // 3 MT4, 2 LT4, 1 HT5, 0 MT5.
             l.placed++;
             placement = l.placed;
             if (e.result == FightRecord.WIN) l.placeWins++;
@@ -331,9 +331,9 @@ public final class Rank {
             moveMmr(l, e);
             if (l.placed >= PLACEMENTS) {
                 int won = l.placeWins;
-                int t = Math.max(0, Math.min(PLACE_CAP, 1 + won / 2));
+                int t = Math.max(0, Math.min(PLACE_CAP, won <= 4 ? 1 + won : won));
                 l.tier = t;
-                l.rr = won % 2 == 1 || won >= 10 ? 50 : 20;
+                l.rr = 50;
                 move = 2;
             }
         } else {
@@ -400,8 +400,8 @@ public final class Rank {
     /** A made-up rank for HUD previews. */
     public static Ladder sample() {
         Ladder l = new Ladder();
-        l.tier = 5; l.rr = 64; l.mmr = 600; l.played = 42; l.wins = 27; l.losses = 15; l.peakTier = 6; l.peakRr = 12;
-        l.history.add(new Change(0, 24, 5, 64, FightRecord.WIN, 0, 0));
+        l.tier = 8; l.rr = 64; l.mmr = 900; l.played = 42; l.wins = 27; l.losses = 15; l.peakTier = 9; l.peakRr = 12;
+        l.history.add(new Change(0, 24, 8, 64, FightRecord.WIN, 0, 0));
         return l;
     }
 
