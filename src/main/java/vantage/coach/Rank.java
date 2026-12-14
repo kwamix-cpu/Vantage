@@ -85,6 +85,8 @@ public final class Rank {
         public int peakTier = -1, peakRr;
         /** Hidden MMR, on the same scale as {@link #position()} (100 per tier). */
         int mmr;
+        /** False for Sword (1.3.5-beta.5): its RR comes from the result and how you played only. */
+        boolean mmrOn = true;
         /** Your usual fight score here (a running average), or -1 before the first scored fight. */
         double usual = -1;
         final List<Change> history = new ArrayList<>();
@@ -92,12 +94,15 @@ public final class Rank {
 
         public boolean ranked() { return tier >= 0; }
 
+        /** Does this rank use a hidden MMR? (Not Sword.) */
+        public boolean hasMmr() { return mmrOn; }
+
         /** Where the rank sits on one scale: 100 per tier plus the rank points. */
         public int position() { return tier < 0 ? -1 : tier * 100 + rr; }
 
         /** -1, 0 or 1: is your hidden MMR clearly below, around or above your rank? */
         public int mmrLean() {
-            if (tier < 0) return 0;
+            if (tier < 0 || !mmrOn) return 0;
             int gap = mmr - position();
             return gap >= 60 ? 1 : gap <= -60 ? -1 : 0;
         }
@@ -258,7 +263,11 @@ public final class Rank {
             if (e.result != FightRecord.WIN && e.result != FightRecord.LOSS || e.free) continue;
             apply(all, e);
             CoachMode m = mode(e.mode);
-            if (m != null) apply(by.computeIfAbsent(m, k -> new Ladder()), e);
+            if (m != null) apply(by.computeIfAbsent(m, k -> {
+                Ladder l = new Ladder();
+                l.mmrOn = k != CoachMode.SWORD;   // no hidden MMR for Sword
+                return l;
+            }), e);
         }
         overall = all;
         kits = by;
@@ -367,7 +376,7 @@ public final class Rank {
                 move = 2;
             }
         } else {
-            delta = points(e.result, performance(e.score, e.close == null ? -1 : e.close, l.tier, l.usual), l.mmr - l.position());
+            delta = points(e.result, performance(e.score, e.close == null ? -1 : e.close, l.tier, l.usual), l.mmrOn ? l.mmr - l.position() : 0);
             moveMmr(l, e);
             int was = l.rr;
             l.rr += delta;

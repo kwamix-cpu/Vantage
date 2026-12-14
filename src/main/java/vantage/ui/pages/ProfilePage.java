@@ -331,7 +331,7 @@ public final class ProfilePage extends Page {
 
     /** How ranks work, for the notes under them. */
     static final String RANK_NOTE = "Rank works like Valorant's: each tier has 100 rank points (RR). A win gives about 10 to 30 and a loss "
-            + "takes about 4 to 18, depending on how you played that fight (its score and how close it was) and on your hidden MMR: if you play above your rank, "
+            + "takes about 4 to 18, depending on how you played that fight (its score and how close it was) and, in every kit but Sword, on your hidden MMR: if you play above your rank, "
             + "wins give more and losses take less until your rank catches up. 100 ranks you up; dropping below 0 ranks you down, but a loss "
             + "from above 0 stops at 0 first. Only wins and losses count: fights with no result and free hits (AFK, never fought back) don't. "
             + "Your first " + Rank.PLACEMENTS + " counted fights in a kit are placements. Skill is the stat-based tier from your skill grades.";
@@ -391,8 +391,9 @@ public final class ProfilePage extends Page {
 
         @Override public String tooltip(Ctx c) {
             return RANK_NOTE + "\n" + r.played + " ranked fights: " + r.wins + "W " + r.losses + "L"
-                    + (r.mmrLean() > 0 ? "\nYour hidden MMR is above your rank: wins give more RR and losses take less."
-                    : r.mmrLean() < 0 ? "\nYour hidden MMR is below your rank: wins give less RR and losses take more." : "\nYour hidden MMR is around your rank.")
+                    + (!r.hasMmr() ? "\nNo hidden MMR here: points come from the result and how you played."
+                    : r.mmrLean() > 0 ? "\nYour hidden MMR is above your rank: wins give more RR and losses take less."
+                    : r.mmrLean() < 0 ? "\nYour hidden MMR is below your rank: wins give less RR." : "\nYour hidden MMR is around your rank.")
                     + "\nSkill is the stat-based tier from your skill grades.";
         }
     }
