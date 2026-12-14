@@ -21,10 +21,24 @@ public final class Profile {
             TRADING = 8, DEFENCE = 9, FIRST = 10, GAMESENSE = 11, DISABLES = 12, UTILITY = 13, HEALS = 14,
             POTTING = 15, POT_SPEED = 16, SHIELD = 17, ARMOUR = 18, CRYSTALS = 19, DTAPS = 20, ANCHORS = 21, TOTEMS = 22,
             MACE = 23, STUN = 24, LUNGES = 25, PROJECTILES = 26, WINS = 27, DAMAGE = 28;
+    /**
+     * More graded skills (1.3.5-beta.13), each built from numbers the coach already tracks, so every kit has a
+     * longer list of its own. Each one belongs to a main skill ({@link #parent}) for the Numbers card.
+     */
+    public static final int TRACKING = 29, HIT_ACC = 30, RANGE = 31, W_TAPS = 32, TAP_TIMING = 33, STREAKS = 34,
+            HIT_TIMING = 35, RESET_TIMING = 36, SWING_CONTROL = 37, SHIELD_UP = 38, AXE_SWAP = 39, FOLLOW_UPS = 40,
+            PUNISHES = 41, SAFE_HEALS = 42, HEAL_TIMING = 43, UTIL_SAFE = 44, UTIL_TECH = 45, POT_LAND = 46,
+            POT_SAVE = 47, CRYSTAL_USE = 48, ANCHOR_CHARGE = 49, RETOTEM = 50, SMASH_HEIGHT = 51, WIND = 52,
+            JABS = 53, LUNGE_HITS = 54;
     public static final String[] SKILLS = {"Aim", "Spacing", "Reach", "Combos", "Crits", "Sprint hits", "Knockback", "Jump resets",
             "Trading", "Defence", "First hits", "Gamesense", "Disables", "Utility", "Heals",
             "Potting", "Pot speed", "Shield", "Armour", "Crystal speed", "D-taps", "Anchors", "Totems",
-            "Mace slams", "Stun slams", "Lunges", "Bow and rod", "Wins", "Damage trade"};
+            "Mace slams", "Stun slams", "Lunges", "Bow and rod", "Wins", "Damage trade",
+            "Tracking", "Hit accuracy", "Range control", "W-taps", "Tap timing", "Hit streaks",
+            "Hit timing", "Reset timing", "Swing control", "Shield uptime", "Axe swap", "Disable follow-ups",
+            "Unshield punish", "Safe healing", "Heal timing", "Safe utility", "Webs and drains", "Pot accuracy",
+            "Pot saving", "Crystal hits", "Anchor charging", "Re-totem", "Smash height", "Wind charges",
+            "Spear jabs", "Lunge hits"};
     public static final String[] HELP = {
             "Tracking: how much of the fight your crosshair is on their hitbox while they're in range and you're facing them (eating, potting, blocking and running away don't count). Hit accuracy counts a little. Older fights without tracking use accuracy and centre hits (1.3.4-beta.4 on)",
             "W-taps and S-taps after your hits: how often you tap, whether it's on time (within 150 ms of the hit), whether you keep the exchange (they don't hit you back first) and don't run into them. Your first-hit rate and distance count a little. Older fights without tap data use first hits and distance (1.3.4-beta.1 on)",
@@ -54,10 +68,73 @@ public final class Profile {
             "Spear: jabs that hit, and lunges that land (1.3.3-beta.9 on)",
             "Arrows and rod casts that hit the player you're fighting (1.3.3-beta.9 on)",
             "Fights won out of fights with a result (not graded)",
-            "Damage you deal compared with damage you take, and how charged your hits are. Your damage is worked out per hit from your weapon, Sharpness, attack charge and crits against their armour and Protection, the way the game does it; damage taken counts absorption hearts too (1.3.3-beta.17 on)"};
+            "Damage you deal compared with damage you take, and how charged your hits are. Your damage is worked out per hit from your weapon, Sharpness, attack charge and crits against their armour and Protection, the way the game does it; damage taken counts absorption hearts too (1.3.3-beta.17 on)",
+            "How much of the fight your crosshair stays on their hitbox while they're in range (1.3.5-beta.13)",
+            "Your swings that hit (1.3.5-beta.13)",
+            "Hitting from 2.5 blocks or further, a few from 3, and not swinging when they're out of range (1.3.5-beta.13)",
+            "How often you W-tap or S-tap after a hit, without running back into them (1.3.5-beta.13)",
+            "Taps within 150 ms of your hit, and taps that keep the exchange yours (1.3.5-beta.13)",
+            "Your longest run of hits without a miss each fight (1.3.5-beta.13)",
+            "How charged your hits are: waiting out the attack cooldown instead of spamming (1.3.5-beta.13)",
+            "How close your jump resets are to the moment you're hit (1.3.5-beta.13)",
+            "Swinging with intent: few swings on autopilot or out of range (1.3.5-beta.13)",
+            "How much of the fight your shield is up (1.3.5-beta.13)",
+            "How fast you swap from the axe back to the sword after a disable (1.3.5-beta.13)",
+            "Disables you follow up with a sword crit, sprint hit, stun web or lava (1.3.5-beta.13)",
+            "Hits landed inside their shield delay, the moment they raise it (1.3.5-beta.13)",
+            "Gaps and heads eaten away from them: not while being hit or in their face (1.3.5-beta.13)",
+            "Gaps not wasted at high health, and pre-gapping before a fight (1.3.5-beta.13)",
+            "Webs, lava and water placed outside their reach (1.3.5-beta.13)",
+            "Stun webs and lava drains per fight (1.3.5-beta.13)",
+            "Healing pots that land on you (1.3.5-beta.13)",
+            "Pots not wasted: missed, or thrown with under 2 hearts to heal (1.3.5-beta.13)",
+            "Crystals you place that you break (1.3.5-beta.13)",
+            "Anchors you charge after placing them (1.3.5-beta.13)",
+            "How fast a totem is back in your hand after a pop (1.3.5-beta.13)",
+            "How high you fall from on your mace smashes (1.3.5-beta.13)",
+            "Wind charges used per fight to set up smashes (1.3.5-beta.13)",
+            "Spear jabs that hit (1.3.5-beta.13)",
+            "Spear lunges that land (1.3.5-beta.13)"};
 
-    /** The sword skills: what Sword (and All kits) is scored on. */
-    private static final int[] SWORD_SKILLS = {AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, FIRST, GAMESENSE, DAMAGE};
+    /** The sword skills: what Sword (and All kits) is scored on. Crits, sprint hits, knockback, trading, defence, first hits and damage trade stay ungraded. */
+    private static final int[] SWORD_SKILLS = {AIM, TRACKING, HIT_ACC, SPACING, RANGE, W_TAPS, TAP_TIMING, COMBOS, STREAKS,
+            HIT_TIMING, RESETS, RESET_TIMING, SWING_CONTROL, GAMESENSE, CRITS, SPRINT, KNOCKBACK, TRADING, DEFENCE, FIRST, DAMAGE};
+
+    /** Shield and axe play (1.3.5-beta.13). */
+    private static final int[] SHIELD_SKILLS = {SHIELD, SHIELD_UP, DISABLES, AXE_SWAP, FOLLOW_UPS, PUNISHES};
+    private static final int[] HEAL_SKILLS = {HEALS, SAFE_HEALS, HEAL_TIMING};
+    private static final int[] UTIL_SKILLS = {UTILITY, UTIL_SAFE, UTIL_TECH};
+    private static final int[] POT_SKILLS = {POTTING, POT_LAND, POT_SAVE};
+    private static final int[] TOTEM_SKILLS = {TOTEMS, RETOTEM};
+    private static final int[] MACE_SKILLS = {MACE, SMASH_HEIGHT, STUN, WIND};
+    /** Melee for kits that aren't about w-taps and combos. */
+    private static final int[] MELEE_SKILLS = {AIM, TRACKING, HIT_ACC, HIT_TIMING, SWING_CONTROL, GAMESENSE};
+
+    private static int[] cat(int[]... parts) {
+        return java.util.Arrays.stream(parts).flatMapToInt(java.util.Arrays::stream).distinct().toArray();
+    }
+
+    /** The main skill a skill's numbers show under on the Numbers card (itself for the main skills). */
+    public static int parent(int skill) {
+        return switch (skill) {
+            case TRACKING, HIT_ACC, HIT_TIMING -> AIM;
+            case RANGE, W_TAPS, TAP_TIMING -> SPACING;
+            case STREAKS -> COMBOS;
+            case RESET_TIMING -> RESETS;
+            case SWING_CONTROL -> GAMESENSE;
+            case SHIELD_UP -> SHIELD;
+            case AXE_SWAP, FOLLOW_UPS, PUNISHES -> DISABLES;
+            case SAFE_HEALS, HEAL_TIMING -> HEALS;
+            case UTIL_SAFE, UTIL_TECH -> UTILITY;
+            case POT_LAND, POT_SAVE -> POTTING;
+            case CRYSTAL_USE, DTAPS -> CRYSTALS;
+            case ANCHOR_CHARGE -> ANCHORS;
+            case RETOTEM -> TOTEMS;
+            case SMASH_HEIGHT, WIND, STUN -> MACE;
+            case JABS, LUNGE_HITS -> LUNGES;
+            default -> skill;
+        };
+    }
 
     /**
      * The skill indexes each kit is scored on, in the order they show: the kit's own skills first, then the sword
@@ -81,16 +158,19 @@ public final class Profile {
         if (kit == null) return SWORD_SKILLS;
         return switch (kit) {
             case SWORD -> SWORD_SKILLS;
-            case AXE -> new int[]{SHIELD, DISABLES, AIM, SPACING, CRITS, SPRINT, KNOCKBACK, TRADING, DEFENCE, FIRST, GAMESENSE, DAMAGE};
-            case NETH_POT -> new int[]{POTTING, POT_SPEED, ARMOUR, AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, GAMESENSE, DAMAGE};
-            case DIA_POT -> new int[]{POTTING, POT_SPEED, ARMOUR, AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK, RESETS, TRADING, DEFENCE, GAMESENSE, DAMAGE};
-            case CRYSTAL -> new int[]{CRYSTALS, DTAPS, ANCHORS, TOTEMS, ARMOUR, HEALS, DEFENCE};
-            case SMP -> new int[]{SHIELD, DISABLES, ARMOUR, TOTEMS, HEALS, UTILITY, MACE, AIM, SPACING, CRITS, TRADING, DEFENCE, DAMAGE};
-            case DIA_SMP -> new int[]{SHIELD, DISABLES, POTTING, ARMOUR, TOTEMS, HEALS, UTILITY, AIM, SPACING, CRITS, SPRINT, TRADING, DEFENCE, DAMAGE};
-            case MACE -> new int[]{MACE, STUN, SHIELD, DISABLES, TOTEMS, HEALS, AIM, CRITS, TRADING, DEFENCE, DAMAGE};
-            case SPEAR_MACE -> new int[]{LUNGES, MACE, STUN, TOTEMS, HEALS, AIM, CRITS, TRADING, DEFENCE, DAMAGE};
-            case UHC -> new int[]{SHIELD, DISABLES, HEALS, UTILITY, PROJECTILES, AIM, SPACING, COMBOS, CRITS, SPRINT, KNOCKBACK,
-                    RESETS, TRADING, DEFENCE, FIRST, GAMESENSE, DAMAGE};
+            case AXE -> cat(SHIELD_SKILLS, SWORD_SKILLS);
+            case NETH_POT, DIA_POT -> cat(POT_SKILLS, new int[]{POT_SPEED, ARMOUR}, SWORD_SKILLS);
+            case CRYSTAL -> cat(new int[]{CRYSTALS, CRYSTAL_USE, DTAPS, ANCHORS, ANCHOR_CHARGE}, TOTEM_SKILLS, HEAL_SKILLS,
+                    new int[]{SWING_CONTROL, GAMESENSE, ARMOUR, DEFENCE});
+            case SMP -> cat(SHIELD_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, UTIL_SKILLS, new int[]{MACE, SMASH_HEIGHT, WIND},
+                    MELEE_SKILLS, new int[]{SPACING, RANGE, ARMOUR, CRITS, TRADING, DEFENCE, DAMAGE});
+            case DIA_SMP -> cat(SHIELD_SKILLS, POT_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, UTIL_SKILLS, MELEE_SKILLS,
+                    new int[]{SPACING, RANGE, W_TAPS, TAP_TIMING, ARMOUR, CRITS, SPRINT, TRADING, DEFENCE, DAMAGE});
+            case MACE -> cat(MACE_SKILLS, SHIELD_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, MELEE_SKILLS,
+                    new int[]{CRITS, TRADING, DEFENCE, DAMAGE});
+            case SPEAR_MACE -> cat(new int[]{LUNGES, JABS, LUNGE_HITS}, MACE_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, MELEE_SKILLS,
+                    new int[]{CRITS, TRADING, DEFENCE, DAMAGE});
+            case UHC -> cat(SHIELD_SKILLS, HEAL_SKILLS, UTIL_SKILLS, new int[]{PROJECTILES}, SWORD_SKILLS);
         };
     }
 
@@ -395,6 +475,7 @@ public final class Profile {
                 s[DAMAGE] = pct(trade * 0.7 + power * 0.3);
             } else s[DAMAGE] = -1;
             n[DAMAGE] = dmgHits; k[DAMAGE] = 60;
+            moreScores(s, n, k);
             // not graded any more (1.3.3-beta.17)
             s[REACH] = s[WINS] = -1;
             if (steady) for (int i = 0; i < s.length; i++) {
@@ -469,6 +550,89 @@ public final class Profile {
             n[LUNGES] = spearSwings; k[LUNGES] = 30;
             s[PROJECTILES] = projShots < 4 ? -1 : pct(lin(projHits / (double) projShots, 0.1, 0.6));
             n[PROJECTILES] = projShots; k[PROJECTILES] = 20;
+        }
+
+        /**
+         * The finer skills (1.3.5-beta.13): each grades one part of a main skill on its own, from the same numbers,
+         * so each kit is graded on more than a handful of bars. Nothing here looks at the opponent's play.
+         */
+        private void moreScores(int[] s, int[] n, int[] k) {
+            s[TRACKING] = trackTicks < 100 ? -1 : pct(lin(trackOn / (double) trackTicks, 0.35, 0.85));
+            n[TRACKING] = trackTicks / 10; k[TRACKING] = 80;
+            s[HIT_ACC] = swings < 10 ? -1 : pct(lin(hits / (double) swings, 0.45, 0.95));
+            n[HIT_ACC] = swings; k[HIT_ACC] = 80;
+            if (hits >= 5) {
+                double r = reach();
+                double near = r >= 2.5 ? 1 : lin(r, 1.8, 2.5);
+                double ok = 1 - lin(over / (double) Math.max(1, swings), 0, 0.15);
+                double tb = lin(three / (double) hits, 0, 0.25);
+                s[RANGE] = pct(near * 0.45 + ok * 0.4 + tb * 0.15);
+            } else s[RANGE] = -1;
+            n[RANGE] = hits; k[RANGE] = 60;
+            if (tapHits >= 5) {
+                double rate = lin(taps / (double) tapHits, 0.15, 0.75);
+                double room = 1 - lin(crowded / (double) tapHits, 0.1, 0.5);
+                s[W_TAPS] = pct(rate * 0.7 + room * 0.3);
+            } else s[W_TAPS] = -1;
+            n[W_TAPS] = tapHits; k[W_TAPS] = 60;
+            if (taps >= 5) {
+                double timing = lin(tapsOnTime / (double) taps, 0.2, 0.85);
+                double keep = lin(tapsKept / (double) taps, 0.35, 0.85);
+                s[TAP_TIMING] = pct(timing * 0.6 + keep * 0.4);
+            } else s[TAP_TIMING] = -1;
+            n[TAP_TIMING] = taps; k[TAP_TIMING] = 40;
+            s[STREAKS] = fights == 0 || hits < 5 ? -1 : pct(lin(streakSum / (double) fights, 1.5, 8));
+            n[STREAKS] = fights; k[STREAKS] = 8;
+            s[HIT_TIMING] = dmgHits < 5 ? -1 : pct(lin(chargeSum / (double) dmgHits / 100.0, 0.7, 0.97));
+            n[HIT_TIMING] = dmgHits; k[HIT_TIMING] = 60;
+            s[RESET_TIMING] = resetMsN < 4 ? -1 : pct(1 - lin(resetMsSum / (double) resetMsN, 40, 250));
+            n[RESET_TIMING] = resetMsN; k[RESET_TIMING] = 30;
+            if (swings >= 10) {
+                double auto = 1 - lin(autopilot / (double) swings, 0, 0.15);
+                double range = 1 - lin(over / (double) swings, 0, 0.2);
+                s[SWING_CONTROL] = pct(auto * 0.55 + range * 0.45);
+            } else s[SWING_CONTROL] = -1;
+            n[SWING_CONTROL] = swings; k[SWING_CONTROL] = 120;
+            s[SHIELD_UP] = shieldTicks == 0 || fightTicks < 100 ? -1 : pct(lin(shieldTicks / (double) fightTicks, 0.05, 0.4));
+            n[SHIELD_UP] = fightTicks / 100; k[SHIELD_UP] = 10;
+            s[AXE_SWAP] = swapN < 3 ? -1 : pct(1 - lin(swapMsSum / (double) swapN, 150, 650));
+            n[AXE_SWAP] = swapN; k[AXE_SWAP] = 15;
+            s[FOLLOW_UPS] = disables < 3 ? -1 : pct(lin(disableFollow / (double) disables, 0.15, 0.85));
+            n[FOLLOW_UPS] = disables; k[FOLLOW_UPS] = 15;
+            int shieldFights = disableChances + disables + delayPunish;
+            s[PUNISHES] = shieldFights < 4 || fights == 0 ? -1 : pct(lin(delayPunish / (double) fights, 0, 2));
+            n[PUNISHES] = fights; k[PUNISHES] = 8;
+            if (heals >= 3) {
+                double hit = 1 - lin(healsHit / (double) heals, 0, 0.5);
+                double face = 1 - lin(healsInFace / (double) heals, 0, 0.6);
+                s[SAFE_HEALS] = pct(hit * 0.55 + face * 0.45);
+                double waste = 1 - lin(healsWasted / (double) heals, 0, 0.4);
+                double pre = preGapChances == 0 ? 0.5 : lin(preGap / (double) preGapChances, 0, 0.8);
+                s[HEAL_TIMING] = pct(waste * 0.6 + pre * 0.4);
+            } else s[SAFE_HEALS] = s[HEAL_TIMING] = -1;
+            n[SAFE_HEALS] = n[HEAL_TIMING] = heals; k[SAFE_HEALS] = k[HEAL_TIMING] = 10;
+            s[UTIL_SAFE] = utilPlaced < 3 ? -1 : pct(1 - lin(utilPunished / (double) utilPlaced, 0, 0.4));
+            n[UTIL_SAFE] = utilPlaced; k[UTIL_SAFE] = 20;
+            s[UTIL_TECH] = utilPlaced < 3 || fights == 0 ? -1 : pct(lin((stunWebs + drains) / (double) fights, 0, 2));
+            n[UTIL_TECH] = utilPlaced; k[UTIL_TECH] = 20;
+            s[POT_LAND] = potsThrown < 3 ? -1 : pct(lin(potsLanded / (double) potsThrown, 0.5, 0.95));
+            n[POT_LAND] = potsThrown; k[POT_LAND] = 20;
+            s[POT_SAVE] = potsThrown < 3 ? -1 : pct(1 - lin(potsWasted / (double) potsThrown, 0.05, 0.4));
+            n[POT_SAVE] = potsThrown; k[POT_SAVE] = 20;
+            s[CRYSTAL_USE] = crystalsPlaced < 5 ? -1 : pct(lin(crystalsBroken / (double) crystalsPlaced, 0.4, 0.95));
+            n[CRYSTAL_USE] = crystalsPlaced; k[CRYSTAL_USE] = 40;
+            s[ANCHOR_CHARGE] = anchors < 2 ? -1 : pct(lin(anchorCharges / (double) anchors, 0.5, 1.0));
+            n[ANCHOR_CHARGE] = anchors; k[ANCHOR_CHARGE] = 10;
+            s[RETOTEM] = retotemN < 2 ? -1 : pct(1 - lin(retotemMs / (double) retotemN, 200, 1500));
+            n[RETOTEM] = retotemN; k[RETOTEM] = 10;
+            s[SMASH_HEIGHT] = smashHits < 3 ? -1 : pct(lin(fallSum / 10.0 / smashHits, 2, 10));
+            n[SMASH_HEIGHT] = smashHits; k[SMASH_HEIGHT] = 15;
+            s[WIND] = smashTries < 3 || fights == 0 ? -1 : pct(lin(windCharges / (double) fights, 0, 3));
+            n[WIND] = fights; k[WIND] = 8;
+            s[JABS] = spearSwings < 5 ? -1 : pct(lin(spearHits / (double) spearSwings, 0.2, 0.75));
+            n[JABS] = spearSwings; k[JABS] = 30;
+            s[LUNGE_HITS] = lunges < 3 ? -1 : pct(lin(lungeHits / (double) lunges, 0.2, 0.75));
+            n[LUNGE_HITS] = lunges; k[LUNGE_HITS] = 15;
         }
 
         /** The mean of the skills that have a score, or -1. */
