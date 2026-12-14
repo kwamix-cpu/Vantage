@@ -11,7 +11,7 @@ import vantage.replay.ReplayItems;
 
 /**
  * Works out which gamemode you're playing from your kit (armour, weapons, heals, crystals...) plus the
- * sidebar title on Bedwars / Skywars / UHC servers, and switches the Coach and Profile to it. Never
+ * sidebar title on UHC servers, and switches the Coach and Profile to it. Never
  * switches mid-fight. Picking a mode by hand keeps it until your kit changes to a different mode.
  */
 public final class ModeDetect {
@@ -125,7 +125,7 @@ public final class ModeDetect {
         if (crystal > 0) return CoachMode.CRYSTAL;
         if (mace > 0) return spear > 0 ? CoachMode.SPEAR_MACE : CoachMode.MACE;
         if (spear > 0 && wind > 0) return CoachMode.SPEAR_MACE;
-        if (wool + bed > 0 && splash == 0 && totem == 0) return CoachMode.BEDWARS;
+        if (wool + bed > 0 && splash == 0 && totem == 0) return null;   // Bedwars / Skywars: no kit for it (1.3.5)
         if (bucket > 0 && gap > 0 && (ranged > 0 || rod > 0 || head > 0) && splash == 0 && totem == 0) return CoachMode.UHC;
         if (armour < 2) return null; // lobby, spawn or a menu kit: keep what you have
         if (splash >= 4) {
@@ -142,14 +142,14 @@ public final class ModeDetect {
         return null;
     }
 
-    /** Bedwars, Skywars and UHC servers name the game in the sidebar title. */
+    /** UHC servers name the game in the sidebar title. */
     private static CoachMode sidebarHint(Minecraft mc) {
         try {
             var board = mc.level.getScoreboard();
             var obj = board.getDisplayObjective(net.minecraft.world.scores.DisplaySlot.SIDEBAR);
             if (obj == null) return null;
             String t = obj.getDisplayName().getString().toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z]", "");
-            if (t.contains("BEDWARS") || t.contains("SKYWARS") || t.contains("EGGWARS")) return CoachMode.BEDWARS;
+            if (t.contains("BEDWARS") || t.contains("SKYWARS") || t.contains("EGGWARS")) return null;
             if (t.contains("UHC")) return CoachMode.UHC;
         } catch (Throwable ignored) {
             // a server's own scoreboard shapes shouldn't break detection

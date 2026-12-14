@@ -346,8 +346,8 @@ public final class ProfileHud extends HudModule {
         right(g, f, r.ranked() ? r.tierName() : r.placed + "/" + Rank.PLACEMENTS, rightX, y, r.ranked() ? col : Theme.DIM);
     }
 
-    /** "Overall rank" on All kits, else the kit's ("Sword rank"). */
-    private static String head(Data d) { return d.kit.equals("All kits") ? "Overall rank" : d.kit + " rank"; }
+    /** "Overall Rank" on All kits, else the kit's ("Sword Rank"). */
+    private static String head(Data d) { return d.kit.equals("All kits") ? "Overall Rank" : d.kit + " Rank"; }
 
     /** One skill: its name, then its tier (and score) at the right edge. */
     private void skill(Gfx g, Font f, int i, int score, int x, int y, int rightX) {

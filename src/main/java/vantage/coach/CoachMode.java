@@ -312,20 +312,8 @@ public enum CoachMode {
             strategy("Take fights you're favoured in and let others fight first.",
                     "Keep your gap count higher than theirs.",
                     "Count your gaps against theirs before you commit.",
-                    "Fight at the edge of other fights, not in the middle.")),
-    BEDWARS("Bedwars / Skywars", Flag.GAP | Flag.PEARL,
-            cover(Coach.T_MECH, Coach.T_EDGE, Coach.T_THIRD, Coach.T_ENGAGE, Coach.T_READS, Coach.T_DISENGAGE),
-            "Bridging modes: the void is the biggest killer.",
-            techniques("Void|Place a block under you when knocked toward the void.",
-                    "Void|Pearl back if you're knocked off with one."),
-            advice("Never fight on a one-block bridge if you can avoid it.",
-                    "Watch for players crossing to you and from other islands.",
-                    "They're eating: push them toward the edge while they're slowed.",
-                    "Low: retreat to your island and heal before fighting again."),
-            strategy("Take fights on your island, near blocks you can place.",
-                    "Let other teams fight first, then clean up.",
-                    "Protect your bed before you go out to fight.",
-                    "Cross bridges when other teams are busy."));
+                    "Fight at the edge of other fights, not in the middle."));
+    // Bedwars / Skywars was removed in 1.3.5: fights tagged with it count as untagged
 
     /** What a mode reads: the items and actions that matter in it. */
     public static final class Flag {
