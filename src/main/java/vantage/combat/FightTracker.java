@@ -53,6 +53,8 @@ public final class FightTracker {
     public static int dmgHits, chargeSum;
     /** Sweep hits: charged sword hits from the ground without sprinting or a crit (1.3.3-beta.18). */
     public static int sweeps;
+    /** Crosshair tracking (1.3.4-beta.4): ticks you were squared up to them in range, and how many of those your crosshair was on their hitbox. */
+    public static int trackTicks, trackOn;
     // the opponent's reach on hits they landed on you (OppReach)
     public static int oppReachN, oppLongHits, oppReachSkipped;
     public static double oppReachSum, oppReachMax;
@@ -371,6 +373,7 @@ public final class FightTracker {
 
         updateDirection(mc);
         Taps.tick(mc, opp);
+        trackAim(mc, opp);
         sample(mc, now);
 
         int verdict = verdict(mc, now);
@@ -497,6 +500,7 @@ public final class FightTracker {
         start = now;
         hits = swings = misses = crits = sprints = threeBlock = taken = 0;
         resetsOk = resetsTried = overReach = 0;
+        trackTicks = trackOn = 0;
         HitReg.resetFight();
         prevYouX = Double.NaN;
         prevOppX = Double.NaN;
@@ -591,6 +595,34 @@ public final class FightTracker {
         tape.around(0, mc.player.getX(), mc.player.getY(), mc.player.getZ());
         tape.around(1, target.getX(), target.getY(), target.getZ());
         sample(mc, start);
+    }
+
+    /** Furthest they can be (eyes to their box) for a tick to count toward tracking: a step or two past reach. */
+    private static final double TRACK_RANGE = 6.0;
+    /** How far your crosshair can be from their centre before you're counted as doing something else (running, potting, placing). */
+    private static final float TRACK_FACING = 60f;
+
+    /**
+     * Once a tick in a fight: is your crosshair on their hitbox? Only ticks where you're actually fighting them
+     * count: they're within 6 blocks and visible, no menu is open, you aren't eating, drinking, blocking or
+     * drawing a bow, and you're roughly facing them (not turned away to run, pot or place blocks).
+     */
+    private static void trackAim(Minecraft mc, Player opp) {
+        if (opp == null || opp.isRemoved() || opp.isInvisible() || !opp.isAlive() || Mc.screen() != null) return;
+        Player me = mc.player;
+        if (me == null || !me.isAlive() || me.isSpectator() || me.isUsingItem()) return;
+        try {
+            if (Math.sqrt(opp.getBoundingBox().distanceToSqr(me.getEyePosition())) > TRACK_RANGE) return;
+            boolean on = AimTrack.onBox(me, opp);
+            if (!on) {
+                AimTrack.Aim a = AimTrack.aim(me, opp);
+                if (a == null || a.u() > 8 || Math.hypot(a.yawOff(), a.pitchOff()) > TRACK_FACING) return;
+            }
+            trackTicks++;
+            if (on) trackOn++;
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("aim tracking failed", t);
+        }
     }
 
     private static Track.Snap snap(Player p) {
@@ -711,6 +743,8 @@ public final class FightTracker {
         r.dmgHits = dmgHits;
         r.chargeSum = chargeSum;
         r.sweeps = sweeps;
+        r.trackTicks = trackTicks;
+        r.trackOn = trackOn;
         Taps.flush();
         r.tapHits = Taps.windows;
         r.taps = Taps.taps;

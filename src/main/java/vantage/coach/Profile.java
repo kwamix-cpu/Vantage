@@ -26,7 +26,7 @@ public final class Profile {
             "Potting", "Pot speed", "Shield", "Armour", "Crystal speed", "D-taps", "Anchors", "Totems",
             "Mace slams", "Stun slams", "Lunges", "Bow and rod", "Wins", "Damage trade"};
     public static final String[] HELP = {
-            "Accuracy, plus how many of your hits land in the middle of their hitbox",
+            "Tracking: how much of the fight your crosshair is on their hitbox while they're in range and you're facing them (eating, potting, blocking and running away don't count). Hit accuracy counts a little. Older fights without tracking use accuracy and centre hits (1.3.4-beta.4 on)",
             "W-taps and S-taps after your hits: how often you tap, whether it's on time (within 150 ms of the hit), whether you keep the exchange (they don't hit you back first) and don't run into them. Your first-hit rate and distance count a little. Older fights without tap data use first hits and distance (1.3.4-beta.1 on)",
             "How far your hits land: further (up to 3 blocks) means you hit first",
             "Holding combos: your best combo per fight, how many hits you land in a row before they hit you back, how many of your hits are part of a 3+ hit run, and your W-taps and S-taps that keep the exchange (1.3.4-beta.2 on)",
@@ -115,6 +115,8 @@ public final class Profile {
         public int tapHits, taps, wTaps, sTaps, tapsOnTime, tapsKept, crowded;
         // 1.3.4-beta.2: your runs of hits before they hit back, from the fight's event list
         public int runs, runHits, longRunHits;
+        // 1.3.4-beta.4: crosshair tracking ticks, and ticks on their hitbox
+        public int trackTicks, trackOn;
         public final int[] aim = new int[4], heat = new int[40], reachHist = new int[5];
         public final int[] angleHits = new int[3], angleSwings = new int[3];
         public final List<short[]> dots = new ArrayList<>();      // u*100, v*100, hit; newest fights first, up to 300
@@ -220,6 +222,7 @@ public final class Profile {
             sweeps += f.sweeps;
             tapHits += f.tapHits; taps += f.taps; wTaps += f.wTaps; sTaps += f.sTaps;
             tapsOnTime += f.tapsOnTime; tapsKept += f.tapsKept; crowded += f.crowded;
+            trackTicks += f.trackTicks; trackOn += f.trackOn;
             if (f.aim != null) for (int i = 0; i < 4 && i < f.aim.length; i++) aim[i] += f.aim[i];
             if (f.heat != null) for (int i = 0; i < heat.length && i < f.heat.length; i++) heat[i] += f.heat[i];
             for (int i = 0; i < 3; i++) {
@@ -246,11 +249,23 @@ public final class Profile {
         public int[] scores(boolean steady) {
             int[] s = new int[SKILLS.length];
             int[] n = new int[SKILLS.length], k = new int[SKILLS.length];
-            if (swings >= 5 && hits > 0) {
-                double acc = hits / (double) swings, centre = aim[0] / (double) Math.max(1, aim[0] + aim[1] + aim[2] + aim[3]);
-                s[AIM] = pct(lin(acc, 0.45, 0.95) * 0.65 + lin(centre, 0.2, 0.8) * 0.35);
+            boolean hasHits = swings >= 5 && hits > 0, hasTrack = trackTicks >= 100;
+            if (hasHits || hasTrack) {
+                double acc = swings == 0 ? 0 : hits / (double) swings;
+                double centre = aim[0] / (double) Math.max(1, aim[0] + aim[1] + aim[2] + aim[3]);
+                double old = lin(acc, 0.45, 0.95) * 0.65 + lin(centre, 0.2, 0.8) * 0.35;
+                double score = old;
+                if (hasTrack) {
+                    // 1.3.4-beta.4: aim is mostly how much of the fight your crosshair stays on their hitbox
+                    double track = lin(trackOn / (double) trackTicks, 0.35, 0.85);
+                    double now = hasHits ? track * 0.8 + lin(acc, 0.45, 0.95) * 0.2 : track;
+                    // blend in over the first minute of tracked fighting, so older fights don't flip it at once
+                    double w = hasHits ? Math.min(1, trackTicks / 1200.0) : 1;
+                    score = now * w + old * (1 - w);
+                }
+                s[AIM] = pct(score);
             } else s[AIM] = -1;
-            n[AIM] = swings; k[AIM] = 80;
+            n[AIM] = swings + trackTicks / 10; k[AIM] = 80;
             if (hits >= 5) {
                 // Distance (1.3.3-beta.17): anywhere from 2.5 to 3 blocks is good; swinging out of range costs.
                 double r = reach();
