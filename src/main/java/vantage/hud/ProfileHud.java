@@ -29,7 +29,7 @@ public final class ProfileHud extends HudModule {
             "Each skill's tier, only your best and weakest, or none", 0, SKILL_VIEW));
     final BoolOption twoCols = own(new BoolOption("hud.profile.cols", "Two columns", "Skills side by side in two columns, so the panel is shorter", true));
     final BoolOption scores = own(new BoolOption("hud.profile.scores", "Skill scores", "The 0-100 score next to each skill's tier", false));
-    final BoolOption totals = own(new BoolOption("hud.profile.totals", "Totals", "Record, accuracy, average reach and CPS", true));
+    final BoolOption totals = own(new BoolOption("hud.profile.totals", "Totals", "Record, win rate, hit accuracy and average reach", true));
     final BoolOption trend = own(new BoolOption("hud.profile.trend", "Last fight's points", "The rank points your last fight gave or took, like +21", true));
     final BoolOption header = own(new BoolOption("hud.profile.header", "Header", "\"Tier Ranking\" and the gamemode at the top", true));
     final ChoiceOption when = own(new ChoiceOption("hud.profile.when", "Show", "When the panel is on screen", 0, WHEN));
@@ -48,12 +48,12 @@ public final class ProfileHud extends HudModule {
         int fights, overall = -1, recent = -1, before = -1, best = -1, weakest = -1;
         int[] sc = new int[0];
         int[] show;   // skill indexes for the kit; null = all
-        String record = "-", acc = "-", reach = "-", cps = "-";
+        String record = "-", winRate = "-", acc = "-", reach = "-", cps = "-";
         /** The four totals, label then value: Record, then the kit's own numbers, then accuracy, reach and CPS. */
         String[] cells() {
-            List<String> c = new ArrayList<>(List.of("Record", record));
+            List<String> c = new ArrayList<>(List.of("Record", record, "Win rate", winRate));
             for (int i = 0; i + 1 < kitTotals.size() && c.size() < 8; i += 2) { c.add(short_(kitTotals.get(i))); c.add(kitTotals.get(i + 1)); }
-            String[] rest = sword ? new String[]{"Acc", acc, "Reach", reach, "CPS", cps} : new String[0];
+            String[] rest = sword ? new String[]{"Hit acc", acc, "Reach", reach, "CPS", cps} : new String[0];
             for (int i = 0; i < rest.length && c.size() < 8; i++) c.add(rest[i]);
             while (c.size() < 8) c.add("");
             return c.toArray(new String[0]);
@@ -125,6 +125,7 @@ public final class ProfileHud extends HudModule {
             d.weakest = snap.weakest;
             d.kits = snap.kits;
             d.record = s.wins + "W " + s.losses + "L";
+            d.winRate = s.wins + s.losses == 0 ? "-" : Theme.pct(s.wins, s.wins + s.losses);
             d.acc = Theme.pct(s.hits, s.swings);
             d.reach = s.hits == 0 ? "-" : String.format("%.2f", s.reach());
             d.cps = s.cps() <= 0 ? "-" : String.format("%.1f", s.cps());
@@ -149,6 +150,7 @@ public final class ProfileHud extends HudModule {
         d.best = 5;
         d.weakest = 7;
         d.record = "27W 15L";
+        d.winRate = "64%";
         d.acc = "68%";
         d.reach = "2.87";
         d.cps = "9.4";
