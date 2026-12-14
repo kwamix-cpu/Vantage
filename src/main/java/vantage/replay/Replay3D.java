@@ -320,6 +320,9 @@ public final class Replay3D {
                 vantage.Vantage.LOG.warn("Could not put the blocks back after the replay", t);
             }
         }
+        PovView.setReplay(null);
+        you.setPov(false, 0, 0);
+        them.setPov(false, 0, 0);
         if (mc.player != null) mc.setCameraEntity(mc.player);
         Mc.setHudHidden(savedHideGui);
         mc.options.setCameraType(savedCameraType);
@@ -381,7 +384,22 @@ public final class Replay3D {
             }
         }
         boolean crouch = (flags & (opp ? Track.F_OPP_CROUCH : Track.F_YOU_CROUCH)) != 0;
-        return new ReplayActor.State(p[0], p[1], p[2], (float) p[3], (float) p[4], (float) p[5], crouch, swing, hurt, itemAt(opp, i));
+        float[] hp = opp ? rec.oh : rec.ph;
+        float health = hp != null && i < hp.length ? hp[i] : -1;
+        return new ReplayActor.State(p[0], p[1], p[2], (float) p[3], (float) p[4], (float) p[5], crouch, swing, hurt, itemAt(opp, i),
+                health, opp ? null : hudAt(i));
+    }
+
+    /** Your HUD line (hotbar, hunger, XP, armour) at sample i, or null for fights recorded before it was. */
+    private String hudAt(int i) {
+        int[] at = rec.hudAt;
+        if (at == null || rec.hud == null || at.length == 0 || at[0] > i) return rec.hud != null && rec.hud.length > 0 ? rec.hud[0] : null;
+        int lo = 0, hi = Math.min(at.length, rec.hud.length) - 1;
+        while (lo < hi) {
+            int mid = (lo + hi + 1) >>> 1;
+            if (at[mid] <= i) lo = mid; else hi = mid - 1;
+        }
+        return rec.hud[lo];
     }
 
     public void seekTo(double t) {
@@ -582,8 +600,27 @@ public final class Replay3D {
         }
 
         fovNow = zoomFov;
+        boolean pov = mode == Mode.YOU || mode == Mode.THEM;
+        if (!pov) {
+            PovView.setReplay(null);
+            you.setPov(false, 0, 0);
+            them.setPov(false, 0, 0);
+        }
+        // Through someone's eyes it looks like playing: the game's HUD, hand and name tags are on (and theirs);
+        // the other cameras film the fight with the HUD off, as before
+        Mc.setHudHidden(!pov);
         switch (mode) {
-            case YOU, THEM -> { fovNow = 0; povCamera(mode == Mode.THEM, dtMs); }
+            case YOU, THEM -> {
+                fovNow = 0;
+                boolean opp = mode == Mode.THEM;
+                povCamera(opp, dtMs);
+                ReplayActor eyes = opp ? them : you;
+                (opp ? you : them).setPov(false, 0, 0);
+                eyes.setPov(true, camYaw, camPitch);
+                setCamera(mc, eyes);
+                PovView.setReplay(eyes);
+                return;
+            }
             case FREE -> {
                 // Momentum: the camera speeds up and glides to a stop instead of starting and stopping dead,
                 // so hand-flown shots look smooth on video
@@ -645,10 +682,11 @@ public final class Replay3D {
     }
 
     /**
-     * First person through a fighter's eyes. The camera is placed every frame (not once a tick) from the
-     * recording, on a smooth curve through the samples, and the look is lightly smoothed to take out the
-     * network wobble in the other player's head movement. The fighter's own model stays visible: the
-     * camera sits just in front of its face, so you see its body, arms and held item like a body cam.
+     * First person through a fighter's eyes, like playing: the camera is the fighter itself, so the game draws
+     * the world from their eyes without their body, with their hand, HUD and the hurt shake. Where the eyes
+     * are comes from the fighter (moved a tick at a time like any player); where they look is set every frame
+     * from the recording, on a smooth curve through the samples, lightly smoothed to take out the network
+     * wobble in the other player's head movement.
      */
     private void povCamera(boolean opp, double dtMs) {
         double t = playhead;
@@ -665,13 +703,10 @@ public final class Replay3D {
             povPitch += (p[4] - povPitch) * look;
             povEye += (eye - povEye) * (1 - Math.exp(-dtMs / 70.0));
         }
-        double yaw = Math.toRadians(povYaw), pitch = Math.toRadians(povPitch);
-        double fx = -Math.sin(yaw) * Math.cos(pitch), fy = -Math.sin(pitch), fz = Math.cos(yaw) * Math.cos(pitch);
-        // just in front of the face, so the head (and helmet) never fill the screen
-        double ahead = 0.32;
-        camX = p[0] + fx * ahead;
-        camY = p[1] + povEye + fy * ahead;
-        camZ = p[2] + fz * ahead;
+        // kept up to date for the other cameras (the free camera starts here) and camera keyframes
+        camX = p[0];
+        camY = p[1] + povEye;
+        camZ = p[2];
         camYaw = (float) povYaw;
         camPitch = (float) Math.max(-90, Math.min(90, povPitch));
     }

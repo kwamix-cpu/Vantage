@@ -31,6 +31,9 @@ public final class Track {
     /** Health of each fighter per sample, in half-hearts (1.3.4-beta.8 on); -1 when unknown. */
     private float[] ph = new float[512], oh = new float[512];
     private final List<String> items = new ArrayList<>();
+    /** Your HUD (hotbar, hunger, XP, armour) each time it changed: the sample and the line (see ReplayHud). */
+    private final List<Integer> hudAt = new ArrayList<>();
+    private final List<String> hud = new ArrayList<>();
     public static final int MAX_EXTRAS = 8;
     private final List<FightRecord.Extra> extras = new ArrayList<>();
 
@@ -80,6 +83,14 @@ public final class Track {
         if (n == 0) return;
         ph[n - 1] = you < 0 ? -1 : r1(you);
         oh[n - 1] = opp < 0 ? -1 : r1(opp);
+    }
+
+    /** Your HUD for the sample just taken; kept only when it changed. */
+    public void hud(String line) {
+        if (n == 0 || line == null) return;
+        if (!hud.isEmpty() && hud.get(hud.size() - 1).equals(line)) return;
+        hudAt.add(n - 1);
+        hud.add(line);
     }
 
     /** A new nearby player; returns its slot, or -1 when the limit is reached. */
@@ -187,6 +198,13 @@ public final class Track {
         r.fl = Arrays.copyOf(fl, m); r.pi = Arrays.copyOf(pi, m); r.oi = Arrays.copyOf(oi, m);
         r.ph = Arrays.copyOf(ph, m); r.oh = Arrays.copyOf(oh, m);
         r.items = items.toArray(new String[0]);
+        int h = 0;
+        while (h < hudAt.size() && hudAt.get(h) < m) h++;
+        if (h > 0) {
+            r.hudAt = new int[h];
+            r.hud = new String[h];
+            for (int k = 0; k < h; k++) { r.hudAt[k] = hudAt.get(k); r.hud[k] = hud.get(k); }
+        }
         if (!extras.isEmpty()) {
             r.extras = new FightRecord.Extra[extras.size()];
             for (int k = 0; k < extras.size(); k++) {

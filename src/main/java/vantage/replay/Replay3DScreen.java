@@ -149,6 +149,12 @@ public class Replay3DScreen extends VScreen {
      * Where everything goes. The plain replay keeps the whole screen for the fight (1.3.4-beta.10): only the
      * top bar, the camera and health pills and a one-line timeline. Stats and Coach add one panel on the right.
      */
+    /** Height of the game's own HUD at the bottom (hotbar, XP bar, hearts and armour), in its GUI pixels. */
+    private static final int HUD_H = 52;
+    private boolean laidPov;
+
+    private boolean pov() { return r.mode == Replay3D.Mode.YOU || r.mode == Replay3D.Mode.THEM; }
+
     private void layout() {
         k = fixedScale();
         vw = Math.round(width / k);
@@ -161,7 +167,9 @@ public class Replay3DScreen extends VScreen {
         tpH = 24;
         tpX = cx0 + 4;
         tpW = cx1 - cx0 - 8;
-        tpY = vh - M - tpH;
+        laidPov = pov();
+        // through a fighter's eyes the game's hotbar, hearts and XP are at the bottom: the timeline sits above them
+        tpY = vh - M - tpH - (laidPov ? (int) Math.ceil(HUD_H / k) : 0);
         int timeW = Theme.width(font, "00:00 / 00:00");
         tlX = tpX + 74;
         tlW = Math.max(40, tpX + tpW - 10 - timeW - 8 - tlX);
@@ -233,6 +241,7 @@ public class Replay3DScreen extends VScreen {
         double dt = Math.min(100, (now - lastNanos) / 1_000_000.0);
         lastNanos = now;
         r.frame(Minecraft.getInstance(), dt, input());
+        if (pov() != laidPov) layout();
         hots.clear();
 
         ReplayOverlay.draw(g, font, r, vw, vh, delta, tactical);

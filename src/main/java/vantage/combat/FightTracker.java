@@ -660,6 +660,10 @@ public final class FightTracker {
             track.health(mc.player.getHealth(), oppHp);
         } catch (Throwable ignored) {
         }
+        try {
+            track.hud(vantage.replay.ReplayHud.of(mc.player));
+        } catch (Throwable ignored) {
+        }
         sampleExtras(mc, opp);
 
         if (tape != null && mc.level != null) {

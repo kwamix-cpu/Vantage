@@ -48,8 +48,12 @@ public final class SessionReplayScreen extends VScreen {
 
     @Override protected void drawBackground(Gfx g, int mx, int my, float delta) {}
 
-    /** The game's HUD (chat, hotbar, crosshair) is hidden while the replay controls are up, as it was before. */
+    /**
+     * The game's HUD (chat, hotbar, crosshair) is hidden while the replay controls are up, except through a
+     * player's eyes, where it is theirs and the view looks like playing.
+     */
     private static Boolean savedHideGui;
+    private boolean laidPov;
 
     @Override
     protected void init() {
@@ -62,7 +66,9 @@ public final class SessionReplayScreen extends VScreen {
         barW = Math.min(560, vw - 16);
         barH = 68;
         barX = (vw - barW) / 2;
-        barY = vh - barH - 8;
+        laidPov = SessionCamera.mode == SessionCamera.Mode.POV;
+        // through a player's eyes the game's hotbar, hearts and XP are at the bottom: the controls sit above them
+        barY = vh - barH - 8 - (laidPov ? (int) Math.ceil(52 / k) : 0);
         tlX = barX + 10;
         tlW = barW - 20;
         tlY = barY + 10;
@@ -107,7 +113,9 @@ public final class SessionReplayScreen extends VScreen {
     @Override
     protected void draw(Gfx g, int mx, int my, float delta) {
         if (SessionPlayer.active() != p) { Mc.setScreen(null); return; }
-        if (Math.abs(fixedScale() - k) > 0.001f) init();
+        boolean pov = SessionCamera.mode == SessionCamera.Mode.POV;
+        if (Math.abs(fixedScale() - k) > 0.001f || pov != laidPov) init();
+        Mc.setHudHidden(!pov);
         input();
         if (recorder != null && ReplayRecorder.active != recorder) recorder = null;
         drawVanilla(g, mx, my, delta);
