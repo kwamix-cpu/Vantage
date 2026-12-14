@@ -30,13 +30,103 @@ final class ReplayOverlay {
     /** Draw at half-pixel resolution so lines stay thin at GUI scale 2 and up. */
     private static final int K = 2;
 
-    private static final int YOU_BOX = 0xFF7CC4FF, THEM_BOX = 0xFFFFFFFF;
+    private static final int YOU_BOX = 0xFF7CC4FF, THEM_BOX = 0xFFFFFFFF, THEM_NAME = 0xFFD3A6FF;
+
+    // ------------------------------------------------------------------ trails and distance
+
+    /** How far back a trail reaches, in replay ms (the whole fight on the Movement Tracks tab). */
+    private static final double TRAIL_MS = 2600;
+
+    /**
+     * A glowing ribbon on the ground behind a fighter: where they were over the last few seconds, brightest
+     * near their feet and fading out behind them, in their colour (you cyan, them violet).
+     */
+    private static void trail(Gfx g, View v, Replay3D r, boolean opp, boolean full) {
+        if (r.mode == (opp ? Replay3D.Mode.THEM : Replay3D.Mode.YOU)) return;
+        double now = r.playhead, from = full ? 0 : Math.max(0, now - TRAIL_MS);
+        if (now - from < 60) return;
+        int color = opp ? ReplayData.THEM : ReplayData.YOU;
+        int steps = (int) Math.max(6, Math.min(full ? 220 : 60, (now - from) / 45));
+        double[] prev = null;
+        for (int i = 0; i <= steps; i++) {
+            double t = from + (now - from) * i / steps;
+            double[] p = r.pose(opp, t);
+            if (prev != null) {
+                if (Math.abs(p[0] - prev[0]) + Math.abs(p[2] - prev[2]) > 6) { prev = p; continue; } // a teleport
+                float a = (float) i / steps;
+                float fade = full ? 0.35f + 0.65f * a : a * a;
+                Vec3 a0 = new Vec3(prev[0], prev[1] + 0.08, prev[2]), a1 = new Vec3(p[0], p[1] + 0.08, p[2]);
+                // a soft wide glow under a bright core
+                line3w(g, v, a0, a1, Theme.alpha(color, Math.round(40 * fade)), 9);
+                line3w(g, v, a0, a1, Theme.alpha(color, Math.round(150 * fade)), 5);
+                line3w(g, v, a0, a1, Theme.alpha(Theme.mix(color, 0xFFFFFFFF, 0.45f), Math.round(245 * fade)), 2);
+            }
+            prev = p;
+        }
+    }
+
+    /** A line between the two fighters with how far apart they are (your eyes to their hitbox, like reach). */
+    private static void distance(Gfx g, Font font, View v, Replay3D r) {
+        double[] a = r.pose(false, r.playhead), b = r.pose(true, r.playhead);
+        boolean ac = r.crouching(false, r.playhead), bc = r.crouching(true, r.playhead);
+        Vec3 eye = new Vec3(a[0], a[1] + (ac ? 1.27 : 1.62), a[2]);
+        double h = bc ? 1.5 : 1.8;
+        AABB box = new AABB(b[0] - 0.3, b[1], b[2] - 0.3, b[0] + 0.3, b[1] + h, b[2] + 0.3);
+        Vec3 near = new Vec3(Math.max(box.minX, Math.min(eye.x, box.maxX)), Math.max(box.minY, Math.min(eye.y, box.maxY)),
+                Math.max(box.minZ, Math.min(eye.z, box.maxZ)));
+        double d = eye.distanceTo(near);
+        if (d > 8 || d < 0.05) return;
+        Vec3 c0 = new Vec3(a[0], a[1] + 1.1, a[2]), c1 = new Vec3(b[0], b[1] + 1.1, b[2]);
+        int col = d <= 3.0 ? 0xFFE9F6FF : d <= 3.6 ? 0xFFFFD480 : 0x90AEB8C8;
+        line3w(g, v, c0, c1, Theme.alpha(ReplayData.YOU, 60), 3);
+        line3(g, v, c0, c1, col);
+        // arrow heads at both ends
+        arrow(g, v, c1, c0, col);
+        arrow(g, v, c0, c1, col);
+        double[] mid = v.project(c0.add(c1).scale(0.5).add(0, 0.35, 0));
+        if (mid == null || v.depth(c0) > 64) return;
+        String label = Theme.fixed(d, 2) + "m";
+        g.push();
+        g.scale(K, K);
+        int w = Theme.width(font, label);
+        int x = (int) (mid[0] / K) - w / 2, y = (int) (mid[1] / K) - 4;
+        g.fill(x - 3, y - 2, x + w + 3, y + 10, 0xB0101318);
+        g.text(font, label, x, y, col, true);
+        g.pop();
+    }
+
+    /** A small arrow head at `to`, pointing away from `from`, drawn on screen. */
+    private static void arrow(Gfx g, View v, Vec3 from, Vec3 to, int color) {
+        double[] p = v.project(from), q = v.project(to);
+        if (p == null || q == null) return;
+        double dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy);
+        if (len < 20) return;
+        dx /= len;
+        dy /= len;
+        double s = 7 * K;
+        // pull the tip back off the body a little
+        double tx = q[0] - dx * 4 * K, ty = q[1] - dy * 4 * K;
+        line2(g, tx, ty, tx - dx * s - dy * s * 0.6, ty - dy * s + dx * s * 0.6, color, v.w, v.h);
+        line2(g, tx, ty, tx - dx * s + dy * s * 0.6, ty - dy * s - dx * s * 0.6, color, v.w, v.h);
+    }
+
+    /** A world-space segment drawn `width` pixels wide. */
+    private static void line3w(Gfx g, View v, Vec3 a, Vec3 b, int color, int width) {
+        double da = v.depth(a), db = v.depth(b), near = 0.05;
+        if (da < near && db < near) return;
+        if (da < near) a = a.add(b.subtract(a).scale((near - da) / (db - da)));
+        else if (db < near) b = b.add(a.subtract(b).scale((near - db) / (da - db)));
+        double[] p = v.project(a), q = v.project(b);
+        if (p == null || q == null) return;
+        line2(g, p[0], p[1], q[0], q[1], color, v.w, v.h, width);
+    }
 
     private ReplayOverlay() {}
 
-    static void draw(Gfx g, Font font, Replay3D r, int width, int height, float partialTick) {
+    static void draw(Gfx g, Font font, Replay3D r, int width, int height, float partialTick, boolean tactical, boolean fullTrails) {
         boolean boxes = Prefs.Replay.HITBOXES.on(), lines = Prefs.Replay.REACH_LINES.on(), names = Prefs.Replay.NAMETAGS.on();
-        if (!boxes && !lines && !names) return;
+        boolean trails = tactical && Prefs.Replay.TRAILS.on(), dist = tactical && Prefs.Replay.DISTANCE.on();
+        if (!boxes && !lines && !names && !trails && !dist) return;
         Minecraft mc = Minecraft.getInstance();
         GameRenderer gr = mc.gameRenderer;
         if (gr == null || !vantage.compat.Mc.cameraReady()) return;
@@ -52,6 +142,11 @@ final class ReplayOverlay {
         g.push();
         g.scale(1f / K, 1f / K);
         try {
+            if (trails) {
+                trail(g, v, r, false, fullTrails);
+                trail(g, v, r, true, fullTrails);
+            }
+            if (dist) distance(g, font, v, r);
             if (boxes) {
                 if (r.mode != Replay3D.Mode.YOU) box(g, v, r.actor(false), partialTick, YOU_BOX, flash(r, false));
                 if (r.mode != Replay3D.Mode.THEM) box(g, v, r.actor(true), partialTick, THEM_BOX, flash(r, true));
@@ -183,7 +278,7 @@ final class ReplayOverlay {
 
     private static void names(Gfx g, Font font, View v, Replay3D r, float pt) {
         if (r.mode != Replay3D.Mode.YOU) name(g, font, v, r.actor(false), pt, YOU_BOX);
-        if (r.mode != Replay3D.Mode.THEM) name(g, font, v, r.actor(true), pt, THEM_BOX);
+        if (r.mode != Replay3D.Mode.THEM) name(g, font, v, r.actor(true), pt, THEM_NAME);
         ReplayActor[] ex = r.extras();
         for (int k = 0; k < ex.length; k++) {
             if (r.extraShown(k)) name(g, font, v, ex[k], pt, 0xFFB4BAD3);
@@ -323,7 +418,13 @@ final class ReplayOverlay {
     }
 
     /** A 1-pixel line made of runs of fills (one per step along the shorter axis). */
-    private static void line2(Gfx g, double x0, double y0, double x1, double y1, int color, int w, int h) {
+    static void line2(Gfx g, double x0, double y0, double x1, double y1, int color, int w, int h) {
+        line2(g, x0, y0, x1, y1, color, w, h, 1);
+    }
+
+    /** Like line2, `thick` pixels across: each run is one fill that thick, so a wide line costs no more than a thin one. */
+    static void line2(Gfx g, double x0, double y0, double x1, double y1, int color, int w, int h, int thick) {
+        int lo = -(thick / 2), hi = lo + thick;
         // clip to a margin around the screen (Liang-Barsky), so far-off ends don't cost anything
         double minX = -w * 0.5, maxX = w * 1.5, minY = -h * 0.5, maxY = h * 1.5;
         double dx = x1 - x0, dy = y1 - y0, t0 = 0, t1 = 1;
@@ -349,12 +450,12 @@ final class ReplayOverlay {
             for (int x = runStart; x <= xEnd; x++) {
                 int y = (int) Math.round(y0 + (x - x0) * slope);
                 if (y != row) {
-                    g.fill(runStart, row, x, row + 1, color);
+                    g.fill(runStart, row + lo, x, row + hi, color);
                     runStart = x;
                     row = y;
                 }
             }
-            g.fill(runStart, row, xEnd + 1, row + 1, color);
+            g.fill(runStart, row + lo, xEnd + 1, row + hi, color);
         } else {
             if (dy < 0) { double t = x0; x0 = x1; x1 = t; t = y0; y0 = y1; y1 = t; dx = -dx; dy = -dy; }
             double slope = dy == 0 ? 0 : dx / dy;
@@ -363,12 +464,12 @@ final class ReplayOverlay {
             for (int y = runStart; y <= yEnd; y++) {
                 int x = (int) Math.round(x0 + (y - y0) * slope);
                 if (x != col) {
-                    g.fill(col, runStart, col + 1, y, color);
+                    g.fill(col + lo, runStart, col + hi, y, color);
                     runStart = y;
                     col = x;
                 }
             }
-            g.fill(col, runStart, col + 1, yEnd + 1, color);
+            g.fill(col + lo, runStart, col + hi, yEnd + 1, color);
         }
     }
 }

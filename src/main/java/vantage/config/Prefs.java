@@ -224,6 +224,10 @@ public final class Prefs {
                 "Draw both fighters' hitboxes in the 3D replay (B while watching)", true);
         public static final BoolOption REACH_LINES = new BoolOption("replay.reachLines", "Reach lines",
                 "On each hit, a line from the attacker's eyes to the closest point they could reach, with the distance", true);
+        public static final BoolOption TRAILS = new BoolOption("replay.trails", "Player trails",
+                "A glowing trail behind each fighter in the 3D replay: you in cyan, them in violet", true);
+        public static final BoolOption DISTANCE = new BoolOption("replay.distance", "Distance line",
+                "A line between the fighters with how far apart they are (your eyes to their hitbox)", true);
         public static final IntOption SESSION_STORAGE = new IntOption("replay.sessionStorage", "Recording storage",
                 "The most disk space recordings may use; the oldest are deleted past this", 10, 1, 100, 1, v -> v + " GB");
         public static final BoolOption SESSION_BADGE = new BoolOption("replay.sessionBadge", "Recording badge",
@@ -280,7 +284,7 @@ public final class Prefs {
         public static final BoolOption ADAPT = new BoolOption("coach.adapt", "Adapt to me",
                 "Learns which tips you follow and which help: tips you've got show less, ones you skip and ones for your weakest skills show sooner", true);
         public static final BoolOption REPLAY_PAUSE = new BoolOption("coach.replayPause", "Pause on key moments",
-                "The coach replay stops on big mistakes (getting comboed, crit out, swinging out of range, late jump resets) so you can look", true);
+                "On the replay's Coach Insights tab, playback stops on big mistakes (getting comboed, crit out, swinging out of range, late jump resets) so you can look", true);
         public static final BoolOption SOUND = new BoolOption("coach.sound", "Warning sound",
                 "A short sound with red warnings (edge, void, third player, back off)", true);
     }

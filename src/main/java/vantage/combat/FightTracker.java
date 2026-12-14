@@ -655,6 +655,11 @@ public final class FightTracker {
         }
         int t = (int) (now - start);
         track.sample(t, snap(mc.player), lastOpp, flags);
+        try {
+            float oppHp = opp != null && !opp.isRemoved() ? opp.getHealth() : -1;
+            track.health(mc.player.getHealth(), oppHp);
+        } catch (Throwable ignored) {
+        }
         sampleExtras(mc, opp);
 
         if (tape != null && mc.level != null) {

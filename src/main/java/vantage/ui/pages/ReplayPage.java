@@ -12,7 +12,7 @@ import vantage.ui.Widgets;
 
 /** What gets recorded around a fight, how the 3D replay looks, and MP4 export. */
 public final class ReplayPage extends Page {
-    @Override public String title() { return "Replays"; }
+    @Override public String title() { return "Replay Settings"; }
 
     @Override public Theme.Icon icon() { return Theme.Icon.REC; }
 
@@ -22,8 +22,8 @@ public final class ReplayPage extends Page {
         // two columns: replays, recording settings, recordings and folders on the left; the 3D replay and videos on the right
         Layout[] c = l.columns();
         Layout a = c[0], b = c[1];
-        a.card("Coach replays", "your fights, talked through by the coach");
-        a.add(new Widgets.ActionRow("Coach replays", "Every live tip, mistake and good play on the 3D replay's timeline", "Open", true, () -> s.open(Pages.COACH_REPLAYS)));
+        a.card("Replays", "in Fight Logs");
+        a.add(new Widgets.ActionRow("Watch your replays", "Every recorded fight, with your metrics, the rounds and the coach's insights", "Open", true, () -> FightLogsPage.open(s, FightLogsPage.REPLAYS)));
         a.end();
 
         a.card("Recording", "blocks and players around each fight");
@@ -47,6 +47,8 @@ public final class ReplayPage extends Page {
         b.add(Widgets.option(Prefs.Replay.SOUND_STYLE));
         b.add(Widgets.option(Prefs.Replay.HITBOXES));
         b.add(Widgets.option(Prefs.Replay.REACH_LINES));
+        b.add(Widgets.option(Prefs.Replay.TRAILS));
+        b.add(Widgets.option(Prefs.Replay.DISTANCE));
         b.end();
 
         a.card("Recordings", "record your gameplay, start to stop");
