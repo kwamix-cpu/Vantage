@@ -106,6 +106,14 @@ public class Vantage implements ModInitializer {
             }
         });
         ClientTickEvents.END_CLIENT_TICK.register(vantage.session.SessionRecorder::tick);
+        // Watching a replay through someone's eyes: their hand moves like yours does
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            try {
+                vantage.replay.PovView.tick();
+            } catch (Throwable t) {
+                LOG.debug("replay first-person hand failed", t);
+            }
+        });
 
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             // Also fires for the integrated server's player; only react to you

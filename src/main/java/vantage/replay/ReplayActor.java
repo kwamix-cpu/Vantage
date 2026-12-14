@@ -29,12 +29,20 @@ public final class ReplayActor extends AbstractClientPlayer {
 
     /** What the fighter should look like on its next tick. */
     public record State(double x, double y, double z, float yaw, float pitch, float head, boolean crouch,
-                 boolean swing, boolean hurt, ItemStack item) {}
+                 boolean swing, boolean hurt, ItemStack item, float health, String hud) {
+        State(double x, double y, double z, float yaw, float pitch, float head, boolean crouch, boolean swing, boolean hurt, ItemStack item) {
+            this(x, y, z, yaw, pitch, head, crouch, swing, hurt, item, -1, null);
+        }
+    }
 
     private final UUID skinOf;
     private final boolean camera;
     private State pending;
-    private ItemStack shownItem = ItemStack.EMPTY;
+    /** The HUD line last put on this player (hotbar, hunger, XP, worn items), so it is only redone on a change. */
+    private String shownHud;
+    /** Watching through this player's eyes: the camera looks where the replay says, every frame (not once a tick). */
+    private boolean pov;
+    private float povYaw, povPitch;
 
     ReplayActor(ClientLevel level, int id, String name, UUID skinOf, boolean camera) {
         super(level, new GameProfile(UUID.randomUUID(), name.length() > 16 ? name.substring(0, 16) : name));
@@ -106,18 +114,60 @@ public final class ReplayActor extends AbstractClientPlayer {
     }
 
     private void apply(State s, boolean effects) {
+        double dx = s.x() - getX(), dy = s.y() - getY(), dz = s.z() - getZ();
         setPos(s.x(), s.y(), s.z());
         setYRot(s.yaw());
         setXRot(s.pitch());
         setYHeadRot(s.head());
         setShiftKeyDown(s.crouch());
-        if (effects && s.swing()) swing(InteractionHand.MAIN_HAND);
-        if (effects && s.hurt()) hurtTime = 10;
-        ItemStack want = s.item() == null ? ItemStack.EMPTY : s.item();
-        if (!ItemStack.matches(want, shownItem)) {
-            shownItem = want.copy();
-            setItemSlot(EquipmentSlot.MAINHAND, shownItem);
+        if (effects) {
+            // moving like a real player, so seen through their eyes the view bobs as they walk
+            setDeltaMovement(dx, dy, dz);
+            setOnGround(Math.abs(dy) < 0.02);
+            double walked = Math.sqrt(dx * dx + dz * dz);
+            if (walked < 2) addWalkedDistance((float) walked * 0.6f);
         }
+        if (effects && s.swing()) swing(InteractionHand.MAIN_HAND);
+        if (effects && s.hurt()) {
+            hurtTime = 10;
+            invulnerableTime = 10; // the hearts flash, as they do for you
+        }
+        if (s.health() >= 0) setHealth(Math.max(0.5f, s.health()));
+        if (s.hud() != null && !s.hud().equals(shownHud)) {
+            ReplayHud h = ReplayHud.parse(s.hud());
+            if (h != null) showHud(h);
+            shownHud = s.hud();
+        }
+        ItemStack want = s.item() == null ? ItemStack.EMPTY : s.item();
+        // the hotbar already holds the exact stack (count, glint); only a different item replaces it
+        if (!ItemStack.isSameItem(want, getMainHandItem()) || want.isEmpty() != getMainHandItem().isEmpty()) {
+            setItemSlot(EquipmentSlot.MAINHAND, want.copy());
+        }
+    }
+
+    /** Your hotbar, hunger, absorption, XP and worn items as they were. */
+    private void showHud(ReplayHud h) {
+        var inv = getInventory();
+        inv.setSelectedSlot(h.slot);
+        for (int i = 0; i < 9; i++) {
+            ItemStack want = h.hotbar[i] == null ? ItemStack.EMPTY : h.hotbar[i];
+            if (!ItemStack.matches(want, inv.getItem(i))) inv.setItem(i, want.copy());
+        }
+        for (int i = 0; i < ReplayHud.WORN.length; i++) {
+            ItemStack want = h.worn[i] == null ? ItemStack.EMPTY : h.worn[i];
+            if (!ItemStack.matches(want, getItemBySlot(ReplayHud.WORN[i]))) setItemSlot(ReplayHud.WORN[i], want.copy());
+        }
+        getFoodData().setFoodLevel(h.food);
+        internalSetAbsorptionAmount(Math.max(0, h.absorption)); // past the cap: only the absorption effect raises it, and that isn't replayed
+        experienceLevel = h.xpLevel;
+        experienceProgress = h.xpProgress;
+    }
+
+    /** Looks through this player's eyes from now on (true), along yaw and pitch, set every frame; false to stop. */
+    public void setPov(boolean on, float yaw, float pitch) {
+        pov = on;
+        povYaw = yaw;
+        povPitch = pitch;
     }
 
     /** Places the camera so its eyes are exactly at (x, y, z), looking along yaw and pitch. */
@@ -147,11 +197,13 @@ public final class ReplayActor extends AbstractClientPlayer {
     // The camera turns exactly where it is told, with no smoothing between ticks
     @Override
     public float getViewXRot(float partialTick) {
+        if (pov) return povPitch;
         return camera ? getXRot() : super.getViewXRot(partialTick);
     }
 
     @Override
     public float getViewYRot(float partialTick) {
+        if (pov) return povYaw;
         return camera ? getYRot() : super.getViewYRot(partialTick);
     }
 
@@ -168,7 +220,9 @@ public final class ReplayActor extends AbstractClientPlayer {
 
     @Override
     public boolean shouldShowName() {
-        return false; // names are drawn small by ReplayOverlay instead of the game's big name tags
+        // names are drawn small by ReplayOverlay instead of the game's big name tags, except when watching
+        // through someone's eyes: then everyone else has their normal name tag, as you saw it while playing
+        return !camera && PovView.player() != null && PovView.player() != this;
     }
 
     public void despawn() {

@@ -121,6 +121,10 @@ public final class SessionRecorder {
         boolean prevSwinging;
         int prevSwingTime;
         final ItemStack[] gear = new ItemStack[SLOTS.length];
+        // your HUD, so watching through your eyes shows your hotbar, hearts, hunger and XP (1.3.5-beta.14 on)
+        final ItemStack[] hotbar = new ItemStack[9];
+        int lslot = -1, lfood = -1, lxpLevel = -1;
+        float lhealth = -1, lsat = -1, lxp = -1;
         ResourceKey<Level> dimension;
         boolean dead, named;
 
@@ -536,6 +540,7 @@ public final class SessionRecorder {
             }
             s.prevSwinging = p.swinging;
             s.prevSwingTime = p.swingTime;
+            hud(s, p, false);
             gear(s, p, false);
             boolean dead = p.isDeadOrDying();
             if (dead && !s.dead) marker(SessionInfo.M_DEATH, "You died");
@@ -552,10 +557,43 @@ public final class SessionRecorder {
         var data = p.getEntityData().getNonDefaultValues();
         if (data != null && !data.isEmpty()) emit(s, new ClientboundSetEntityDataPacket(p.getId(), data));
         java.util.Arrays.fill(s.gear, null);
+        hud(s, p, true);
         gear(s, p, true);
         s.lx = Double.NaN;
         s.prevSwinging = p.swinging;
         s.prevSwingTime = p.swingTime;
+    }
+
+    /**
+     * Your hotbar, held slot, health, hunger and XP, each time they change. The server sends some of these
+     * (and a replay plays them on the copy of you), but never which slot you hold or moves you make in your
+     * own inventory, so they are all added here from what your game shows.
+     */
+    private static void hud(Session s, LocalPlayer p, boolean all) {
+        var inv = p.getInventory();
+        for (int i = 0; i < 9; i++) {
+            ItemStack now = inv.getItem(i);
+            if (all || s.hotbar[i] == null || !ItemStack.matches(s.hotbar[i], now)) {
+                s.hotbar[i] = now.copy();
+                emit(s, new net.minecraft.network.protocol.game.ClientboundSetPlayerInventoryPacket(i, now.copy()));
+            }
+        }
+        if (all || inv.getSelectedSlot() != s.lslot) {
+            s.lslot = inv.getSelectedSlot();
+            emit(s, new net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket(s.lslot));
+        }
+        var food = p.getFoodData();
+        if (all || p.getHealth() != s.lhealth || food.getFoodLevel() != s.lfood || food.getSaturationLevel() != s.lsat) {
+            s.lhealth = p.getHealth();
+            s.lfood = food.getFoodLevel();
+            s.lsat = food.getSaturationLevel();
+            emit(s, new net.minecraft.network.protocol.game.ClientboundSetHealthPacket(s.lhealth, s.lfood, s.lsat));
+        }
+        if (all || p.experienceProgress != s.lxp || p.experienceLevel != s.lxpLevel) {
+            s.lxp = p.experienceProgress;
+            s.lxpLevel = p.experienceLevel;
+            emit(s, new net.minecraft.network.protocol.game.ClientboundSetExperiencePacket(s.lxp, p.totalExperience, s.lxpLevel));
+        }
     }
 
     private static void gear(Session s, LocalPlayer p, boolean all) {

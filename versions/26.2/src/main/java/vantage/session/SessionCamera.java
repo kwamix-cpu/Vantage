@@ -168,13 +168,14 @@ public final class SessionCamera {
     public static double[] frame() {
         SessionPlayer p = SessionPlayer.active();
         Minecraft mc = Minecraft.getInstance();
-        if (p == null || mc.level == null || mc.player == null) { lastNanos = 0; return null; }
+        if (p == null || mc.level == null || mc.player == null) { lastNanos = 0; vantage.replay.PovView.setSession(null); return null; }
         long now = System.nanoTime();
         double dt = lastNanos == 0 ? 16 : Math.min(100, (now - lastNanos) / 1_000_000.0);
         lastNanos = now;
         float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
         Player t = target(mc);
 
+        vantage.replay.PovView.setSession(mode == Mode.POV && t instanceof net.minecraft.client.player.AbstractClientPlayer a ? a : null);
         if (mode == Mode.POV) {
             if (t != null) {
                 if (mc.getCameraEntity() != t) mc.setCameraEntity(t);

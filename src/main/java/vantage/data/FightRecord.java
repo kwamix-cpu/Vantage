@@ -53,6 +53,8 @@ public final class FightRecord {
     public float[] ph, oh;               // your health and theirs per sample, in half-hearts, -1 unknown (1.3.4-beta.8 on)
     public byte[] pi, oi;                // held item per sample, index into items (-1 = empty)
     public String[] items;
+    public int[] hudAt;                  // your HUD each time it changed: sample index (1.3.5-beta.14 on)
+    public String[] hud;                 // ... and the HUD there (ReplayHud line: hotbar, hunger, XP, armour)
     public String[] pGear, oGear;        // armour and off-hand at the start
     public Extra[] extras;               // other players near the fight
     public String arena;                 // file in config/vantage/arenas with the fight's blocks
@@ -119,7 +121,7 @@ public final class FightRecord {
     public void dropReplay() {
         t = null; px = null; py = null; pz = null; ox = null; oy = null; oz = null;
         pyaw = null; oyaw = null; ppitch = null; opitch = null; phead = null; ohead = null; ph = null; oh = null;
-        fl = null; pi = null; oi = null; items = null; pGear = null; oGear = null; extras = null;
+        fl = null; pi = null; oi = null; items = null; hudAt = null; hud = null; pGear = null; oGear = null; extras = null;
         et = null; ek = null; eq = null; er = null; eg = null;
         liveGearYou = null; liveGearOpp = null;
         Arena.delete(arena);
