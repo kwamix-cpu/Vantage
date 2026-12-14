@@ -48,6 +48,8 @@ public final class Rank {
         int score;
         /** A free hit: you were AFK or never fought back. Doesn't count. */
         boolean free;
+        /** How close the fight was, 0-100 (your share of hits, damage and pops), or -1; null on older ledgers. */
+        Integer close;
     }
 
     private static final class SaveFile {
@@ -83,17 +85,24 @@ public final class Rank {
         public int peakTier = -1, peakRr;
         /** Hidden MMR, on the same scale as {@link #position()} (100 per tier). */
         int mmr;
+        /** False for Sword (1.3.5-beta.5): its RR comes from the result and how you played only. */
+        boolean mmrOn = true;
+        /** Your usual fight score here (a running average), or -1 before the first scored fight. */
+        double usual = -1;
         final List<Change> history = new ArrayList<>();
         private int placeSum, placeWins, placeLosses;
 
         public boolean ranked() { return tier >= 0; }
+
+        /** Does this rank use a hidden MMR? (Not Sword.) */
+        public boolean hasMmr() { return mmrOn; }
 
         /** Where the rank sits on one scale: 100 per tier plus the rank points. */
         public int position() { return tier < 0 ? -1 : tier * 100 + rr; }
 
         /** -1, 0 or 1: is your hidden MMR clearly below, around or above your rank? */
         public int mmrLean() {
-            if (tier < 0) return 0;
+            if (tier < 0 || !mmrOn) return 0;
             int gap = mmr - position();
             return gap >= 60 ? 1 : gap <= -60 ? -1 : 0;
         }
@@ -182,6 +191,7 @@ public final class Rank {
             e.result = f.result;
             e.score = safeScore(f);
             e.free = Profile.freeHit(f);
+            e.close = closeness(f);
             BY_START.put(e.start, e);
             // keep the ledger in time order (fights almost always arrive newest last)
             int i = LEDGER.size();
@@ -195,6 +205,7 @@ public final class Rank {
         if (f.mode != null && !f.mode.equals(e.mode)) { e.mode = f.mode; ch = true; }
         boolean free = Profile.freeHit(f);
         if (free != e.free) { e.free = free; ch = true; }
+        if (e.close == null) { e.close = closeness(f); ch = true; }
         return ch;
     }
 
@@ -226,7 +237,7 @@ public final class Rank {
         SaveFile s = new SaveFile();
         for (Entry e : LEDGER) {
             Entry c = new Entry();
-            c.start = e.start; c.mode = e.mode; c.result = e.result; c.score = e.score; c.free = e.free;
+            c.start = e.start; c.mode = e.mode; c.result = e.result; c.score = e.score; c.free = e.free; c.close = e.close;
             s.fights.add(c);
         }
         Io.run(() -> {
@@ -252,7 +263,11 @@ public final class Rank {
             if (e.result != FightRecord.WIN && e.result != FightRecord.LOSS || e.free) continue;
             apply(all, e);
             CoachMode m = mode(e.mode);
-            if (m != null) apply(by.computeIfAbsent(m, k -> new Ladder()), e);
+            if (m != null) apply(by.computeIfAbsent(m, k -> {
+                Ladder l = new Ladder();
+                l.mmrOn = k != CoachMode.SWORD;   // no hidden MMR for Sword
+                return l;
+            }), e);
         }
         overall = all;
         kits = by;
@@ -271,26 +286,49 @@ public final class Rank {
         return (lo + hi) / 2;
     }
 
-    /** How well a fight went for your rank, 0..1: 0.5 is playing at your tier, 1 is 20+ points above it. */
-    static double performance(int score, int tier) {
-        if (score < 0) return 0.5;
-        double d = score - expected(tier);
-        return Math.max(0, Math.min(1, (d + 20) / 40.0));
+    /**
+     * How close a fight was, 0-100: your share of the hits, of the damage (when it was worked out) and of the totem
+     * pops. A 50/50 trade is 50. -1 when there's too little to go on.
+     */
+    static int closeness(FightRecord f) {
+        double sum = 0;
+        int n = 0;
+        if (f.hitsDealt + f.taken >= 3) { sum += f.hitsDealt / (double) (f.hitsDealt + f.taken); n++; }
+        if (f.dmgHits >= 3 && f.damageDealt + f.damageTaken > 0) { sum += f.damageDealt / (f.damageDealt + f.damageTaken); n++; }
+        if (f.popsDealt + f.popsTaken > 0) { sum += f.popsDealt / (double) (f.popsDealt + f.popsTaken); n++; }
+        return n == 0 ? -1 : (int) Math.round(sum / n * 100);
+    }
+
+    /**
+     * How well a fight went for your rank, 0..1 (1.3.5-beta.4): half from its skill score against a bar between the
+     * score your tier stands for and your own usual score (0 to 1 over 30 points either side), half from how close the fight was (a
+     * 50/50 trade is 0.5). Before beta.4 it was the score alone over 20 points either side, which put most losses
+     * at 0, so every loss cost the same.
+     */
+    static double performance(int score, int close, int tier, double usual) {
+        // the bar: halfway between what your tier stands for and your own usual fight score, since one fight's
+        // score runs lower than your overall skill score
+        double bar = usual < 0 ? expected(tier) : (expected(tier) + usual) / 2;
+        double s = score < 0 ? -1 : Math.max(0, Math.min(1, (score - bar + 30) / 60.0));
+        double c = close < 0 ? -1 : Math.max(0, Math.min(1, (close - 20) / 60.0));
+        if (s < 0 && c < 0) return 0.5;
+        if (s < 0) return c;
+        if (c < 0) return s;
+        return (s + c) / 2;
     }
 
     /**
      * Points for a fight. A win gives +10..+30 from how you played, scaled by your hidden MMR against your rank (half
-     * as much up to half more): 5..45. Losses were softened in 1.3.5-beta.3: -4..-18 from how you played (a loss
-     * is judged a little kinder, since losing drags a fight's score down anyway), and the MMR can only add a fifth
-     * more when it's below your rank, or take up to half off when it's above: 2..20.
+     * as much up to half more): 5..45. A loss takes -4..-18 from how you played (softened in 1.3.5-beta.3), and the
+     * MMR can take up to half off when it's above your rank (a low MMR doesn't add to it since beta.4): 2..18.
      */
     static int points(int result, double perf, int mmrGap) {
         double lean = Math.max(-0.5, Math.min(0.5, mmrGap / 200.0));
         if (result == FightRecord.WIN) return (int) Math.max(5, Math.min(45, Math.round((10 + 20 * perf) * (1 + lean))));
         if (result == FightRecord.LOSS) {
-            double kind = Math.min(1, perf + 0.25);
-            double base = 4 + 14 * (1 - kind);
-            return -(int) Math.max(2, Math.min(20, Math.round(base * (1 - Math.max(-0.2, lean)))));
+            double base = 4 + 14 * (1 - perf);
+            // beta.4: a low MMR no longer makes losses bigger; a high one still softens them
+            return -(int) Math.max(2, Math.min(18, Math.round(base * (1 - Math.max(0, lean)))));
         }
         return 0;
     }
@@ -305,7 +343,9 @@ public final class Rank {
     /** Moves the hidden MMR: toward where the fight's score puts you, plus a step for winning or losing. */
     private static void moveMmr(Ladder l, Entry e) {
         int target = e.score < 0 ? l.mmr : scorePosition(e.score);
-        double step = (target - l.mmr) * 0.15 + (e.result == FightRecord.WIN ? 15 : -15);
+        // the result step shrinks for a close loss (or a one-sided win), so the MMR follows how you played too
+        double p = performance(e.score, e.close == null ? -1 : e.close, Math.max(0, l.tier), l.usual);
+        double step = (target - l.mmr) * 0.15 + (e.result == FightRecord.WIN ? 8 + 8 * p : -8 - 8 * (1 - p));
         l.mmr = (int) Math.round(Math.max(0, Math.min(TOP * 100 + 300, l.mmr + step)));
     }
 
@@ -336,7 +376,7 @@ public final class Rank {
                 move = 2;
             }
         } else {
-            delta = points(e.result, performance(e.score, l.tier), l.mmr - l.position());
+            delta = points(e.result, performance(e.score, e.close == null ? -1 : e.close, l.tier, l.usual), l.mmrOn ? l.mmr - l.position() : 0);
             moveMmr(l, e);
             int was = l.rr;
             l.rr += delta;
@@ -349,6 +389,7 @@ public final class Rank {
                 else { l.tier--; l.rr = 100 + l.rr; move = -1; }
             }
         }
+        if (e.score >= 0) l.usual = l.usual < 0 ? e.score : l.usual * 0.9 + e.score * 0.1;
         if (l.tier > l.peakTier || l.tier == l.peakTier && l.rr > l.peakRr) { l.peakTier = l.tier; l.peakRr = l.rr; }
         l.history.add(new Change(e.start, delta, l.tier, l.rr, e.result, move, placement));
         if (l.history.size() > HISTORY) l.history.remove(0);
