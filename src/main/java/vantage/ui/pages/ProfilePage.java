@@ -194,44 +194,129 @@ public final class ProfilePage extends Page {
         }
     }
 
-    /** The groups: a title, then label/value pairs. */
-    private static List<String[]> groups(CoachMode kit, Profile.Sums all) {
+    /**
+     * The groups (1.3.5-beta.12): a title, then label/value pairs. Results first, then one group for each skill the
+     * kit is graded on, in the kit's own order, with everything tracked for it. Never anything about the opponent,
+     * and nothing for the ungraded skills (sprint hits, crits, trading, damage trade, defence, knockback).
+     */
+    private static List<String[]> groups(CoachMode kit, Profile.Sums a) {
         List<String[]> out = new ArrayList<>();
-        int played = all.wins + all.losses;
-        out.add(new String[]{"Results",
-                "Wins / losses", all.wins + " / " + all.losses,
-                "Win rate", played == 0 ? "-" : Theme.pct(all.wins, played),
-                "No result", String.valueOf(all.fights - played),
-                "Avg fight", all.fights == 0 ? "-" : String.format("%.0f s", all.durationMs / 1000.0 / all.fights)});
-        List<String> kt = Profile.kitTotals(kit, all);
-        if (!kt.isEmpty()) {
-            List<String> g = new ArrayList<>();
-            g.add((kit == null ? "Kit" : kit.label) + " numbers");
-            g.addAll(kt);
-            out.add(g.toArray(new String[0]));
+        int played = a.wins + a.losses;
+        List<String> res = new ArrayList<>(List.of("Results",
+                "Fights", String.valueOf(a.fights),
+                "Wins / losses", a.wins + " / " + a.losses,
+                "Win rate", played == 0 ? "-" : Theme.pct(a.wins, played),
+                "No result", String.valueOf(a.fights - played),
+                "Avg fight", a.fights == 0 ? "-" : String.format("%.0f s", a.durationMs / 1000.0 / a.fights)));
+        if (kit != null && kit.has(CoachMode.Flag.PEARL)) { res.add("Pearls / fight"); res.add(per(a.pearls, a.fights)); }
+        out.add(res.toArray(new String[0]));
+        java.util.Set<Integer> done = new java.util.HashSet<>();
+        for (int i : Profile.visible(kit)) {
+            if (!done.add(i)) continue;
+            String[] g = group(i, a, done);
+            if (g != null) out.add(g);
         }
-        if (!Profile.swordNumbers(kit)) return out;
-        out.add(new String[]{"Aim",
-                "Swings that hit", Theme.pct(all.hits, all.swings),
-                "Crosshair on them", all.trackTicks == 0 ? "-" : Theme.pct(all.trackOn, all.trackTicks),
-                "Clicks per second", all.cps() <= 0 ? "-" : String.format("%.1f", all.cps())});
-        out.add(new String[]{"Spacing",
-                "Avg hit distance", all.hits == 0 ? "-" : String.format("%.2f blocks", all.reach()),
-                "Hits you tapped after", all.tapHits == 0 ? "-" : Theme.pct(all.taps, all.tapHits),
-                "Taps on time", all.taps == 0 ? "-" : Theme.pct(all.tapsOnTime, all.taps),
-                "Taps that kept the trade", all.taps == 0 ? "-" : Theme.pct(all.tapsKept, all.taps)});
-        out.add(new String[]{"Combos",
-                "Best combo (avg)", all.fights == 0 ? "-" : String.format("%.1f hits", all.comboSum / (double) all.fights),
-                "Hits in a row (avg)", all.runs == 0 ? "-" : String.format("%.1f", all.runHits / (double) all.runs),
-                "Hits in 3+ hit combos", all.runHits == 0 ? "-" : Theme.pct(all.longRunHits, all.runHits)});
-        out.add(new String[]{"Jump resets",
-                "Hits you reset", Theme.pct(all.resetsTried, all.taken),
-                "Resets on time", all.resetsTried == 0 ? "-" : Theme.pct(all.resetsOk, all.resetsTried),
-                "Timing off by (avg)", all.resetMsN == 0 ? "-" : Math.round(all.resetMsSum / (double) all.resetMsN) + " ms"});
-        out.add(new String[]{"Gamesense",
-                "Deflects", String.valueOf(all.deflects),
-                "Coach tips followed", all.tipsFollowed + all.tipsIgnored == 0 ? "-" : Theme.pct(all.tipsFollowed, all.tipsFollowed + all.tipsIgnored)});
         return out;
+    }
+
+    private static String per(int n, int fights) { return fights == 0 ? "-" : String.format("%.1f", n / (double) fights); }
+
+    private static String ms(long sum, int n) { return n == 0 ? "-" : Math.round(sum / (double) n) + " ms"; }
+
+    private static String of(int a, int b) { return b == 0 ? "-" : a + " / " + b + " (" + Theme.pct(a, b) + ")"; }
+
+    /** One skill's numbers. Skills shown together (pots and pot speed, crystals and d-taps, mace and stun slams) are marked done. */
+    private static String[] group(int skill, Profile.Sums a, java.util.Set<Integer> done) {
+        return switch (skill) {
+            case Profile.AIM -> new String[]{"Aim",
+                    "Swings that hit", Theme.pct(a.hits, a.swings),
+                    "Crosshair on them", a.trackTicks == 0 ? "-" : Theme.pct(a.trackOn, a.trackTicks),
+                    "Clicks per second", a.cps() <= 0 ? "-" : String.format("%.1f", a.cps()),
+                    "Time between swings", a.intervalFights == 0 ? "-" : Math.round(a.intervalSum / (double) a.intervalFights) + " ms",
+                    "Swings / fight", per(a.swings, a.fights)};
+            case Profile.SPACING -> new String[]{"Spacing",
+                    "Avg hit distance", a.hits == 0 ? "-" : String.format("%.2f blocks", a.reach()),
+                    "Hits from 3 blocks", Theme.pct(a.three, a.hits),
+                    "Swings out of range", Theme.pct(a.over, a.swings),
+                    "W-taps / S-taps", a.tapHits == 0 ? "-" : a.wTaps + " / " + a.sTaps,
+                    "Hits you tapped after", a.tapHits == 0 ? "-" : Theme.pct(a.taps, a.tapHits),
+                    "Taps on time", a.taps == 0 ? "-" : Theme.pct(a.tapsOnTime, a.taps),
+                    "Taps that kept the trade", a.taps == 0 ? "-" : Theme.pct(a.tapsKept, a.taps),
+                    "Ran into them after a hit", a.tapHits == 0 ? "-" : Theme.pct(a.crowded, a.tapHits)};
+            case Profile.COMBOS -> new String[]{"Combos",
+                    "Best combo (avg)", a.fights == 0 ? "-" : String.format("%.1f hits", a.comboSum / (double) a.fights),
+                    "Hits in a row (avg)", a.runs == 0 ? "-" : String.format("%.1f", a.runHits / (double) a.runs),
+                    "Hits in 3+ hit combos", a.runHits == 0 ? "-" : Theme.pct(a.longRunHits, a.runHits),
+                    "Best hit streak (avg)", per(a.streakSum, a.fights)};
+            case Profile.RESETS -> new String[]{"Jump resets",
+                    "Hits you reset", Theme.pct(a.resetsTried, a.taken),
+                    "Resets on time", a.resetsTried == 0 ? "-" : Theme.pct(a.resetsOk, a.resetsTried),
+                    "Timing off by (avg)", ms(a.resetMsSum, a.resetMsN)};
+            case Profile.GAMESENSE -> new String[]{"Gamesense",
+                    "Deflects", String.valueOf(a.deflects),
+                    "Swings on autopilot", Theme.pct(a.autopilot, a.swings),
+                    "Coach tips followed", a.tipsFollowed + a.tipsIgnored == 0 ? "-" : Theme.pct(a.tipsFollowed, a.tipsFollowed + a.tipsIgnored)};
+            case Profile.DISABLES -> new String[]{"Shield disables",
+                    "Disables", of(a.disables, Math.max(a.disables, a.disableChances)),
+                    "Followed up", of(a.disableFollow, a.disables),
+                    "Sword hits into their shield", String.valueOf(a.swordIntoShield),
+                    "Axe to sword swap", ms(a.swapMsSum, a.swapN)};
+            case Profile.UTILITY -> new String[]{"Utility",
+                    "Webs, lava and water placed", String.valueOf(a.utilPlaced),
+                    "Landed on them", of(a.utilLanded, a.utilPlaced),
+                    "Placed inside their reach", of(a.utilPunished, a.utilPlaced),
+                    "Stun webs", String.valueOf(a.stunWebs),
+                    "Lava drains", String.valueOf(a.drains)};
+            case Profile.HEALS -> new String[]{"Gaps and heads",
+                    "Eaten", String.valueOf(a.heals),
+                    "Eaten while being hit", of(a.healsHit, a.heals),
+                    "Eaten in their face", of(a.healsInFace, a.heals),
+                    "Wasted (above 9 hearts)", of(a.healsWasted, a.heals),
+                    "Pre-gapped", of(a.preGap, a.preGapChances)};
+            case Profile.POTTING -> new String[]{"Potting",
+                    "Pots thrown", String.valueOf(a.potsThrown),
+                    "Pots / fight", per(a.potsThrown, a.fights),
+                    "Landed on you", of(a.potsLanded, a.potsThrown),
+                    "Wasted", of(a.potsWasted, a.potsThrown)};
+            case Profile.SHIELD -> new String[]{"Shield",
+                    "Hits blocked", String.valueOf(a.shieldBlocks),
+                    "Shield up", a.fightTicks == 0 ? "-" : Theme.pct(a.shieldTicks, a.fightTicks) + " of the fight",
+                    "Shield disabled", String.valueOf(a.shieldLost)};
+            case Profile.CRYSTALS, Profile.DTAPS -> {
+                done.add(Profile.CRYSTALS); done.add(Profile.DTAPS);
+                yield new String[]{"Crystals",
+                        "Placed", String.valueOf(a.crystalsPlaced),
+                        "Broken", of(a.crystalsBroken, a.crystalsPlaced),
+                        "Place to break", ms(a.crystalMs, a.crystalMsN),
+                        "D-taps", of(a.dTaps, a.crystalsBroken)};
+            }
+            case Profile.ANCHORS -> new String[]{"Anchors",
+                    "Anchors placed", String.valueOf(a.anchors),
+                    "Charged", of(a.anchorCharges, a.anchors),
+                    "Place to charge", ms(a.anchorMs, a.anchorMsN)};
+            case Profile.TOTEMS -> new String[]{"Totems",
+                    "Totems you popped", String.valueOf(a.popsDealt),
+                    "Your totems used", String.valueOf(a.popsTaken),
+                    "Re-totem speed", ms(a.retotemMs, a.retotemN)};
+            case Profile.MACE, Profile.STUN -> {
+                done.add(Profile.MACE); done.add(Profile.STUN);
+                yield new String[]{"Mace",
+                        "Mace hits", String.valueOf(a.maceHits),
+                        "Smashes", of(a.smashHits, a.smashTries),
+                        "Avg fall", a.smashHits == 0 ? "-" : String.format("%.1f blocks", a.fallSum / 10.0 / a.smashHits),
+                        "Highest fall", a.fallMax == 0 ? "-" : String.format("%.1f blocks", a.fallMax / 10.0),
+                        "Breach hits", String.valueOf(a.breachHits),
+                        "Stun slams", of(a.stunSlams, a.stunChances),
+                        "Wind charges", String.valueOf(a.windCharges)};
+            }
+            case Profile.LUNGES -> new String[]{"Spear",
+                    "Spear hits", of(a.spearHits, a.spearSwings),
+                    "Lunges landed", of(a.lungeHits, a.lunges)};
+            case Profile.PROJECTILES -> new String[]{"Bow and rod",
+                    "Shots and casts", String.valueOf(a.projShots),
+                    "Hit them", of(a.projHits, a.projShots)};
+            default -> null;
+        };
     }
 
     /** A kit's name short enough for a skill row. */
