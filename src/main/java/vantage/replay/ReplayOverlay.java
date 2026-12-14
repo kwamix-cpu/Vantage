@@ -96,6 +96,8 @@ final class ReplayOverlay {
         boolean boxes = Prefs.Replay.HITBOXES.on(), lines = Prefs.Replay.REACH_LINES.on(), names = Prefs.Replay.NAMETAGS.on();
         boolean dist = tactical && Prefs.Replay.DISTANCE.on();
         if (!boxes && !lines && !names && !dist) return;
+        // through a fighter's eyes it looks like playing: no hitboxes or lines, and the game's own name tags
+        if (r.mode == Replay3D.Mode.YOU || r.mode == Replay3D.Mode.THEM) return;
         Minecraft mc = Minecraft.getInstance();
         GameRenderer gr = mc.gameRenderer;
         if (gr == null || !vantage.compat.Mc.cameraReady()) return;

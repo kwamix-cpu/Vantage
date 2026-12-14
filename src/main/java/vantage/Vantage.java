@@ -79,6 +79,7 @@ public class Vantage implements ModInitializer {
         crosshairKey = Hooks.key("Toggle custom crosshair", -1); // unbound until you pick a key
         recordKey = Hooks.key("Start / stop recording", 298); // F9
         vantage.tweaks.Tweaks.init();
+        vantage.badge.Roles.init();
 
         ClientTickEvents.END_CLIENT_TICK.register(Vantage::tick);
         // Before your player reads its input: a movement key you're holding stays held
@@ -105,6 +106,14 @@ public class Vantage implements ModInitializer {
             }
         });
         ClientTickEvents.END_CLIENT_TICK.register(vantage.session.SessionRecorder::tick);
+        // Watching a replay through someone's eyes: their hand moves like yours does
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            try {
+                vantage.replay.PovView.tick();
+            } catch (Throwable t) {
+                LOG.debug("replay first-person hand failed", t);
+            }
+        });
 
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             // Also fires for the integrated server's player; only react to you

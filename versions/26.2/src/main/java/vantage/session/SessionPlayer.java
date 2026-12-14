@@ -25,6 +25,7 @@ import net.minecraft.server.ServerLinks;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import vantage.compat.Mc;
 
@@ -286,6 +287,54 @@ public final class SessionPlayer {
         }
         Entity cam = mc.getCameraEntity();
         if (cam != null && cam != mc.player && cam.isRemoved()) mc.setCameraEntity(mc.player);
+        if (mc.level != null) self.applyTo(mc.level.getEntity(self.id));
+    }
+
+    /** The recorded player's HUD (health, hunger, XP, hotbar, held slot), put on their copy in the replay world. */
+    private final SelfHud self = new SelfHud();
+
+    private static final class SelfHud {
+        int id = Integer.MIN_VALUE;
+        float health = -1, saturation;
+        int food = -1, xpLevel, xpTotal, slot = -1;
+        float xp = -1;
+        final ItemStack[] hotbar = new ItemStack[9];
+
+        void take(Packet<?> p) {
+            if (p instanceof ClientboundSetHealthPacket h) {
+                health = h.getHealth();
+                food = h.getFood();
+                saturation = h.getSaturation();
+            } else if (p instanceof ClientboundSetExperiencePacket e) {
+                xp = e.getExperienceProgress();
+                xpLevel = e.getExperienceLevel();
+                xpTotal = e.getTotalExperience();
+            } else if (p instanceof ClientboundSetPlayerInventoryPacket i) {
+                if (i.slot() >= 0 && i.slot() < 9) hotbar[i.slot()] = i.contents().copy();
+            } else if (p instanceof ClientboundSetHeldSlotPacket s) {
+                if (s.slot() >= 0 && s.slot() < 9) slot = s.slot();
+            }
+        }
+
+        void applyTo(Entity e) {
+            if (!(e instanceof Player p) || e == Minecraft.getInstance().player) return;
+            var inv = p.getInventory();
+            if (slot >= 0 && inv.getSelectedSlot() != slot) inv.setSelectedSlot(slot);
+            for (int i = 0; i < 9; i++) {
+                if (hotbar[i] != null && !ItemStack.matches(hotbar[i], inv.getItem(i))) inv.setItem(i, hotbar[i].copy());
+            }
+            if (health >= 0) {
+                if (health < p.getHealth()) p.invulnerableTime = 10; // the hearts flash, as they did
+                if (health != p.getHealth()) p.setHealth(health);
+                p.getFoodData().setFoodLevel(food);
+                p.getFoodData().setSaturation(saturation);
+            }
+            if (xp >= 0) {
+                p.experienceProgress = xp;
+                p.experienceLevel = xpLevel;
+                p.totalExperience = xpTotal;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ packets
@@ -325,7 +374,13 @@ public final class SessionPlayer {
 
     /** What the replay does with each recorded packet: most play as they are, a few change, some are left out. */
     private Packet<?> filter(Packet<?> p) {
+        if (p instanceof ClientboundSetHealthPacket || p instanceof ClientboundSetExperiencePacket
+                || p instanceof ClientboundSetPlayerInventoryPacket || p instanceof ClientboundSetHeldSlotPacket) {
+            self.take(p); // the recorded player's HUD, not the camera's
+            return null;
+        }
         if (p instanceof ClientboundLoginPacket l) {
+            self.id = l.playerId();
             placeCamera = true;
             return new ClientboundLoginPacket(CAMERA_ID, l.hardcore(), l.levels(), l.maxPlayers(), l.chunkRadius(),
                     l.simulationDistance(), l.reducedDebugInfo(), false, l.doLimitedCrafting(),
@@ -347,12 +402,10 @@ public final class SessionPlayer {
                     || e == ClientboundGameEventPacket.DEMO_EVENT || e == ClientboundGameEventPacket.IMMEDIATE_RESPAWN) return null;
             return p;
         }
-        if (p instanceof ClientboundPlayerRotationPacket || p instanceof ClientboundSetHealthPacket
-                || p instanceof ClientboundSetExperiencePacket || p instanceof ClientboundPlayerAbilitiesPacket
+        if (p instanceof ClientboundPlayerRotationPacket || p instanceof ClientboundPlayerAbilitiesPacket
                 || p instanceof ClientboundContainerSetContentPacket || p instanceof ClientboundContainerSetSlotPacket
                 || p instanceof ClientboundContainerSetDataPacket || p instanceof ClientboundContainerClosePacket
-                || p instanceof ClientboundSetCursorItemPacket || p instanceof ClientboundSetPlayerInventoryPacket
-                || p instanceof ClientboundSetHeldSlotPacket || p instanceof ClientboundOpenScreenPacket
+                || p instanceof ClientboundSetCursorItemPacket || p instanceof ClientboundOpenScreenPacket
                 || p instanceof ClientboundOpenBookPacket || p instanceof ClientboundOpenSignEditorPacket
                 || p instanceof ClientboundMountScreenOpenPacket || p instanceof ClientboundMerchantOffersPacket
                 || p instanceof ClientboundPlayerCombatKillPacket || p instanceof ClientboundPlayerCombatEnterPacket

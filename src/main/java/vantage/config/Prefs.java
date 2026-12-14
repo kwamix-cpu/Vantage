@@ -327,6 +327,8 @@ public final class Prefs {
                 "Show your nametag above you in third person (F5)", false);
         public static final BoolOption HIDE_NAMETAGS = new BoolOption("tweaks.hideNametags", "Hide all nametags",
                 "Hide the names above players and mobs", false);
+        public static final BoolOption ROLE_BADGES = new BoolOption("tweaks.roleBadges", "Vantage badges",
+                "The Vantage logo next to the names of Vantage players, coloured by their role", true);
 
         // hitboxes (shown with F3 + B)
         public static final BoolOption HITBOX = new BoolOption("tweaks.hitbox", "Custom hitbox colours",
