@@ -61,8 +61,7 @@ public final class OverviewPage extends Page {
             a.add(new Widgets.Note(() -> "No fights yet. Hit a player to start one; it's recorded automatically."));
         } else {
             a.add(new FightsPage.FightRow(last, s, false));
-            a.row(new Widgets.Button("Coach replay", Theme.Icon.BULB, true, () -> FightsPage.watchCoached(s, last)),
-                    new Widgets.Button("Watch in 3D", Theme.Icon.PLAY, false, () -> FightsPage.watch3d(s, last)),
+            a.row(new Widgets.Button("Watch replay", Theme.Icon.PLAY, true, () -> FightsPage.watch3d(s, last)),
                     new Widgets.Button("Copy link", Theme.Icon.PAGE, false, () -> FightsPage.page(s, last)));
         }
         a.end();
@@ -77,7 +76,7 @@ public final class OverviewPage extends Page {
         b.add(new Widgets.ActionRow("Tier Ranking", tierLine, "Open", false, () -> s.open(Pages.PROFILE)));
         b.add(new Widgets.ActionRow("Edit HUD layout", "Move and resize everything on screen", "Edit", true,
                 () -> Mc.setScreen(new HudEditorScreen(s))));
-        b.add(new Widgets.ActionRow("Coach replays", "Your fights replayed with the coach talking you through them", "Open", false, () -> s.open(Pages.COACH_REPLAYS)));
+        b.add(new Widgets.ActionRow("Replays", "Watch your fights back with your metrics and the coach's insights", "Open", false, () -> FightLogsPage.open(s, FightLogsPage.REPLAYS)));
         b.add(new Widgets.ActionRow("All fights", Store.fights().size() + " saved", "Open", false, () -> FightLogsPage.open(s, FightLogsPage.FIGHTS)));
         b.add(new Widgets.ActionRow("Opponents", Store.opponentCount() + " in your notebook", "Open", false, () -> FightLogsPage.open(s, FightLogsPage.OPPONENTS)));
         l.join(a, b);
@@ -121,9 +120,9 @@ public final class OverviewPage extends Page {
         @Override public void render(Ctx c) {
             refresh();
             Theme.card(c.g, x, y, w, h, Theme.ROW, false);
-            Theme.gradientPill(c.g, x + 8, y + 6, 3, 8, Theme.accent(), Theme.accent2());
-            Theme.text(c.g, c.font, "Coach insights", x + 15, y + 6, Theme.TEXT);
-            Theme.right(c.g, c.font, "your last " + Math.min(RECENT, Store.fights().size()) + " fights", x + w - 8, y + 6, Theme.DIM);
+            Theme.text(c.g, c.font, "COACH INSIGHTS", x + 8, y + 6, Theme.TEXT);
+            String last = "your last " + Math.min(RECENT, Store.fights().size()) + " fights";
+            Theme.small(c.g, c.font, last, x + w - 8 - Math.round(Theme.width(c.font, last) * Theme.smallScale(c.g)), y + 7, Theme.DIM);
             String[] labels = {"Accuracy", "Sprint hits", "Jump resets"};
             int sparkW = Math.min(120, w / 5), cols = 3, colW = (w - 16 - sparkW - 8) / cols;
             for (int i = 0; i < cols; i++) {

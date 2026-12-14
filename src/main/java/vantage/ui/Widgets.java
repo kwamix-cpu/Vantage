@@ -82,6 +82,13 @@ public final class Widgets {
 
     /** A row for any option: label, description, its control, and a reset button when changed. */
     public static Widget option(Option<?> o) {
+        // 1.3.4-beta.12: every setting row is the short kind; what it does shows when you point at it
+        Widget w = row(o);
+        if (w instanceof LabelRow r) r.compact = true;
+        return w;
+    }
+
+    private static Widget row(Option<?> o) {
         if (o instanceof BoolOption b) return new BoolRow(b);
         if (o instanceof IntOption i) return new SliderRow(i);
         if (o instanceof ChoiceOption ch) return new ChoiceRow(ch);
@@ -562,10 +569,15 @@ public final class Widgets {
         }
 
         @Override public void render(Ctx c) {
-            // a short accent-to-violet marker before the title, like the mockup's section headers
-            Theme.gradientPill(c.g, x + 1, y + 5, 3, 8, Theme.accent(), Theme.accent2());
-            Theme.text(c.g, c.font, text, x + 8, y + 5, Theme.TEXT);
-            if (right != null) Theme.right(c.g, c.font, right, x + w - 1, y + 5, Theme.DIM);
+            // the title in capitals, like the replay viewer's panels, with a short accent underline
+            String t = text.toUpperCase(java.util.Locale.ROOT);
+            int tw = Theme.width(c.font, t);
+            if (right != null) {
+                String r = Theme.fit(c.font, right, Math.max(0, w - tw - 16));
+                if (!r.isEmpty()) Theme.small(c.g, c.font, r, x + w - 2 - Math.round(Theme.width(c.font, r) * Theme.smallScale(c.g)), y + 5, Theme.DIM);
+            }
+            Theme.text(c.g, c.font, t, x + 1, y + 4, Theme.TEXT);
+            Theme.gradientBox(c.g, x + 1, y + 14, Math.min(tw, 24), 1, Theme.accent(), Theme.alpha(Theme.accent2(), 0));
         }
     }
 
@@ -602,9 +614,11 @@ public final class Widgets {
         public CardBg() { super(0); }
 
         @Override public void render(Ctx c) {
-            // sections are open, like a settings page: just the heading and its rows on the page
-
+            // each section is a card on the page, like the cards in the replay viewer's panels
+            Theme.frame(c.g, x, y, w, h, CARD_FILL, CARD_BORDER);
         }
+
+        static final int CARD_FILL = 0x5A141C28, CARD_BORDER = 0x229FB8D0;
     }
 
     /** A 3 x 2 grid of label / value cells with a title, like the fight summary. */
@@ -636,8 +650,7 @@ public final class Widgets {
 
         @Override public void render(Ctx c) {
             Theme.card(c.g, x, y, w, h, Theme.ROW, false);
-            Theme.gradientPill(c.g, x + PAD, y + 7, 3, 8, Theme.accent(), Theme.accent2());
-            Theme.text(c.g, c.font, title, x + PAD + 7, y + 7, Theme.TEXT);
+            Theme.text(c.g, c.font, title.toUpperCase(java.util.Locale.ROOT), x + PAD, y + 7, Theme.TEXT);
             Theme.hline(c.g, x + 1, x + w - 1, y + 19, Theme.LINE);
             long now = System.currentTimeMillis();
             if (shown == null || now - shownAt >= REFRESH_MS || now < shownAt) {
@@ -670,24 +683,21 @@ public final class Widgets {
         }
 
         int chipX(Font f, int i) {
-            int xx = x;
-            for (int k = 0; k < i; k++) xx += Theme.width(f, names[k]) + 16;
+            int xx = x + 2;
+            for (int k = 0; k < i; k++) xx += Theme.width(f, names[k]) + 14;
             return xx;
         }
 
         @Override public void render(Ctx c) {
+            // a tab group like the replay viewer's: one dark pill holding every tab, the open one accent-edged
+            int all = chipX(c.font, names.length) - x;
+            Theme.frame(c.g, x, y, all, h, 0xC0101722, 0x2E9FB8D0);
             for (int i = 0; i < names.length; i++) {
                 int cx = chipX(c.font, i), cw = Theme.width(c.font, names[i]) + 12;
-                boolean sel = selected.getAsInt() == i, hot = Theme.inside(c.mx, c.my, cx, y, cw, h);
-                if (sel) {
-                    // selected: an accent tint with an accent border, like the mockup's tabs
-                    Theme.pill(c.g, cx, y, cw, h, Theme.alpha(Theme.accent(), 0x99));
-                    Theme.pill(c.g, cx + 1, y + 1, cw - 2, h - 2, Theme.mix(0xFF0F1620, Theme.accent(), 0.32f));
-                } else {
-                    Theme.pill(c.g, cx, y, cw, h, hot ? Theme.BORDER_HOT : Theme.BORDER);
-                    Theme.pill(c.g, cx + 1, y + 1, cw - 2, h - 2, hot ? Theme.ROW_HOVER : Theme.ROW);
-                }
-                Theme.text(c.g, c.font, names[i], cx + 6, y + 4, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
+                boolean sel = selected.getAsInt() == i, hot = Theme.inside(c.mx, c.my, cx, y + 2, cw, h - 4);
+                if (sel) Theme.frame(c.g, cx, y + 2, cw, h - 4, Theme.mix(0xFF101722, Theme.accent(), 0.35f), Theme.alpha(Theme.accent(), 0x90));
+                else if (hot) Theme.box(c.g, cx, y + 2, cw, h - 4, 0x18FFFFFF);
+                Theme.text(c.g, c.font, names[i], cx + 6, y + 5, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
             }
         }
 

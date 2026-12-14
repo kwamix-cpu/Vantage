@@ -141,7 +141,7 @@ final class FightMetrics {
         return out;
     }
 
-    void draw(Gfx g, Font font, int x, int y, int maxH) {
+    void draw(Gfx g, Font font, int x, int y, int W, int maxH) {
         List<Card> cards = cards();
         if (cards.isEmpty()) return;
         int h = 18, shown = 0;
@@ -153,9 +153,8 @@ final class FightMetrics {
         if (shown == 0) return;
         Theme.overlay(g, x, y, W, h + 2);
         Theme.gradientPill(g, x + 6, y + 6, 3, 8, Theme.accent(), Theme.accent2());
-        g.text(font, "FIGHT METRICS", x + 13, y + 6, Theme.TEXT, true);
-        Theme.small(g, font, "T hides", x + W - 6 - Math.round(Theme.width(font, "T hides") * Theme.smallScale(g)), y + 7, Theme.DIM);
-        int cy = y + 18;
+        g.text(font, "MORE METRICS", x + 13, y + 6, Theme.TEXT, true);
+                int cy = y + 18;
         for (int i = 0; i < shown; i++) {
             Card c = cards.get(i);
             Theme.card(g, x + 4, cy, W - 8, c.height(), 0x18FFFFFF, false);

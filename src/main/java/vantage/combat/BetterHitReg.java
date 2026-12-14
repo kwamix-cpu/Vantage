@@ -17,6 +17,9 @@ import net.minecraft.network.Connection;
  * ignored), and a proxy mod or another network mod can change the socket afterwards. Vantage sets it when
  * the connection opens and then checks the live game connection once a second, turning it back on if
  * anything turned it off. The status shown in the menu is read from that live socket, not remembered.
+ *
+ * TCP_NODELAY only affects packets you send (your attacks). Vantage never touches incoming packets, your
+ * movement or knockback; since 1.3.4-beta.6 it also no longer marks packets as low-delay traffic (IP TOS).
  */
 public final class BetterHitReg {
     private static volatile String status = "Not connected";
@@ -41,7 +44,6 @@ public final class BetterHitReg {
         try {
             if (channel.config() instanceof SocketChannelConfig socket) {
                 if (!socket.isTcpNoDelay()) socket.setTcpNoDelay(true);
-                lowDelay(socket);
             }
         } catch (Exception e) {
             vantage.Vantage.LOG.warn("Could not set TCP_NODELAY", e);
@@ -94,25 +96,7 @@ public final class BetterHitReg {
         checkSocket(socket, wanted);
     }
 
-    /** IP "low delay" type of service, the value ssh and game clients use (IPTOS_LOWDELAY). */
-    private static final int LOW_DELAY = 0x10;
-
-    /**
-     * Marks the connection's packets as low-delay traffic (new in 1.3.3). Routers and network adapters that
-     * honour it (many home routers with QoS, some Wi-Fi) let them skip ahead of downloads and streams on the
-     * same line; ones that don't just ignore it. Only the label on your own outgoing packets changes: their
-     * content and timing are the same, and the server never sees a difference.
-     */
-    private static void lowDelay(SocketChannelConfig socket) {
-        try {
-            if (socket.getTrafficClass() != LOW_DELAY) socket.setTrafficClass(LOW_DELAY);
-        } catch (Throwable ignored) {
-            // some systems don't allow it (Windows without a QoS policy): nothing lost
-        }
-    }
-
     private static void checkSocket(SocketChannelConfig socket, boolean wanted) {
-        if (wanted) lowDelay(socket);
         boolean noDelay = socket.isTcpNoDelay();
         boolean fixed = false;
         if (wanted && !noDelay) {

@@ -16,6 +16,22 @@ public abstract class Page {
 
     public final int preferredHeight() { return 470; }
 
+    /** A count shown next to the page in the sidebar, or null. */
+    public String badge() { return null; }
+
+    /** Tabs across the top of the page (the Mods page's categories), or null for the page's title instead. */
+    public java.util.List<String> tabs() { return null; }
+
+    public int selectedTab() { return 0; }
+
+    public void selectTab(int i) {}
+
+    /** Width of a panel fixed on the right of the page (the Mods page's config panel), 0 for none. */
+    public int sideWidth() { return 0; }
+
+    /** Builds the fixed right-hand panel; called when sideWidth() is above 0. */
+    public void buildSide(MenuScreen screen, Layout l) {}
+
     /** Pages built from the saved fights (tiers, records) rebuild by themselves when a fight is saved while they're open. */
     public boolean showsFights() { return false; }
 }

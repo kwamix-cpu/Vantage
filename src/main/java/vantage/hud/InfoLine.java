@@ -10,7 +10,11 @@ import vantage.ui.Theme;
  */
 abstract class InfoLine extends HudModule {
     InfoLine(String id, String name, String description, int anchor, int offY) {
-        super(id, name, description, false, anchor, -6, offY, true, 0);
+        this(id, name, description, anchor, -6, offY);
+    }
+
+    InfoLine(String id, String name, String description, int anchor, int offX, int offY) {
+        super(id, name, description, false, anchor, offX, offY, true, 0);
     }
 
     /** The grey part in front, or "" for none. */
@@ -24,20 +28,34 @@ abstract class InfoLine extends HudModule {
 
     @Override public int width(Font f) {
         String l = label();
-        return (l.isEmpty() ? 0 : Theme.width(f, l) + 4) + Theme.width(f, template()) + 10;
+        return (l.isEmpty() ? 0 : Theme.width(f, l.toUpperCase(java.util.Locale.ROOT)) + 5) + Theme.width(f, template()) + 12;
     }
 
     @Override public int height(Font f) { return 14; }
 
     @Override public boolean active() { return true; }
 
+    /** The value shown in game, worked out at most once a tick (most are numbers formatted into text). */
+    private String cached;
+    private long cachedAt;
+
+    private String shown(boolean preview) {
+        if (preview) return value(true);
+        long now = System.nanoTime();
+        if (cached == null || now - cachedAt >= 50_000_000L) {
+            cached = value(false);
+            cachedAt = now;
+        }
+        return cached;
+    }
+
     @Override public void draw(Gfx g, Font f, boolean p) {
-        String l = label(), v = value(p);
+        String l = label().toUpperCase(java.util.Locale.ROOT), v = shown(p);
         if (v == null) v = "-";
-        int lw = l.isEmpty() ? 0 : Theme.width(f, l) + 4;
-        int w = Math.max(width(f), lw + Theme.width(f, v) + 10);
+        int lw = l.isEmpty() ? 0 : Theme.width(f, l) + 5;
+        int w = Math.max(width(f), lw + Theme.width(f, v) + 12);
         panel(g, w, 14, false);
-        if (!l.isEmpty()) text(g, f, l, 5, 3, Theme.LABEL);
-        text(g, f, v, 5 + lw, 3, highlight());
+        if (!l.isEmpty()) text(g, f, l, 7, 3, Theme.DIM);
+        text(g, f, v, 7 + lw, 3, highlight());
     }
 }

@@ -90,14 +90,16 @@ public abstract class HudModule {
     protected void panel(Gfx g, int w, int h, boolean accentEdge) {
         if (!background.on()) return;
         int a = Math.round(opacity.i() * 2.55f);
-        // translucent navy glass with a faint border, like the menu's cards (1.3.3-beta.20)
-        Theme.frame(g, 0, 0, w, h, Theme.alpha(Theme.GLASS, a), Theme.alpha(0xFFFFFF, Math.round(0x22 * Math.min(1f, a / 200f + 0.3f))));
-        shine(g, 1, 1, w - 2, h - 2, a / 255f);
-        if (accentEdge) {
-            Theme.topEdge(g, 0, 0, w, h, 4, Theme.fade(color.argb(), (a / 255f + 0.2f) * 0.14f));
-            Theme.topEdge(g, 0, 0, w, h, 1, Theme.fade(color.argb(), a / 255f + 0.2f));
-        }
+        // 1.3.4-beta.10: a flat dark slab with a short accent bar on its left edge. Two draws, no border or
+        // shine, so a full HUD stays light; panels with a header (accentEdge) get a faint accent wash on top
+        Theme.box(g, 0, 0, w, h, Theme.alpha(SLAB, a));
+        if (accentEdge) Theme.topEdge(g, 0, 0, w, h, Math.min(12, h / 3), Theme.fade(highlight(), (a / 255f + 0.2f) * 0.10f));
+        int bar = Math.min(h - 4, 10);
+        Theme.pill(g, 0, (h - bar) / 2, 2, bar, Theme.fade(highlight(), Math.min(1f, a / 255f + 0.35f)));
     }
+
+    /** The slab colour: a deep blue-black, a shade darker than the menu, so text reads over bright skies. */
+    private static final int SLAB = 0x080C12;
 
     /** A faint light over the top of a HUD panel, so it reads as a surface rather than a flat block. */
     protected static void shine(Gfx g, int x, int y, int w, int h, float strength) {
@@ -115,6 +117,19 @@ public abstract class HudModule {
 
     public float scaleF() { return scale.i() / 100f; }
 
+    /**
+     * Where Hud.stack() put this element in its corner's column (an offset from the corner, like offY), or
+     * MIN_VALUE when it isn't stacked. Elements nobody has moved stack up in their corner with an even
+     * gap, so turning several on never piles them on top of each other (1.3.4-beta.10).
+     */
+    int stackY = Integer.MIN_VALUE;
+
+    /** Still where it started, in a corner: it stacks with the others there. */
+    boolean autoPlaced() {
+        int a = anchor.i();
+        return (a == 0 || a == 2 || a == 6 || a == 8) && anchor.isDefault() && offX.isDefault() && offY.isDefault();
+    }
+
     public Box bounds(Font f, int sw, int sh) {
         float s = scaleF();
         int w = Math.max(1, Math.round(width(f) * s)), h = Math.max(1, Math.round(height(f) * s));
@@ -122,7 +137,7 @@ public abstract class HudModule {
         int ax = col == 0 ? 0 : col == 1 ? sw / 2 : sw;
         int ay = row == 0 ? 0 : row == 1 ? sh / 2 : sh;
         int x = ax - (col == 0 ? 0 : col == 1 ? w / 2 : w) + offX.i();
-        int y = ay - (row == 0 ? 0 : row == 1 ? h / 2 : h) + offY.i();
+        int y = ay - (row == 0 ? 0 : row == 1 ? h / 2 : h) + (stackY != Integer.MIN_VALUE ? stackY : offY.i());
         return new Box(x, y, w, h);
     }
 

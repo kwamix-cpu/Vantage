@@ -65,6 +65,17 @@ public final class Profile {
      * after-fight line all use only these, so a crystal player isn't graded on w-taps.
      */
     public static int[] visible(CoachMode kit) {
+        return java.util.Arrays.stream(kitSkills(kit)).filter(i -> !UNGRADED.contains(i)).toArray();
+    }
+
+    /**
+     * Skills that are tracked and coached but no longer graded in Tier Ranking (1.3.4-beta.13): Sprint hits,
+     * Knockback, Defence and First hits. Coaching tips about them still show, so {@link #applies} keeps them.
+     */
+    private static final java.util.Set<Integer> UNGRADED = java.util.Set.of(SPRINT, KNOCKBACK, DEFENCE, FIRST);
+
+    /** Every skill that matters in a kit, graded or not: decides which coaching tips fit the kit. */
+    private static int[] kitSkills(CoachMode kit) {
         if (kit == null) return SWORD_SKILLS;
         return switch (kit) {
             case SWORD, BEDWARS -> SWORD_SKILLS;
@@ -83,7 +94,7 @@ public final class Profile {
 
     /** Is this skill scored and shown for this kit (null = all kits)? */
     public static boolean applies(int skill, CoachMode kit) {
-        for (int i : visible(kit)) if (i == skill) return true;
+        for (int i : kitSkills(kit)) if (i == skill) return true;
         return false;
     }
 

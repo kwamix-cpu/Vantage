@@ -48,10 +48,23 @@ public final class Crosshair {
      * is replaced by Vantage's; the attack indicator sprites are kept or hidden per the setting. Never
      * throws: on any failure vanilla draws the sprite.
      */
+    // sprite ids are the same few objects every frame: remember their text instead of building it each time
+    private static Object lastSprite, lastSprite2;
+    private static String lastId, lastId2;
+
+    private static String idOf(Object sprite) {
+        if (sprite == lastSprite) return lastId;
+        if (sprite == lastSprite2) return lastId2;
+        String id = sprite.toString();
+        lastSprite2 = lastSprite; lastId2 = lastId;
+        lastSprite = sprite; lastId = id;
+        return id;
+    }
+
     public static boolean onVanillaSprite(Gfx g, Object sprite) {
         try {
             if (!Prefs.Crosshair.ENABLED.on() || sprite == null) return true;
-            String id = sprite.toString();
+            String id = idOf(sprite);
             if (CROSSHAIR.equals(id)) return !draw(g);
             if (id.startsWith(INDICATOR)) return Prefs.Crosshair.ATTACK_INDICATOR.i() == 0;
             return true;

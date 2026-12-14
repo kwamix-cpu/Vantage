@@ -1,37 +1,32 @@
 package vantage.ui.pages;
 
-import vantage.data.Store;
 import vantage.ui.Layout;
 import vantage.ui.MenuScreen;
 import vantage.ui.Page;
 import vantage.ui.Theme;
-import vantage.ui.Widgets;
 
-/** Everything you've logged: your saved fights, the opponents you've met, and your gameplay recordings. */
-public final class FightLogsPage extends Page {
-    static final int FIGHTS = 0, OPPONENTS = 1, RECORDINGS = 2;
-    private static int tab = FIGHTS;
-    private static final Page FIGHTS_TAB = new FightsPage(), OPPONENTS_TAB = new OpponentsPage(), RECORDINGS_TAB = new RecordingsPage();
+/**
+ * Replays (1.3.4-beta.12, Fight Logs and Replay Settings before): your 3D replays, every saved fight, the
+ * opponents you've met, your recordings, and the replay settings, as tabs of one page.
+ */
+public final class FightLogsPage extends Tabbed {
+    static final int REPLAYS = 0, FIGHTS = 1, OPPONENTS = 2, RECORDINGS = 3, SETTINGS = 4;
 
-    private static Page current() { return tab == FIGHTS ? FIGHTS_TAB : tab == OPPONENTS ? OPPONENTS_TAB : RECORDINGS_TAB; }
+    private static final Page REPLAYS_TAB = new Page() {
+        @Override public String title() { return "Replays"; }
 
-    @Override public String title() { return "Fight Logs"; }
+        @Override public Theme.Icon icon() { return Theme.Icon.FILM; }
 
-    @Override public Theme.Icon icon() { return Theme.Icon.FILM; }
+        @Override public boolean showsFights() { return true; }
 
-    @Override public String subtitle() { return current().subtitle(); }
+        @Override public void build(MenuScreen s, Layout l) { CoachPage.replays(s, l); }
+    };
+
+    FightLogsPage() {
+        super("Replays", Theme.Icon.FILM, new String[]{"Replays", "Fights", "Opponents", "Recordings", "Settings"},
+                REPLAYS_TAB, new FightsPage(), new OpponentsPage(), new RecordingsPage(), new ReplayPage());
+    }
 
     /** Opens the page on a tab (from the overview's quick actions). */
-    static void open(MenuScreen s, int t) {
-        tab = t;
-        s.open(Pages.FIGHT_LOGS);
-    }
-
-    @Override public void build(MenuScreen s, Layout l) {
-        String[] tabs = {"Fights (" + Store.fights().size() + ")", "Opponents (" + Store.opponentCount() + ")",
-                "Recordings (" + vantage.session.SessionFiles.list().size() + ")"};
-        l.add(new Widgets.Chips(tabs, () -> tab, i -> { tab = i; s.requestRebuild(); }));
-        l.gap(6);
-        current().build(s, l);
-    }
+    static void open(MenuScreen s, int t) { ((FightLogsPage) Pages.FIGHT_LOGS).openAt(s, t); }
 }

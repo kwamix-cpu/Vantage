@@ -1,7 +1,6 @@
 package vantage.replay;
 
 import vantage.data.FightRecord;
-import vantage.data.Store;
 import vantage.ui.Theme;
 import vantage.config.Prefs;
 import vantage.combat.HitQuality;
@@ -11,19 +10,23 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import vantage.compat.Gfx;
 import vantage.compat.Mc;
 import vantage.compat.VScreen;
 
 /**
- * Controls for the 3D replay, drawn over the live world. The screen takes the keyboard and mouse so
- * your real player stays still while you fly the camera.
+ * The replay viewer: the fight plays in 3D, in the world, with as little on screen as possible
+ * (1.3.4-beta.10). Along the top the fight and three tabs: Replay (just the fight), Stats (your numbers
+ * in a panel on the right) and Coach (the coach's moment in a panel on the right). Under the fight, a
+ * one-line timeline with your hits and the coach's key moments marked. Every number comes from the recording.
  *
- * P or K: play/pause - Left/Right: seek 2 s - , and .: step one tick - 1 to 6: camera
+ * P or K: play/pause - Left/Right: seek 2 s - , and .: step one tick - 1 to 6: camera - T or Tab: next tab
  * WASD, Space, Shift: fly (free camera) - Ctrl: fly faster - drag: look around - scroll: fly speed / orbit
- * distance - Alt+scroll: zoom (Z resets) - F: flip broadcast side - H: hide controls - V: record MP4
- * R: restart - B: hitboxes - N: reach lines - Esc: exit
+ * distance - Alt+scroll: zoom (Z resets) - F: flip broadcast side - H: hide everything - V: record MP4
+ * R: restart - B: hitboxes - N: reach lines - Y: distance line - J / L: previous / next coach moment
+ * M: pause on key moments (Coach tab) - Esc: exit
  *
  * Camera path (keyframes): C adds a keyframe where the camera is - X or Delete removes the one at the
  * playhead (Shift+X twice clears all) - [ and ]: previous/next keyframe - G: how the camera moves to the
@@ -33,7 +36,10 @@ import vantage.compat.VScreen;
 public class Replay3DScreen extends VScreen {
     /** Ghost hits (hits the server never registered) are violet everywhere in the replay. */
     static final int GHOST = 0xFFB197FC;
-    private static final String[] SPEED_LABELS = {"0.25x", "0.5x", "1x", "2x", "4x"};
+    private static final String[] TABS = {"Replay", "Stats", "Coach"};
+    static final int T_REPLAY = 0, T_METRICS = 1, T_COACH = 2;
+    /** The speeds the chips under the play buttons offer (indexes into Replay3D.SPEEDS). */
+    private static final int[] CHIP_SPEEDS = {1, 2, 3};
 
     /** Movement keys held this frame, for the free camera. */
     public static final class Input {
@@ -46,8 +52,10 @@ public class Replay3DScreen extends VScreen {
     private final Set<Integer> held = new HashSet<>();
     private long lastNanos = System.nanoTime();
     private boolean hideUi;
-    /** The fight metrics panel on the right (T). Off at first in coach replays, where the coach's card is there. */
-    private boolean metrics;
+    private boolean help;
+    /** The distance line ("View"). */
+    private static boolean tactical = true;
+    private int tab;
     private boolean scrubbing;
     private boolean looking;
     private double lastMx, lastMy;
@@ -63,8 +71,11 @@ public class Replay3DScreen extends VScreen {
     private int vw, vh;
 
     // layout
-    private int barX, barY, barW, barH, tlX, tlY, tlW;
-    private int laneY, row1, row2;
+    private static final int TOP = 26, M = 6;
+    private boolean showR;
+    private int colW, cx0, cx1, ctrlY;
+    private int tpX, tpY, tpW, tpH;
+    private int tlX, tlY, tlW, laneY;
 
     // camera keyframes
     private int selKey = -1;
@@ -78,7 +89,15 @@ public class Replay3DScreen extends VScreen {
     private String notice;
     private long noticeAt;
 
-    private int recX() { return vw - 24 - 6 - 96; }
+    private final FightMetrics stats;
+    private final ReplayData data;
+    /** Reach of each of your hits, 2.0 to 3.6 in 0.1 steps (16 bins). */
+    private final int[] reachBins = new int[16];
+    private int reachN;
+    /** Clickable areas drawn this frame (rounds, coach moments, top bar), checked on click. */
+    private final java.util.List<Hot> hots = new java.util.ArrayList<>();
+
+    private record Hot(int x, int y, int w, int h, Runnable action) {}
 
     public Replay3DScreen(Replay3D r, Screen back) {
         super(Component.literal("3D replay"));
@@ -95,11 +114,20 @@ public class Replay3DScreen extends VScreen {
             notice = "No blocks were recorded for this fight (it's from an older version), so it plays on the ground here.";
         }
         noticeAt = System.currentTimeMillis();
-        metrics = r.coach == null;
+        // the coach is part of every replay now; opened from the coach it starts on Coach
+        tab = r.coach != null ? T_COACH : T_REPLAY;
+        if (r.coach == null) r.coach = CoachReplay.build(r.rec);
         stats = new FightMetrics(r.rec);
+        data = new ReplayData(r.rec);
+        FightRecord f = r.rec;
+        if (f.er != null && f.ek != null) {
+            for (int i = 0; i < f.er.length && i < f.ek.length; i++) {
+                if (f.ek[i] != 0 || f.er[i] <= 0) continue;
+                reachBins[Math.max(0, Math.min(15, (int) Math.floor((f.er[i] - 2.0) / 0.1)))]++;
+                reachN++;
+            }
+        }
     }
-
-    private final FightMetrics stats;
 
     @Override
     public boolean isPauseScreen() {
@@ -114,19 +142,31 @@ public class Replay3DScreen extends VScreen {
     @Override
     protected void init() {
         super.init();
+        layout();
+    }
+
+    /**
+     * Where everything goes. The plain replay keeps the whole screen for the fight (1.3.4-beta.10): only the
+     * top bar, the camera and health pills and a one-line timeline. Stats and Coach add one panel on the right.
+     */
+    private void layout() {
         k = fixedScale();
         vw = Math.round(width / k);
         vh = Math.round(height / k);
-        barW = Math.min(520, vw - 16);
-        barH = 68;
-        barX = (vw - barW) / 2;
-        barY = vh - barH - 8;
-        tlX = barX + 10;
-        tlW = barW - 20;
-        tlY = barY + 8;
-        laneY = tlY + 16;   // keyframe diamonds, centred on this line
-        row1 = barY + 30;
-        row2 = barY + 48;
+        showR = vw >= 470 && tab != T_REPLAY;
+        colW = Math.max(140, Math.min(190, Math.round(vw * 0.2f)));
+        cx0 = M;
+        cx1 = showR ? vw - M - colW - M : vw - M;
+        ctrlY = TOP + M + 5;
+        tpH = 24;
+        tpX = cx0 + 4;
+        tpW = cx1 - cx0 - 8;
+        tpY = vh - M - tpH;
+        int timeW = Theme.width(font, "00:00 / 00:00");
+        tlX = tpX + 74;
+        tlW = Math.max(40, tpX + tpW - 10 - timeW - 8 - tlX);
+        tlY = tpY + 9;
+        laneY = tlY + 9;
     }
 
     /** GUI scale 2 over the game's own, or 1 (its own) for windows too small to fit scale 2. */
@@ -185,14 +225,19 @@ public class Replay3DScreen extends VScreen {
         }
     }
 
+    /** Centre of the 3D view, between the side columns. */
+    private int midX() { return (cx0 + cx1) / 2; }
+
     private void drawScaled(Gfx g, int mx, int my, float delta) {
         long now = System.nanoTime();
         double dt = Math.min(100, (now - lastNanos) / 1_000_000.0);
         lastNanos = now;
         r.frame(Minecraft.getInstance(), dt, input());
+        hots.clear();
 
-        ReplayOverlay.draw(g, font, r, vw, vh, delta);
-        if (r.coach != null) r.coach.update(r, Prefs.Coach.REPLAY_PAUSE.on());
+        ReplayOverlay.draw(g, font, r, vw, vh, delta, tactical);
+        // the coach pauses on key moments only on its own tab, so the plain replay plays straight through
+        if (r.coach != null) r.coach.update(r, tab == T_COACH && Prefs.Coach.REPLAY_PAUSE.on());
 
         // a recording ends one second after the fight does
         if (recorder != null) {
@@ -211,109 +256,357 @@ public class Replay3DScreen extends VScreen {
             Theme.box(g, vw / 2 - bw / 2, vh / 2 - 8, bw, 16, Theme.floating(0xE0101318));
             g.text(font, b, vw / 2 - Theme.width(font, b) / 2, vh / 2 - 4, Theme.accentSoft(), true);
         }
-        drawRecord(g, mx, my);
-        if (notice != null && System.currentTimeMillis() - noticeAt < 8000) {
-            int nw = Math.min(vw - 16, Theme.width(font, notice) + 12);
-            Theme.box(g, vw / 2 - nw / 2, 30, nw, 14, Theme.floating(0xE0101318));
-            g.text(font, notice, vw / 2 - nw / 2 + 6, 33, Theme.WARN, true);
-        }
-
-        drawWinner(g);
 
         if (hideUi) {
-            String h = "H shows the controls";
+            if (recorder != null) drawRecButton(g, mx, my, vw - 8 - 70, 6);
+            String h = "H shows the dashboard";
             g.text(font, h, vw - 8 - Theme.width(font, h), vh - 14, 0x80FFFFFF, true);
+            drawWinner(g);
             return;
         }
 
         if (selKey >= r.path.size()) selKey = -1;
         ReplayOverlay.drawPath(g, font, r, vw, vh, selKey);
-        drawHeader(g, mx, my);
-        drawChips(g);
+        drawTopBar(g, mx, my);
+        if (showR) drawRight(g, mx, my);
+        drawControls(g, mx, my);
         drawHitPill(g);
         drawTakenPill(g);
-        drawBar(g, mx, my);
-        drawEvents(g);
-        if (metrics) stats.draw(g, font, vw - 8 - FightMetrics.W, 30, barY - 8 - 30 - 18);
-        else drawCoach(g);
+        drawTimeline(g, mx, my);
+        drawWinner(g);
+        if (notice != null && System.currentTimeMillis() - noticeAt < 8000) {
+            int nw = Math.min(cx1 - cx0 - 8, Theme.width(font, notice) + 12);
+            int ny = ctrlY + 38;
+            Theme.box(g, midX() - nw / 2, ny, nw, 14, Theme.floating(0xE0101318));
+            g.text(font, Theme.fit(font, notice, nw - 12), midX() - nw / 2 + 6, ny + 3, Theme.WARN, true);
+        }
+        if (help) drawHelp(g);
     }
 
-    /** The last few things that happened before the playhead, as a line of timed events over the controls. */
-    private void drawEvents(Gfx g) {
-        java.util.List<FightMetrics.Event> ev = stats.recent(r.playhead, 4);
-        if (ev.isEmpty()) return;
-        StringBuilder sb = new StringBuilder();
-        int w = 12;
-        for (FightMetrics.Event e : ev) w += Theme.width(font, Theme.clock(e.at()) + "  " + e.text()) + 16;
-        w = Math.min(barW, w);
-        int x = barX + (barW - w) / 2, y = barY - 18;
-        Theme.overlay(g, x, y, w, 14);
-        int tx = x + 7;
-        for (int i = 0; i < ev.size(); i++) {
-            FightMetrics.Event e = ev.get(i);
-            String t = Theme.clock(e.at());
-            if (tx + Theme.width(font, t + "  " + e.text()) > x + w - 4) break;
-            g.text(font, t, tx, y + 3, Theme.DIM, true);
-            tx += Theme.width(font, t + " ");
-            g.text(font, e.text(), tx, y + 3, i == ev.size() - 1 ? e.color() : Theme.mix(e.color(), Theme.LABEL, 0.5f), true);
-            tx += Theme.width(font, e.text()) + 6;
-            if (i < ev.size() - 1) { Theme.dot(g, tx, y + 6, 1, Theme.DIM); tx += 8; }
+    // ------------------------------------------------------------------ dashboard pieces
+
+    /** A side panel: solid dark navy with a faint border and its title in capitals. */
+    private void panel(Gfx g, int x, int y, int w, int h, String title) {
+        Theme.glass(g, x, y, w, h, 0);
+        Theme.frame(g, x, y, w, h, 0xEB0B1119, 0x2E9FB8D0);
+        g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x14FFFFFF);
+        if (title != null) g.text(font, Theme.fit(font, title, w - 14), x + 8, y + 8, Theme.TEXT, true);
+    }
+
+    /** A card inside a panel. */
+    private static void sub(Gfx g, int x, int y, int w, int h) {
+        Theme.frame(g, x, y, w, h, 0x7A141C28, 0x229FB8D0);
+    }
+
+    private void small(Gfx g, String s, int x, int y, int color) { Theme.small(g, font, s, x, y, color); }
+
+    private int smallW(Gfx g, String s) { return Math.round(Theme.width(font, s) * Theme.smallScale(g)); }
+
+    private void smallRight(Gfx g, String s, int right, int y, int color) { small(g, s, right - smallW(g, s), y, color); }
+
+    private void drawTopBar(Gfx g, int mx, int my) {
+        g.fill(0, 0, vw, TOP, 0xF00A0F16);
+        g.fill(0, TOP - 1, vw, TOP, 0x2E9FB8D0);
+        Theme.gradientBox(g, 0, TOP - 1, Math.min(vw, 220), 1, Theme.alpha(ReplayData.YOU, 0xA0), Theme.alpha(ReplayData.YOU, 0));
+        // logo and name
+        vantage.ui.Logo.draw(g, 8, 4, 18, 1f);
+        int x = 8 + vantage.ui.Logo.widthFor(18) + 6;
+        g.text(font, "VANTAGE CLIENT", x, 5, Theme.TEXT, true);
+        String ver = vantage.Vantage.VERSION;
+        int nameW = Theme.width(font, "VANTAGE CLIENT");
+        small(g, "v" + ver.replaceAll("\\+.*", ""), x + nameW + 4, 6, Theme.DIM);
+        small(g, "REPLAY & SESSION ANALYSIS", x, 15, Theme.LABEL);
+        int left = x + Math.max(nameW + 4 + smallW(g, "v" + ver.replaceAll("\\+.*", "")), smallW(g, "REPLAY & SESSION ANALYSIS")) + 10;
+
+        // the right: record, help, hide, close
+        int bx = vw - 8 - 16;
+        if (icon(g, mx, my, bx, 5, "×", true)) hots.add(new Hot(bx, 5, 16, 16, this::onClose));
+        bx -= 18;
+        icon(g, mx, my, bx, 5, "–", false);
+        hots.add(new Hot(bx, 5, 16, 16, () -> hideUi = true));
+        bx -= 18;
+        icon(g, mx, my, bx, 5, "?", help);
+        hots.add(new Hot(bx, 5, 16, 16, () -> help = !help));
+        bx -= 6 + 70;
+        drawRecButton(g, mx, my, bx, 5);
+        int right = bx - 8;
+
+        // tabs, in a pill group
+        int[] tw = new int[TABS.length];
+        int all = 4;
+        for (int i = 0; i < TABS.length; i++) { tw[i] = Theme.width(font, TABS[i]) + 12; all += tw[i] + 2; }
+        boolean shortTabs = right - left < all + 60;
+        if (shortTabs) {
+            all = 4;
+            for (int i = 0; i < TABS.length; i++) { tw[i] = Theme.width(font, shortTab(i)) + 10; all += tw[i] + 2; }
+        }
+        int tx = right - all;
+        Theme.frame(g, tx, 4, all, 18, 0xC0101722, 0x2E9FB8D0);
+        int cx = tx + 3;
+        for (int i = 0; i < TABS.length; i++) {
+            boolean on = i == tab, hov = Theme.inside(mx, my, cx, 6, tw[i], 14);
+            if (on) Theme.frame(g, cx, 6, tw[i], 14, Theme.mix(0xFF101722, Theme.accent(), 0.35f), Theme.alpha(Theme.accent(), 0x90));
+            else if (hov) Theme.box(g, cx, 6, tw[i], 14, 0x18FFFFFF);
+            String label = shortTabs ? shortTab(i) : TABS[i];
+            g.text(font, label, cx + tw[i] / 2 - Theme.width(font, label) / 2, 9, on ? 0xFFFFFFFF : hov ? Theme.TEXT : Theme.LABEL, true);
+            int ti = i;
+            hots.add(new Hot(cx, 6, tw[i], 14, () -> setTab(ti)));
+            cx += tw[i] + 2;
+        }
+
+        // the session, between the name and the tabs
+        int sw = tx - 10 - left;
+        if (sw > 90) {
+            FightRecord f = r.rec;
+            String kit = kitName(f);
+            String you = r.actor(false).getName().getString();
+            String s = you + " vs " + f.opponent + "  ·  " + (kit == null ? "Duel" : kit) + "  ·  " + Theme.clock(f.durationMs) + "  ·  " + Theme.ago(f.start);
+            String fit = Theme.fit(font, s, sw - 14);
+            int w = Math.min(sw, Theme.width(font, fit) + 14);
+            Theme.frame(g, left, 5, w, 16, 0xC0101722, 0x2E9FB8D0);
+            g.text(font, fit, left + 7, 9, Theme.LABEL, true);
         }
     }
 
-    /** The coach replay's card: the moment the playhead is at, what happened and what to do. */
-    private void drawCoach(Gfx g) {
+    private static String shortTab(int i) { return TABS[i]; }
+
+    private static String kitName(FightRecord f) {
+        if (f.mode == null) return null;
+        try { return vantage.coach.CoachMode.valueOf(f.mode).label; } catch (IllegalArgumentException e) { return null; }
+    }
+
+    /** A square icon button; returns whether it's hovered. */
+    private boolean icon(Gfx g, int mx, int my, int x, int y, String glyph, boolean on) {
+        boolean hov = Theme.inside(mx, my, x, y, 16, 16);
+        int fill = glyph.equals("×") && hov ? Theme.BAD : on ? Theme.mix(0xFF101722, Theme.accent(), 0.35f) : hov ? 0x30FFFFFF : 0xC0101722;
+        Theme.frame(g, x, y, 16, 16, fill, 0x2E9FB8D0);
+        g.text(font, glyph, x + 8 - Theme.width(font, glyph) / 2, y + 4, Theme.TEXT, true);
+        return hov;
+    }
+
+    private void drawRecButton(Gfx g, int mx, int my, int x, int y) {
+        int w = 70;
+        boolean hov = Theme.inside(mx, my, x, y, w, 16);
+        if (recorder != null) {
+            boolean blink = (System.currentTimeMillis() / 500) % 2 == 0;
+            Theme.frame(g, x, y, w, 16, hov ? Theme.lighten(Theme.BAD) : Theme.BAD, 0x40FFFFFF);
+            String t = (blink ? "● " : "  ") + "Stop " + Theme.clock(recorder.elapsedMs());
+            g.text(font, t, x + w / 2 - Theme.width(font, t) / 2, y + 4, Theme.TEXT, true);
+        } else {
+            Theme.frame(g, x, y, w, 16, hov ? 0x30FFFFFF : 0xC0101722, 0x2E9FB8D0);
+            g.text(font, "●", x + 7, y + 4, Theme.BAD, true);
+            g.text(font, "Record", x + 7 + Theme.width(font, "● "), y + 4, Theme.TEXT, true);
+        }
+        hots.add(new Hot(x, y, w, 16, this::toggleRecording));
+    }
+
+    private void setTab(int t) {
+        tab = t;
+        layout();
+        if (t != T_COACH && r.coach != null) r.coach.pausedOn = -1;
+    }
+
+
+    // ------------------------------------------------------------------ right column
+
+    private void drawRight(Gfx g, int mx, int my) {
+        int x = vw - M - colW, y = TOP + M, w = colW, h = vh - M - y;
+        if (tab == T_COACH) {
+            drawCoach(g, x, y, w, h);
+            return;
+        }
+        if (cards == null) cards = metricCards();
+        drawMetrics(g, x, y, w, h, cards);
+    }
+
+    /** The Stats tab's cards, made once: what they show never changes during the replay. */
+    private java.util.List<MCard> cards;
+
+    private interface MCard { int h(); void draw(Gfx g, int x, int y, int w); }
+
+    private void drawMetrics(Gfx g, int x, int y, int w, int h, java.util.List<MCard> cards) {
+        panel(g, x, y, w, h, "STATS");
+        int cy = y + 22;
+        for (MCard c : cards) {
+            if (cy + c.h() > y + h - 4) break;
+            sub(g, x + 5, cy, w - 10, c.h());
+            c.draw(g, x + 5, cy, w - 10);
+            cy += c.h() + 4;
+        }
+    }
+
+    private java.util.List<MCard> metricCards() {
+        FightRecord f = r.rec;
+        java.util.List<MCard> cards = new java.util.ArrayList<>();
+        cards.add(new MCard() { // aim tracking, as a line over the fight
+            public int h() { return 50; }
+            public void draw(Gfx g, int x, int y, int w) {
+                g.text(font, "Aim Tracking", x + 6, y + 5, Theme.TEXT, true);
+                String v = data.aimAvg < 0 ? "-" : Math.round(data.aimAvg * 100) + "% avg";
+                g.text(font, v, x + w - 6 - Theme.width(font, v), y + 5, ReplayData.YOU, true);
+                drawLine(g, x + 6, y + 17, w - 12, 28, data.aim);
+            }
+        });
+        if (data.cps.length > 0) cards.add(new MCard() { // clicks per second, second by second
+            public int h() { return 50; }
+            public void draw(Gfx g, int x, int y, int w) {
+                g.text(font, "CPS Consistency", x + 6, y + 5, Theme.TEXT, true);
+                String v = "avg " + Theme.fixed(data.cpsAvg, 1) + " · peak " + data.cpsPeak;
+                smallRight(g, v, x + w - 6, y + 6, Theme.LABEL);
+                drawBars(g, x + 6, y + 17, w - 12, 28, data.cps);
+            }
+        });
+        int reg = f.regOk + f.regFail;
+        cards.add(new MCard() { // hit registration (or accuracy on fights without it)
+            public int h() { return 30; }
+            public void draw(Gfx g, int x, int y, int w) {
+                boolean has = reg > 0;
+                g.text(font, has ? "Hit Quality & Reg" : "Accuracy", x + 6, y + 5, Theme.TEXT, true);
+                float frac = has ? f.regOk / (float) reg : f.swings > 0 ? f.hitsDealt / (float) f.swings : 0;
+                String v = has ? Theme.fixed(frac * 100, 1) + "% Hit Reg" : f.swings > 0 ? Math.round(frac * 100) + "%" : "-";
+                g.text(font, v, x + w - 6 - Theme.width(font, v), y + 5, ReplayData.YOU, true);
+                Theme.pill(g, x + 6, y + 19, w - 12, 5, 0x30FFFFFF);
+                if (frac > 0) Theme.gradientPill(g, x + 6, y + 19, Math.max(5, Math.round((w - 12) * frac)), 5, ReplayData.YOU, Theme.mix(ReplayData.YOU, ReplayData.THEM, frac));
+            }
+        });
+        if (reachN > 0) cards.add(new MCard() { // reach spread
+            public int h() { return 54; }
+            public void draw(Gfx g, int x, int y, int w) {
+                g.text(font, "Reach Distribution", x + 6, y + 5, Theme.TEXT, true);
+                smallRight(g, "avg " + Theme.fixed(f.reachAvg, 2) + "m", x + w - 6, y + 6, Theme.LABEL);
+                int max = 1;
+                for (int b : reachBins) max = Math.max(max, b);
+                int bx0 = x + 8, bw = (w - 16) / 16, by = y + 42;
+                for (int i = 0; i < 16; i++) {
+                    int bh = reachBins[i] == 0 ? 1 : Math.max(2, Math.round(24f * reachBins[i] / max));
+                    int bx = bx0 + i * bw;
+                    int col = Theme.mix(ReplayData.YOU, ReplayData.THEM, i / 15f);
+                    g.fill(bx, by - bh, bx + bw - 1, by, reachBins[i] == 0 ? 0x24FFFFFF : col);
+                    if (reachBins[i] > 0) g.fill(bx, by - bh, bx + bw - 1, by - bh + 1, Theme.lighten(col));
+                }
+                g.fill(bx0, by, bx0 + 16 * bw - 1, by + 1, 0x30FFFFFF);
+                small(g, "2.0m", bx0, by + 3, Theme.DIM);
+                String mid = "2.8m";
+                small(g, mid, bx0 + 8 * bw - smallW(g, mid) / 2, by + 3, Theme.DIM);
+                smallRight(g, "3.6m+", bx0 + 16 * bw, by + 3, Theme.DIM);
+            }
+        });
+        cards.add(new MCard() { // footwork: a dial for w-tap timing, then the numbers
+            public int h() { return 44; }
+            public void draw(Gfx g, int x, int y, int w) {
+                g.text(font, "Movement & Footwork", x + 6, y + 5, Theme.TEXT, true);
+                meter(g, x + 6, y + 19, w - 12, "W-Tap Timing", f.tapsOnTime, f.taps);
+                meter(g, x + 6, y + 31, w - 12, "Jump Resets", f.resetsOk, f.resetsTried);
+            }
+        });
+        return cards;
+    }
+
+    /** A line chart of 0..1 values (-1 = no data), with a soft fill under it and a dot at the end. */
+    private void drawLine(Gfx g, int x, int y, int w, int h, float[] v) {
+        g.fill(x, y + h, x + w, y + h + 1, 0x20FFFFFF);
+        if (v.length < 2) {
+            small(g, "No aim data in this fight", x, y + h / 2 - 3, Theme.DIM);
+            return;
+        }
+        // thin columns, one every 3 pixels: a few dozen draws however long the fight is
+        int cols = Math.max(2, w / 3), n = v.length;
+        int play = (int) Math.floor(r.playhead / Math.max(1, r.dur) * cols);
+        for (int c = 0; c < cols; c++) {
+            int from = (int) ((long) c * n / cols), to = Math.max(from + 1, (int) ((long) (c + 1) * n / cols));
+            float sum = 0;
+            int k = 0;
+            for (int i = from; i < to && i < n; i++) if (v[i] >= 0) { sum += v[i]; k++; }
+            if (k == 0) continue;
+            int bh = Math.max(1, Math.round(sum / k * (h - 1)));
+            int col = Theme.mix(ReplayData.YOU, ReplayData.THEM, c / (float) cols);
+            g.fill(x + c * 3, y + h - bh, x + c * 3 + 2, y + h, c <= play ? col : Theme.alpha(col, 0x50));
+        }
+    }
+
+    /** Bars per second (grouped when the fight is long), cyan to violet, the seconds already played lit. */
+    private void drawBars(Gfx g, int x, int y, int w, int h, int[] v) {
+        int groups = Math.min(v.length, Math.max(4, w / 5));
+        float[] b = new float[groups];
+        int[] cnt = new int[groups];
+        for (int i = 0; i < v.length; i++) {
+            int gi = (int) ((long) i * groups / v.length);
+            b[gi] += v[i];
+            cnt[gi]++;
+        }
+        float max = 1;
+        for (int i = 0; i < groups; i++) { if (cnt[i] > 0) b[i] /= cnt[i]; max = Math.max(max, b[i]); }
+        int bw = Math.max(2, w / groups);
+        int played = (int) Math.floor(r.playhead / Math.max(1, r.dur) * groups);
+        for (int i = 0; i < groups; i++) {
+            int bh = Math.max(1, Math.round(h * b[i] / max));
+            int bx = x + i * bw;
+            int col = i % 2 == 0 ? ReplayData.YOU : Theme.mix(ReplayData.YOU, ReplayData.THEM, 0.75f);
+            if (i > played) col = Theme.alpha(col, 0x55);
+            g.fillGradient(bx, y + h - bh, bx + bw - 1, y + h, col, Theme.alpha(Theme.mix(col, ReplayData.THEM, 0.6f), 0xA0));
+        }
+        g.fill(x, y + h, x + groups * bw - 1, y + h + 1, 0x20FFFFFF);
+    }
+
+    /** A label, its percentage, and a thin bar filled that far. */
+    private void meter(Gfx g, int x, int y, int w, String label, int ok, int of) {
+        small(g, label, x, y, Theme.LABEL);
+        smallRight(g, of == 0 ? "-" : Theme.pct(ok, of), x + w, y, ReplayData.YOU);
+        int bx = x + smallW(g, label) + 6, bw = x + w - smallW(g, "100%") - 6 - bx;
+        if (bw < 8) return;
+        Theme.pill(g, bx, y + 2, bw, 3, 0x30FFFFFF);
+        float frac = of == 0 ? 0 : ok / (float) of;
+        if (frac > 0) Theme.pill(g, bx, y + 2, Math.max(3, Math.round(bw * frac)), 3, Theme.mix(ReplayData.YOU, ReplayData.THEM, frac));
+    }
+
+    /** Coach tab, right: the moment the playhead is at, what happened and what to do. */
+    private void drawCoach(Gfx g, int x, int y, int cw, int ph) {
         CoachReplay c = r.coach;
+        panel(g, x, y, cw, ph, "COACH INSIGHTS");
         if (c == null) return;
-        int cw = Math.min(250, vw / 3), x = vw - 8 - cw, y = 30;
         int i = c.current(r.playhead);
-        String keys = "J / L previous / next moment \u00b7 M pause " + (Prefs.Coach.REPLAY_PAUSE.on() ? "on" : "off");
+        String keys = "J / L moments · M pause " + (Prefs.Coach.REPLAY_PAUSE.on() ? "on" : "off");
+        smallRight(g, keys, x + cw - 8, y + ph - 12, Theme.DIM);
+        int cy = y + 22;
         if (i < 0) {
             int next = c.step(r.playhead, true);
             String t = c.moments.isEmpty() ? "Nothing stood out in this fight." : next < 0 ? "No more moments." : "Next moment in " + Math.max(1, Math.round((c.moments.get(next).at() - r.playhead) / 1000.0)) + "s";
-            Theme.overlay(g, x, y, cw, 30);
-            Theme.topEdge(g, x, y, cw, 30, 1, Theme.accent());
-            g.text(font, "COACH", x + 8, y + 6, Theme.accentSoft(), true);
-            g.text(font, t, x + 8 + Theme.width(font, "COACH  "), y + 6, Theme.LABEL, true);
-            g.text(font, keys, x + 8, y + 18, Theme.DIM, true);
+            for (String l : Theme.wrap(font, t, cw - 16)) { g.text(font, l, x + 8, cy, Theme.LABEL, true); cy += 11; }
             return;
         }
         CoachReplay.Moment m = c.moments.get(i);
         java.util.List<String> lines = wrapParas(m.advice(), cw - 16);
         boolean paused = c.pausedOn == i && !r.playing;
-        int h = 22 + lines.size() * 11 + (paused ? 13 : 0) + 14;
-        Theme.overlay(g, x, y, cw, h);
-        Theme.topEdge(g, x, y, cw, h, 2, m.col());
+        int titleLines = Theme.wrap(font, m.title(), cw - 18).size();
+        int h = 22 + (titleLines + lines.size()) * 11 + (paused ? 13 : 0);
+        sub(g, x + 4, cy, cw - 8, h);
+        Theme.topEdge(g, x + 4, cy, cw - 8, h, 2, m.col());
         String kind = kindLabel(m);
-        g.text(font, kind, x + 8, y + 7, m.col(), true);
-        String title = Theme.fit(font, m.title(), cw - 16 - Theme.width(font, kind + "  ") - Theme.width(font, "  " + Theme.clock(m.at()))) + "  " + Theme.clock(m.at());
-        g.text(font, title, x + 8 + Theme.width(font, kind + "  "), y + 7, Theme.TEXT, true);
-        int ly = y + 20;
+        g.text(font, kind, x + 9, cy + 7, m.col(), true);
+        g.text(font, Theme.clock(m.at()), x + cw - 9 - Theme.width(font, Theme.clock(m.at())), cy + 7, Theme.DIM, true);
+        int ly = cy + 19;
+        for (String l : Theme.wrap(font, m.title(), cw - 18)) { g.text(font, l, x + 9, ly, Theme.TEXT, true); ly += 11; }
         for (String line : lines) {
-            g.text(font, line, x + 8, ly, Theme.LABEL, true);
+            g.text(font, line, x + 9, ly, Theme.LABEL, true);
             ly += 11;
         }
-        if (paused) {
-            g.text(font, "Paused on a key moment: P to carry on", x + 8, ly + 1, Theme.WARN, true);
-            ly += 13;
-        }
-        g.text(font, keys, x + 8, ly + 2, Theme.DIM, true);
+        if (paused) g.text(font, "Paused here: P carries on", x + 9, ly + 1, Theme.WARN, true);
+        cy += h + 6;
         // what else happened at the same moment, so no feedback hides behind another card
-        int cy = y + h + 4;
         for (int j : c.alongside(i)) {
             CoachReplay.Moment o = c.moments.get(j);
             java.util.List<String> ol = wrapParas(o.advice(), cw - 16);
             if (ol.size() > 3) ol = ol.subList(0, 3);
             int oh = 20 + ol.size() * 11;
-            if (cy + oh > vh - 60) break;
-            Theme.overlay(g, x, cy, cw, oh);
-            Theme.topEdge(g, x, cy, cw, oh, 1, o.col());
+            if (cy + oh > y + ph - 16) break;
+            sub(g, x + 4, cy, cw - 8, oh);
+            Theme.topEdge(g, x + 4, cy, cw - 8, oh, 1, o.col());
             String ok = kindLabel(o);
-            g.text(font, ok, x + 8, cy + 6, o.col(), true);
-            g.text(font, Theme.fit(font, o.title(), cw - 16 - Theme.width(font, ok + "  ")), x + 8 + Theme.width(font, ok + "  "), cy + 6, Theme.TEXT, true);
+            g.text(font, ok, x + 9, cy + 6, o.col(), true);
+            g.text(font, Theme.fit(font, o.title(), cw - 18 - Theme.width(font, ok + "  ")), x + 9 + Theme.width(font, ok + "  "), cy + 6, Theme.TEXT, true);
             int oy = cy + 18;
             for (String line : ol) {
-                g.text(font, line, x + 8, oy, Theme.LABEL, true);
+                g.text(font, line, x + 9, oy, Theme.LABEL, true);
                 oy += 11;
             }
             cy += oh + 4;
@@ -343,56 +636,177 @@ public class Replay3DScreen extends VScreen {
         c.pausedOn = i;
     }
 
-    private void drawHeader(Gfx g, int mx, int my) {
-        FightRecord rec = r.rec;
-        String res = rec.resultText();
-        String title = res + "  vs " + rec.opponent;
-        String tag = r.coach != null ? "COACH REPLAY" : "3D REPLAY";
-        int w = Theme.width(font, title) + Theme.width(font, tag) + 46;
-        Theme.overlay(g, 8, 8, w, 20);
-        // the result as a dot, then who it was against, then the kind of replay in an accent tag
-        Theme.statusDot(g, 17, 18, rec.resultColor());
-        g.text(font, res, 24, 14, rec.resultColor(), true);
-        g.text(font, "vs " + rec.opponent, 24 + Theme.width(font, res + "  "), 14, Theme.TEXT, true);
-        int tw = Theme.width(font, tag) + 10, tagX = 8 + w - 5 - tw;
-        Theme.pill(g, tagX, 11, tw, 14, Theme.alpha(Theme.accent(), 0x40));
-        g.text(font, tag, tagX + 5, 14, Theme.accentSoft(), true);
+    // ------------------------------------------------------------------ over the 3D view
 
-        boolean xHov = Theme.inside(mx, my, vw - 24, 8, 16, 16);
-        Theme.card(g, vw - 24, 8, 16, 16, xHov ? Theme.BAD : Theme.alpha(Theme.GLASS, 0xE0), xHov);
-        g.text(font, "\u00d7", vw - 19, 12, Theme.TEXT, true);
+    /** The 3D view's own controls along its top: camera, view, speed, trim and keyframe, and both fighters' health. */
+    private void drawControls(Gfx g, int mx, int my) {
+        int x = cx0 + 4, y = ctrlY;
+        x += pill(g, mx, my, x, y, "Camera: ", r.mode.label, true, () -> cycleMode(1)) + 4;
+        x += pill(g, mx, my, x, y, "Speed: ", Theme.fixed(Replay3D.SPEEDS[r.speedIdx], Replay3D.SPEEDS[r.speedIdx] < 1 ? 2 : 1) + "x", false,
+                () -> r.speedIdx = (r.speedIdx + 1) % Replay3D.SPEEDS.length) + 4;
 
-        String zoom = r.zoomFov > 0 ? " · zoom " + Math.round(r.zoomFov) + "\u00b0 (Z resets)" : "";
-        String hint = switch (r.mode) {
-            case FREE -> "WASD fly · Space/Shift up/down · Ctrl faster · drag to look · scroll: speed " + Prefs.Replay.FLY_SPEED.i()
-                    + " · Alt+scroll zoom" + zoom
-                    + (Minecraft.getInstance().hasSingleplayerServer() ? "" : " · stays within 12 blocks of the fight on servers");
-            case ORBIT -> "Circling the fight · scroll: distance " + Prefs.Replay.ORBIT.i() + zoom;
-            case BROADCAST -> "Side-on TV angle · F flips side" + zoom;
-            case YOU -> "Through your eyes";
-            case THEM -> "Through " + r.rec.opponent + "'s eyes";
-            case PATH -> "Camera path · " + r.path.size() + (r.path.size() == 1 ? " keyframe" : " keyframes")
-                    + " · WASD or drag takes over as free camera";
-        };
-        int hw = Theme.width(font, hint) + 12;
-        Theme.frame(g, vw / 2 - hw / 2, 10, hw, 14, Theme.overlayFill(), Theme.BORDER);
-        g.text(font, hint, vw / 2 - Theme.width(font, hint) / 2, 13, Theme.LABEL, true);
+        // health of both, on the right (or on the next line when there's no room)
+        String you = r.actor(false).getName().getString(), opp = r.rec.opponent;
+        float hy = ReplayData.hp(r.rec, false, r.playhead), ho = ReplayData.hp(r.rec, true, r.playhead);
+        String a = you + ": " + (hy >= 0 ? Theme.fixed(hy, 1) + " HP" : r.hits + " hits");
+        String b = opp + ": " + (ho >= 0 ? Theme.fixed(ho, 1) + " HP" : r.taken + " hits");
+        int w = Theme.width(font, a) + Theme.width(font, b) + Theme.width(font, "  vs  ") + 30;
+        int hx = cx1 - 4 - w, hy2 = y;
+        boolean below = hx < x + 4;
+        if (below) { hx = cx0 + 4; hy2 = y + 20; }
+        if (hx + w <= cx1) {
+            Theme.frame(g, hx, hy2, w, 16, 0xD80B1119, 0x2E9FB8D0);
+            int tx = hx + 7;
+            Theme.dot(g, tx + 2, hy2 + 8, 2, ReplayData.YOU);
+            tx += 8;
+            g.text(font, a, tx, hy2 + 4, Theme.mix(ReplayData.YOU, 0xFFFFFFFF, 0.4f), true);
+            tx += Theme.width(font, a);
+            g.text(font, "  vs  ", tx, hy2 + 4, Theme.DIM, true);
+            tx += Theme.width(font, "  vs  ");
+            Theme.dot(g, tx + 2, hy2 + 8, 2, ReplayData.THEM);
+            tx += 8;
+            g.text(font, b, tx, hy2 + 4, Theme.mix(ReplayData.THEM, 0xFFFFFFFF, 0.4f), true);
+        }
+
     }
 
-    private void drawRecord(Gfx g, int mx, int my) {
-        int x = recX(), y = 8, w = 96;
+    /** A control pill "Label: value" with a small chevron; returns its width. */
+    private int pill(Gfx g, int mx, int my, int x, int y, String label, String value, boolean chevron, Runnable click) {
+        int w = Theme.width(font, label) + Theme.width(font, value) + 14 + (chevron ? 8 : 0);
         boolean hov = Theme.inside(mx, my, x, y, w, 16);
-        if (recorder != null) {
-            boolean blink = (System.currentTimeMillis() / 500) % 2 == 0;
-            Theme.box(g, x, y, w, 16, hov ? Theme.lighten(Theme.BAD) : Theme.BAD);
-            String t = (blink ? "\u25cf " : "  ") + "Stop " + Theme.clock(recorder.elapsedMs());
-            g.text(font, t, x + w / 2 - Theme.width(font, t) / 2, y + 4, Theme.TEXT, true);
-        } else if (!hideUi) {
-            Theme.card(g, x, y, w, 16, hov ? Theme.BUTTON_HOVER : Theme.alpha(Theme.GLASS, 0xE0), hov);
-            g.text(font, "\u25cf", x + 8, y + 4, Theme.BAD, true);
-            g.text(font, "Record MP4", x + 8 + Theme.width(font, "\u25cf "), y + 4, Theme.TEXT, true);
+        Theme.frame(g, x, y, w, 16, hov ? 0xE0182230 : 0xD80B1119, hov ? 0x509FB8D0 : 0x2E9FB8D0);
+        g.text(font, label, x + 7, y + 4, Theme.LABEL, true);
+        g.text(font, value, x + 7 + Theme.width(font, label), y + 4, Theme.TEXT, true);
+        if (chevron) {
+            int cx = x + w - 10, cy = y + 7;
+            g.fill(cx, cy, cx + 5, cy + 1, Theme.LABEL);
+            g.fill(cx + 1, cy + 1, cx + 4, cy + 2, Theme.LABEL);
+            g.fill(cx + 2, cy + 2, cx + 3, cy + 3, Theme.LABEL);
+        }
+        hots.add(new Hot(x, y, w, 16, click));
+        return w;
+    }
+
+    private void cycleMode(int dir) {
+        Replay3D.Mode[] modes = Replay3D.Mode.values();
+        int i = r.mode.ordinal();
+        for (int n = 0; n < modes.length; n++) {
+            i = (i + dir + modes.length) % modes.length;
+            if (modes[i] != Replay3D.Mode.PATH || r.path.usable()) break;
+        }
+        setMode(modes[i]);
+    }
+
+    private void drawHelp(Gfx g) {
+        String[] lines = {
+                "P / K  play or pause · ← →  seek 2 s · , .  step one tick · R  restart",
+                "1-6  camera · WASD Space Shift  fly · drag  look · scroll  speed / orbit · Alt+scroll  zoom",
+                "T or Tab  Replay / Stats / Coach · H  hide everything · V  record MP4 · F  flip broadcast side",
+                "B  hitboxes " + (Prefs.Replay.HITBOXES.on() ? "on" : "off") + " · N  reach lines " + (Prefs.Replay.REACH_LINES.on() ? "on" : "off")
+                        + " · Y  distance line " + (tactical ? "on" : "off"),
+                "J / L  previous / next coach moment · M  pause on key moments (Coach tab) " + (Prefs.Coach.REPLAY_PAUSE.on() ? "on" : "off"),
+                "C  camera keyframe · X  delete · [ ]  jump · G  motion · 6  play the path",
+                "I / O  trim start / end · U  untrim"};
+        int w = 0;
+        for (String l : lines) w = Math.max(w, Theme.width(font, l));
+        w = Math.min(cx1 - cx0 - 8, w + 20);
+        int h = 26 + lines.length * 12, x = midX() - w / 2, y = ctrlY + 40;
+        panel(g, x, y, w, h, "KEYS");
+        for (int i = 0; i < lines.length; i++) g.text(font, Theme.fit(font, lines[i], w - 16), x + 8, y + 22 + i * 12, Theme.LABEL, true);
+    }
+
+    // ------------------------------------------------------------------ timeline
+
+    private void drawTimeline(Gfx g, int mx, int my) {
+        Theme.glass(g, tpX, tpY, tpW, tpH, 0);
+        Theme.frame(g, tpX, tpY, tpW, tpH, 0xE00B1119, 0x2E9FB8D0);
+
+        // transport: back 2 s, play/pause, forward 2 s
+        int by = tpY + 4;
+        transport(g, mx, my, tpX + 6, by, 0);
+        transport(g, mx, my, tpX + 26, by, r.playing ? 2 : 1);
+        transport(g, mx, my, tpX + 46, by, 3);
+        hots.add(new Hot(tpX + 6, by, 18, 16, () -> r.seekTo(r.playhead - 2000)));
+        hots.add(new Hot(tpX + 26, by, 18, 16, this::togglePlay));
+        hots.add(new Hot(tpX + 46, by, 18, 16, () -> r.seekTo(r.playhead + 2000)));
+
+        // the progress track: rounded, filling cyan into violet, with a white knob
+        Theme.pill(g, tlX, tlY, tlW, 4, 0x30FFFFFF);
+        int prog = tx(r.playhead) - tlX;
+        if (prog > 0) Theme.gradientPill(g, tlX, tlY, Math.max(4, prog), 4, ReplayData.YOU, Theme.mix(ReplayData.YOU, ReplayData.THEM, prog / (float) tlW));
+        // hit ticks above the track
+        if (r.rec.et != null) {
+            int lastX = Integer.MIN_VALUE;
+            for (int i = 0; i < r.rec.et.length; i++) {
+                int ek = r.rec.ek[i];
+                if (ek != 0 && ek != 1) continue;
+                int x = tx(r.rec.et[i]);
+                if (x <= lastX + 1) continue;   // one tick per spot: long fights stay cheap to draw
+                lastX = x;
+                boolean ghost = ek == 0 && r.reg(i) == vantage.combat.HitReg.REG_GHOST;
+                int col = ghost ? GHOST : ek == 0 ? (r.rec.eq != null ? HitQuality.byCode(r.rec.eq[i]).color() : Theme.GOOD) : Theme.BAD;
+                g.fill(x, tlY - 4, x + 1, tlY - 1, Theme.alpha(col, 0xC0));
+            }
+        }
+        // trimmed-off parts are dimmed, with a bracket at each end of what's kept
+        if (r.trimmed()) {
+            int ix = tx(r.inMs), ox = tx(r.end());
+            if (ix > tlX) g.fill(tlX, tlY - 3, ix, tlY + 7, 0xA0000000);
+            if (ox < tlX + tlW) g.fill(ox, tlY - 3, tlX + tlW, tlY + 7, 0xA0000000);
+            g.fill(ix, tlY - 4, ix + 1, tlY + 8, Theme.WARN);
+            g.fill(ox - 1, tlY - 4, ox, tlY + 8, Theme.WARN);
+        }
+        Theme.dot(g, tlX + prog, tlY + 2, 4, Theme.alpha(ReplayData.YOU, 0x80));
+        Theme.dot(g, tlX + prog, tlY + 2, 3, 0xFFFFFFFF);
+        String time = Theme.clock((long) r.playhead) + " / " + Theme.clock(r.dur);
+        g.text(font, time, tpX + tpW - 10 - Theme.width(font, time), tlY - 2, Theme.LABEL, true);
+
+        // camera keyframes: diamonds just under the track
+        java.util.List<CameraPath.Key> keys = r.path.keys();
+        if (keys.size() >= 2) {
+            int x0 = tx(keys.get(0).t), x1 = tx(keys.get(keys.size() - 1).t);
+            g.fill(x0, laneY, x1, laneY + 1, Theme.alpha(Theme.accentSoft(), r.mode == Replay3D.Mode.PATH ? 200 : 90));
+        }
+        int hovKey = keyAt(mx, my);
+        for (int i = 0; i < keys.size(); i++) {
+            int col = i == selKey ? 0xFFFFD43B : i == hovKey ? Theme.TEXT : Theme.accentSoft();
+            diamond(g, tx(keys.get(i).t), laneY, col);
+        }
+
+        // coach moments as small marks under the track, so you can see where to look
+        if (r.coach != null) {
+            for (CoachReplay.Moment m : r.coach.moments) {
+                if (!m.key()) continue;
+                int x = tx(m.at());
+                g.fill(x, tlY + 6, x + 1, tlY + 9, Theme.alpha(m.col(), 0xD0));
+            }
         }
     }
+
+    /** 0 back, 1 play, 2 pause, 3 forward: a small square button with a drawn glyph. */
+    private void transport(Gfx g, int mx, int my, int x, int y, int kind) {
+        boolean hov = Theme.inside(mx, my, x, y, 18, 16);
+        boolean main = kind == 1 || kind == 2;
+        Theme.frame(g, x, y, 18, 16, main ? (hov ? Theme.lighten(Theme.mix(0xFF101722, ReplayData.YOU, 0.45f)) : Theme.mix(0xFF101722, ReplayData.YOU, 0.35f)) : hov ? 0x30FFFFFF : 0x50141C28,
+                main ? Theme.alpha(ReplayData.YOU, 0x90) : 0x2E9FB8D0);
+        int c = 0xFFFFFFFF, cx = x + 9, cy = y + 8;
+        switch (kind) {
+            case 1 -> { for (int i = 0; i < 7; i++) g.fill(cx - 3 + i, cy - 4 + i / 2 + (i % 2 == 0 ? 0 : 0), cx - 2 + i, cy + 4 - i / 2, c); }
+            case 2 -> { g.fill(cx - 3, cy - 4, cx - 1, cy + 4, c); g.fill(cx + 1, cy - 4, cx + 3, cy + 4, c); }
+            case 0 -> { tri(g, cx + 1, cy, -1, c); tri(g, cx + 5, cy, -1, c); }
+            default -> { tri(g, cx - 5, cy, 1, c); tri(g, cx - 1, cy, 1, c); }
+        }
+    }
+
+    /** A small 4-wide triangle pointing right (dir 1) or left (dir -1), its flat side at x. */
+    private static void tri(Gfx g, int x, int cy, int dir, int c) {
+        for (int i = 0; i < 4; i++) {
+            int xx = dir > 0 ? x + i : x - i - 1;
+            g.fill(xx, cy - 3 + i, xx + 1, cy + 4 - i, c);
+        }
+    }
+
+    // ------------------------------------------------------------------ recording
 
     private void toggleRecording() {
         if (recorder != null) { stopRecording(); return; }
@@ -407,7 +821,7 @@ public class Replay3DScreen extends VScreen {
         recorder = ReplayRecorder.active;
         endReachedAt = 0;
         notice = (r.trimmed() ? "Recording the trimmed part." : "Recording from the start.")
-                + " It stops by itself at the end; switch cameras any time" + (r.mode == Replay3D.Mode.PATH ? " (filming the camera path)." : ".");
+                + " It stops by itself at the end; press H to film without the dashboard" + (r.mode == Replay3D.Mode.PATH ? " (filming the camera path)." : ".");
         noticeAt = System.currentTimeMillis();
     }
 
@@ -417,29 +831,6 @@ public class Replay3DScreen extends VScreen {
         recorder = null;
         notice = "Saving video... it will open in vantage-videos when ready.";
         noticeAt = System.currentTimeMillis();
-    }
-
-    private void drawChips(Gfx g) {
-        chip(g, 8, 34, "Hits " + r.hits, Theme.HITS);
-        chip(g, 8, 48, "Combo " + r.combo, Theme.accentSoft());
-        chip(g, 8, 62, "Taken " + r.taken, Theme.BAD);
-        FightRecord rec = r.rec;
-        if (rec.oppReachN > 0) {
-            String t = "Their reach avg " + Theme.fixed(rec.oppReachAvg, 2) + "  max " + Theme.fixed(rec.oppReachMax, 2)
-                    + (rec.oppLongHits > 0 ? "  · " + rec.oppLongHits + " long" : "");
-            chip(g, 8, 76, t, rec.oppLongHits > 0 ? Theme.BAD : Theme.LABEL);
-        }
-        int[] gc = r.ghostCount();
-        int chipY = rec.oppReachN > 0 ? 90 : 76;
-        if (gc[1] > 0) {
-            chip(g, 8, chipY, "Ghost hits " + gc[0] + " of " + gc[1], gc[0] > 0 ? GHOST : Theme.LABEL);
-            chipY += 14;
-        }
-        String keys = "B hitboxes " + (Prefs.Replay.HITBOXES.on() ? "on" : "off") + " · N reach lines " + (Prefs.Replay.REACH_LINES.on() ? "on" : "off");
-        chip(g, 8, chipY, keys, Theme.DIM);
-        chip(g, 8, chipY + 14, "C keyframe · X delete · [ ] jump · G motion · 6 play path", Theme.DIM);
-        chip(g, 8, chipY + 28, "I / O trim · U untrim · , . step a tick", Theme.DIM);
-        chip(g, 8, chipY + 42, "T " + (r.coach != null ? (metrics ? "coach's notes" : "fight metrics") : metrics ? "hides the metrics" : "fight metrics"), Theme.DIM);
     }
 
     /** Who won, once the replay reaches the moment the fight ended. */
@@ -454,15 +845,16 @@ public class Replay3DScreen extends VScreen {
         int color = rec.result == FightRecord.WIN ? Theme.GOOD : rec.result == FightRecord.LOSS ? Theme.BAD : Theme.LABEL;
         String sub = r.hits + " hits · " + r.taken + " taken · " + Theme.clock(rec.durationMs);
         int tw = Theme.width(font, title) * 2, sw = Theme.width(font, sub);
-        int w = Math.max(tw, sw) + 28, h = 44, x = vw / 2 - w / 2, y = vh / 2 - 70;
+        int mid = hideUi ? vw / 2 : midX();
+        int w = Math.max(tw, sw) + 28, h = 44, x = mid - w / 2, y = vh / 2 - 70;
         Theme.frame(g, x, y, w, h, Theme.fade(Theme.overlayFill(), a), Theme.fade(Theme.BORDER, a));
         Theme.topEdge(g, x, y, w, h, 2, Theme.fade(color, a));
         g.push();
-        g.translate(vw / 2f - tw / 2f, y + 8);
+        g.translate(mid - tw / 2f, y + 8);
         g.scale(2f, 2f);
         g.text(font, title, 0, 0, Theme.fade(color, a), true);
         g.pop();
-        g.text(font, sub, vw / 2 - sw / 2, y + 30, Theme.fade(Theme.LABEL, a), true);
+        g.text(font, sub, mid - sw / 2, y + 30, Theme.fade(Theme.LABEL, a), true);
     }
 
     /** Their hit on you: the reach it was measured at (red when long), under your own hit pill. */
@@ -477,16 +869,10 @@ public class Replay3DScreen extends VScreen {
         String text = (measured ? Theme.fixed(r.lastTakenReach, 2) : ReplayOverlay.whyNot(r.lastTakenBits)) + "  " + r.rec.opponent + " " + how
                 + (isLong ? "  LONG REACH" : "");
         int color = isLong ? Theme.BAD : measured ? 0xFFFF922B : Theme.DIM;
-        int w = Theme.width(font, text) + 12, x = vw / 2 - w / 2, y = vh / 2 + 40;
+        int w = Theme.width(font, text) + 12, x = midX() - w / 2, y = vh / 2 + 40;
         Theme.frame(g, x, y, w, 13, Theme.fade(Theme.overlayFill(), a), Theme.fade(Theme.BORDER, a));
         Theme.leftEdge(g, x, y, w, 13, 2, Theme.fade(color, a));
         g.text(font, text, x + 7, y + 3, Theme.fade(color, a), true);
-    }
-
-    private void chip(Gfx g, int x, int y, String text, int color) {
-        int w = Theme.width(font, text) + 10;
-        Theme.frame(g, x, y, w, 12, Theme.overlayFill(), Theme.BORDER);
-        g.text(font, text, x + 5, y + 2, color, true);
     }
 
     private void drawHitPill(Gfx g) {
@@ -495,116 +881,11 @@ public class Replay3DScreen extends VScreen {
         if (age < 0 || age > 900) return;
         float a = age < 600 ? 1f : 1f - (age - 600) / 300f;
         String text = Theme.fixed(r.lastReach, 2) + "  " + r.lastTier.label + (r.lastGhost ? "  · GHOST HIT" : "");
-        int w = Theme.width(font, text) + 12, x = vw / 2 - w / 2, y = vh / 2 + 24;
+        int w = Theme.width(font, text) + 12, x = midX() - w / 2, y = vh / 2 + 24;
         Theme.frame(g, x, y, w, 13, Theme.fade(Theme.overlayFill(), a), Theme.fade(Theme.BORDER, a));
         Theme.leftEdge(g, x, y, w, 13, 2, Theme.fade(r.lastTier.color(), a));
         g.text(font, text, x + 7, y + 3, Theme.fade(r.lastTier.color(), a), true);
     }
-
-    private void drawBar(Gfx g, int mx, int my) {
-        Theme.overlay(g, barX, barY, barW, barH);
-
-        // timeline with hit ticks: a rounded track that fills from the accent into violet
-        Theme.pill(g, tlX, tlY + 1, tlW, 4, Theme.OFF);
-        int prog = tx(r.playhead) - tlX;
-        if (prog > 0) Theme.gradientPill(g, tlX, tlY + 1, Math.max(4, prog), 4, Theme.accent(), Theme.mix(Theme.accent(), Theme.accent2(), prog / (float) tlW));
-        if (r.rec.et != null) {
-            for (int i = 0; i < r.rec.et.length; i++) {
-                int x = tlX + (int) Math.round(r.rec.et[i] / (double) r.dur * (tlW - 1));
-                int k = r.rec.ek[i];
-                int col = k == 0 ? (r.rec.eq != null ? HitQuality.byCode(r.rec.eq[i]).color() : Theme.GOOD)
-                        : k == 1 ? Theme.BAD : k == 3 ? Theme.INFO : Theme.DIM;
-                boolean longHit = k == 1 && r.rec.eq != null && (r.rec.eq[i] & Track.T_LONG) != 0;
-                boolean ghost = k == 0 && r.reg(i) == vantage.combat.HitReg.REG_GHOST;
-                if (longHit) g.fill(x - 1, tlY - 5, x + 2, tlY + 11, Theme.BAD); // long reach on you: taller mark
-                else if (ghost) { // ghost hit: a violet mark with a dot above it
-                    g.fill(x, tlY - 2, x + 1, tlY + 8, GHOST);
-                    g.fill(x - 1, tlY - 6, x + 2, tlY - 3, GHOST);
-                }
-                else g.fill(x, tlY - 2, x + 1, tlY + 8, col);
-            }
-        }
-        // trimmed-off parts are dimmed, with a bracket at each end of what's kept
-        if (r.trimmed()) {
-            int ix = tx(r.inMs), ox = tx(r.end());
-            if (ix > tlX) g.fill(tlX, tlY - 3, ix, tlY + 9, 0xA0000000);
-            if (ox < tlX + tlW) g.fill(ox, tlY - 3, tlX + tlW, tlY + 9, 0xA0000000);
-            g.fill(ix, tlY - 4, ix + 1, tlY + 10, Theme.WARN);
-            g.fill(ix, tlY - 4, ix + 3, tlY - 3, Theme.WARN);
-            g.fill(ix, tlY + 9, ix + 3, tlY + 10, Theme.WARN);
-            g.fill(ox - 1, tlY - 4, ox, tlY + 10, Theme.WARN);
-            g.fill(ox - 3, tlY - 4, ox, tlY - 3, Theme.WARN);
-            g.fill(ox - 3, tlY + 9, ox, tlY + 10, Theme.WARN);
-        }
-        // coach moments: a flag above the timeline, taller for the ones it pauses on
-        if (r.coach != null) {
-            for (CoachReplay.Moment m : r.coach.moments) {
-                int x = tx(m.at());
-                int top = m.key() ? tlY - 7 : tlY - 5;
-                g.fill(x - 1, top, x + 2, top + 2, m.col());
-                if (m.key()) g.fill(x, top + 2, x + 1, tlY, m.col());
-            }
-        }
-        // the playhead: a white knob with an accent ring
-        Theme.dot(g, tlX + prog, tlY + 3, 4, Theme.accent());
-        Theme.dot(g, tlX + prog, tlY + 3, 3, 0xFFFFFFFF);
-
-        // camera keyframes: a lane of diamonds under the timeline, joined while the path is in use
-        java.util.List<CameraPath.Key> keys = r.path.keys();
-        if (keys.size() >= 2) {
-            int x0 = tx(keys.get(0).t), x1 = tx(keys.get(keys.size() - 1).t);
-            g.fill(x0, laneY, x1, laneY + 1, Theme.alpha(Theme.accentSoft(), r.mode == Replay3D.Mode.PATH ? 200 : 90));
-        }
-        int hovKey = keyAt(mx, my);
-        for (int i = 0; i < keys.size(); i++) {
-            int col = i == selKey ? 0xFFFFD43B : i == hovKey ? Theme.TEXT : Theme.accentSoft();
-            diamond(g, tx(keys.get(i).t), laneY, col);
-        }
-        if (keys.isEmpty() && Theme.inside(mx, my, tlX, laneY - 5, tlW, 10)) {
-            String t = "Camera keyframes go here: press C";
-            g.text(font, t, tlX + tlW / 2 - Theme.width(font, t) / 2, laneY - 4, Theme.DIM, true);
-        }
-
-        // row 1: play, speed, trim
-        String play = r.playing ? "Pause" : (r.playhead >= r.end() ? "Replay" : "Play");
-        button(g, barX + 10, row1, 44, play, true, mx, my);
-        int x = barX + 60;
-        for (int i = 0; i < SPEED_LABELS.length; i++) {
-            button(g, x, row1, 32, SPEED_LABELS[i], i == r.speedIdx, mx, my);
-            x += 34;
-        }
-        x += 6;
-        button(g, x, row1, 36, "In", r.inMs > 0, mx, my);
-        x += 38;
-        button(g, x, row1, 36, "Out", r.outMs < r.dur, mx, my);
-        String time = Theme.clock((long) r.playhead) + " / " + Theme.clock(r.dur);
-        g.text(font, time, barX + barW - 10 - Theme.width(font, time), row1 + 5, Theme.LABEL, true);
-
-        // row 2: cameras, then keyframe buttons on the right
-        int right = keyButtonsX();
-        x = barX + 10;
-        Replay3D.Mode[] modes = Replay3D.Mode.values();
-        for (int i = 0; i < modes.length; i++) {
-            int w = Theme.width(font, modes[i].label) + 8;
-            if (x + w > right - 6) break;
-            button(g, x, row2, w, modes[i].label, modes[i] == r.mode, mx, my);
-            x += w + 2;
-        }
-        int kx = right;
-        boolean onKey = r.path.indexNear(r.playhead, CameraPath.SAME_MS) >= 0;
-        button(g, kx, row2, 50, onKey ? "Update" : "+ Key", false, mx, my);
-        kx += 52;
-        if (selKey >= 0) {
-            button(g, kx, row2, 62, keys.get(selKey).ease.label, false, mx, my);
-            kx += 64;
-            boolean hov = Theme.inside(mx, my, kx, row2, 16, 16);
-            Theme.card(g, kx, row2, 16, 16, hov ? Theme.BAD : Theme.CONTROL, hov);
-            g.text(font, "x", kx + 5, row2 + 4, Theme.TEXT, true);
-        }
-    }
-
-    /** Left edge of the keyframe buttons (+ Key, motion, delete) on the second row. */
-    private int keyButtonsX() { return barX + barW - 10 - 50 - (selKey >= 0 ? 64 + 18 : 0); }
 
     /** Timeline x for a replay time. */
     private int tx(double t) { return tlX + (int) Math.round(Math.max(0, Math.min(1, t / r.dur)) * tlW); }
@@ -618,7 +899,7 @@ public class Replay3DScreen extends VScreen {
 
     /** The keyframe whose diamond is under the mouse, or -1. */
     private int keyAt(double mx, double my) {
-        if (my < laneY - 6 || my > laneY + 6) return -1;
+        if (my < laneY - 4 || my > laneY + 4) return -1;
         java.util.List<CameraPath.Key> keys = r.path.keys();
         int best = -1;
         double bestD = 5;
@@ -627,17 +908,6 @@ public class Replay3DScreen extends VScreen {
             if (d <= bestD) { bestD = d; best = i; }
         }
         return best;
-    }
-
-    private void button(Gfx g, int x, int y, int w, String text, boolean on, int mx, int my) {
-        boolean hov = Theme.inside(mx, my, x, y, w, 16);
-        if (on) {
-            // picked: an accent tint with an accent border, like the menu's selected chips
-            Theme.frame(g, x, y, w, 16, Theme.mix(0xFF0F1620, Theme.accent(), hov ? 0.45f : 0.32f), Theme.alpha(Theme.accent(), 0xA0));
-        } else {
-            Theme.card(g, x, y, w, 16, hov ? Theme.ROW_HOVER : Theme.CONTROL, hov);
-        }
-        g.text(font, text, x + w / 2 - Theme.width(font, text) / 2, y + 4, on || hov ? 0xFFFFFFFF : Theme.LABEL, true);
     }
 
     // ------------------------------------------------------------------ input
@@ -741,15 +1011,12 @@ public class Replay3DScreen extends VScreen {
     private boolean shift() { return held.contains(340) || held.contains(344); }
 
     private boolean alt() { return held.contains(342) || held.contains(346); }
-
     @Override
     protected boolean onClick(double evX, double evY, int evB, boolean doubled) {
         double mx = evX / k, my = evY / k;
-        if (evB == 0 && (recorder != null || !hideUi) && Theme.inside(mx, my, recX(), 8, 96, 16)) {
-            toggleRecording();
-            return true;
-        }
-        if (!hideUi) {
+        if (hideUi) {
+            if (evB == 0 && recorder != null && Theme.inside(mx, my, vw - 8 - 70, 6, 70, 16)) { stopRecording(); return true; }
+        } else {
             int hk = keyAt(mx, my);
             if (hk >= 0 && evB == 1) { deleteKey(hk); return true; }
             if (hk >= 0 && evB == 0) {
@@ -760,37 +1027,17 @@ public class Replay3DScreen extends VScreen {
                 r.seekTo(r.path.keys().get(hk).t);
                 return true;
             }
-        }
-        if (evB == 0 && !hideUi) {
-            if (Theme.inside(mx, my, vw - 24, 8, 16, 16)) { onClose(); return true; }
-            if (Theme.inside(mx, my, tlX, tlY - 5, tlW, 16)) { scrubbing = true; seekMouse(mx); return true; }
-            if (Theme.inside(mx, my, barX + 10, row1, 44, 16)) { togglePlay(); return true; }
-            int x = barX + 60;
-            for (int i = 0; i < SPEED_LABELS.length; i++) {
-                if (Theme.inside(mx, my, x, row1, 32, 16)) { r.speedIdx = i; return true; }
-                x += 34;
+            if (evB == 1 && Theme.inside(mx, my, cx0 + 4, ctrlY, 200, 16)) { cycleMode(-1); return true; }
+            if (evB == 0) {
+                // the newest drawn on top: check from the end
+                for (int i = hots.size() - 1; i >= 0; i--) {
+                    Hot h = hots.get(i);
+                    if (Theme.inside(mx, my, h.x(), h.y(), h.w(), h.h())) { h.action().run(); return true; }
+                }
+                if (Theme.inside(mx, my, tlX - 2, tlY - 5, tlW + 4, 14)) { scrubbing = true; seekMouse(mx); return true; }
             }
-            x += 6;
-            if (Theme.inside(mx, my, x, row1, 36, 16)) { if (r.inMs > 0 && Math.abs(r.inMs - r.playhead) < 50) { r.inMs = 0; say("Start marker cleared."); } else setIn(); return true; }
-            x += 38;
-            if (Theme.inside(mx, my, x, row1, 36, 16)) { if (r.outMs < r.dur && Math.abs(r.outMs - r.playhead) < 50) { r.outMs = r.dur; say("End marker cleared."); } else setOut(); return true; }
-            int right = keyButtonsX();
-            x = barX + 10;
-            for (Replay3D.Mode m : Replay3D.Mode.values()) {
-                int w = Theme.width(font, m.label) + 8;
-                if (x + w > right - 6) break;
-                if (Theme.inside(mx, my, x, row2, w, 16)) { setMode(m); return true; }
-                x += w + 2;
-            }
-            int kx = right;
-            if (Theme.inside(mx, my, kx, row2, 50, 16)) { addKey(); return true; }
-            kx += 52;
-            if (selKey >= 0) {
-                if (Theme.inside(mx, my, kx, row2, 62, 16)) { cycleEase(); return true; }
-                kx += 64;
-                if (Theme.inside(mx, my, kx, row2, 16, 16)) { deleteKey(selKey); return true; }
-            }
-            if (Theme.inside(mx, my, barX, barY, barW, barH)) return true;
+            // the dashboard itself takes the click; only the 3D view starts a look-around drag
+            if (my < TOP || Theme.inside(mx, my, tpX, tpY, tpW, tpH) || (showR && mx > cx1 + M / 2)) return true;
         }
         // anywhere else: drag to look (free camera)
         looking = true;
@@ -841,6 +1088,7 @@ public class Replay3DScreen extends VScreen {
         return true;
     }
 
+
     @Override
     protected boolean onKey(int key) {
         held.add(key);
@@ -856,6 +1104,7 @@ public class Replay3DScreen extends VScreen {
             case 70 -> r.flipBroadcastSide();                              // F
             case 66 -> Prefs.Replay.HITBOXES.toggle();                     // B: hitboxes
             case 78 -> Prefs.Replay.REACH_LINES.toggle();                  // N: reach lines
+            case 89 -> tactical = !tactical;                               // Y: distance line
             case 67 -> addKey();                                           // C: camera keyframe
             case 88 -> { if (shift()) clearKeys(); else deleteKey(-1); }   // X: delete keyframe
             case 261 -> deleteKey(-1);                                     // Delete
@@ -866,13 +1115,12 @@ public class Replay3DScreen extends VScreen {
             case 79 -> setOut();                                           // O: trim end
             case 85 -> { r.inMs = 0; r.outMs = r.dur; say("Trim cleared: the whole fight plays."); } // U
             case 90 -> r.zoomFov = 0;                                      // Z: reset zoom
-            case 84 -> metrics = !metrics;                                 // T: fight metrics (or the coach's card)
-            case 74 -> { if (r.coach == null) return false; jumpMoment(false); }   // J: previous coach moment
-            case 76 -> { if (r.coach == null) return false; jumpMoment(true); }    // L: next coach moment
+            case 84, 258 -> setTab((tab + (shift() ? TABS.length - 1 : 1)) % TABS.length); // T or Tab: next tab
+            case 74 -> jumpMoment(false);                                  // J: previous coach moment
+            case 76 -> jumpMoment(true);                                   // L: next coach moment
             case 77 -> {                                                   // M: coach pauses on key moments
-                if (r.coach == null) return false;
                 Prefs.Coach.REPLAY_PAUSE.toggle();
-                say("Pause on key moments: " + (Prefs.Coach.REPLAY_PAUSE.on() ? "on" : "off"));
+                say("Pause on key moments (Coach tab): " + (Prefs.Coach.REPLAY_PAUSE.on() ? "on" : "off"));
             }
             case 49, 50, 51, 52, 53, 54 -> setMode(Replay3D.Mode.values()[key - 49]); // 1-6
             default -> { return false; }                 // Esc closes

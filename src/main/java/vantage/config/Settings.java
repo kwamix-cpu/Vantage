@@ -73,12 +73,18 @@ public final class Settings {
             loaded = out;
             dirty = false;
             String json = GSON.toJson(out);
+            Path profile = Profiles.activeFile();
             vantage.data.Io.run(() -> {
                 try {
                     Files.createDirectories(dir());
                     Path tmp = dir().resolve("settings.json.tmp");
                     Files.writeString(tmp, json);
                     Files.move(tmp, file(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    // the active profile always holds the same settings, so switching away keeps them
+                    if (profile != null) {
+                        Files.createDirectories(profile.getParent());
+                        Files.writeString(profile, json);
+                    }
                 } catch (Exception e) {
                     Vantage.LOG.warn("Could not save settings", e);
                 }
@@ -87,6 +93,25 @@ public final class Settings {
             Vantage.LOG.warn("Could not save settings", e);
         }
     }
+
+    /** Every option's current value, keyed by id (a profile's file). */
+    public static JsonObject snapshot() {
+        JsonObject out = new JsonObject();
+        for (Option<?> o : OPTIONS.values()) out.add(o.id, o.toJson());
+        return out;
+    }
+
+    /** Sets every option from a profile's file; options it doesn't have go back to their default. Then saves. */
+    public static void apply(JsonObject j) {
+        for (Option<?> o : OPTIONS.values()) {
+            JsonElement e = j.get(o.id);
+            if (e != null) o.fromJson(e);
+            else o.reset();
+        }
+        save();
+    }
+
+    static String toJson(JsonObject j) { return GSON.toJson(j); }
 
     /** Resets every option whose id starts with the prefix ("" = everything). */
     public static void resetAll(String prefix) {

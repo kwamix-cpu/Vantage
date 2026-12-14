@@ -35,6 +35,10 @@ public final class AppearancePage extends Page {
         b.add(Widgets.option(Prefs.Appearance.DIM));
         b.end();
 
+        b.card("Main menu");
+        b.add(Widgets.option(Prefs.Appearance.TITLE_MENU));
+        b.end();
+
         b.card("Feel");
         b.add(Widgets.option(Prefs.Appearance.SOUNDS));
         b.add(Widgets.option(Prefs.Appearance.ANIMATIONS));

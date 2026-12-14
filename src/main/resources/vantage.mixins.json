@@ -22,7 +22,8 @@
     "SessionMinecraftAccessor",
     "SessionPlayerInfoAccessor",
     "SessionRemotePlayerMixin",
-    "SessionSpectatorMixin"
+    "SessionSpectatorMixin",
+    "TitleMenuMixin"
   ],
   "injectors": {
     "defaultRequire": 1

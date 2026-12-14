@@ -8,6 +8,7 @@ import vantage.config.Settings;
 import java.util.List;
 import vantage.compat.Gfx;
 import vantage.compat.Mc;
+import vantage.ui.Theme;
 
 /** All HUD modules, in drawing order, and the in-game drawing of them. */
 public final class Hud {
@@ -36,9 +37,11 @@ public final class Hud {
     public static final ServerHud SERVER = new ServerHud();
     public static final PlayTime PLAYTIME = new PlayTime();
     public static final SprintStatus SPRINT = new SprintStatus();
+    // 1.3.4-beta.7: from Vantage Client
+    public static final WatermarkHud WATERMARK = new WatermarkHud();
 
     public static final List<HudModule> MODULES = List.of(PANEL, HIT, COMBO, DIRECTION, REACH, CPS, HITREG, SUMMARY, COACH, HITMAP, AIMANGLE, PROFILE, KEYS, ARMOR, EFFECTS, FPS,
-            COORDS, SPEED, CLOCK, DAY, MEMORY, SERVER, PLAYTIME, SPRINT);
+            COORDS, SPEED, CLOCK, DAY, MEMORY, SERVER, PLAYTIME, SPRINT, WATERMARK);
 
     private Hud() {}
 
@@ -53,10 +56,42 @@ public final class Hud {
         if (Mc.screen() instanceof vantage.ui.MenuScreen) return;
         Font font = mc.font;
         int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
+        Theme.bakeSmall = true;
+        try {
+            renderModules(g, font, sw, sh);
+        } finally {
+            Theme.bakeSmall = false;
+        }
+    }
+
+    private static void renderModules(Gfx g, Font font, int sw, int sh) {
+        stack(font, sw, sh, false);
         for (HudModule m : MODULES) {
             if (!m.enabled.on() || !m.active()) continue;
             if (m == PANEL && !Prefs.Combat.hud()) continue;
             m.render(g, font, sw, sh, false);
+        }
+    }
+
+    /** The gap between elements stacked in a corner. */
+    private static final int STACK_GAP = 3;
+
+    /**
+     * Stacks every element still in its starting corner into a tidy column there, top corners downward and
+     * bottom corners upward, in a fixed order (the watermark first). editor: lay out every shown element,
+     * not only those active right now, so the editor shows where each will go.
+     */
+    public static void stack(Font f, int sw, int sh, boolean editor) {
+        int[] run = {6, 0, 6, 0, 0, 0, -6, 0, -6};
+        for (int i = -1; i < MODULES.size(); i++) {
+            HudModule m = i < 0 ? WATERMARK : MODULES.get(i);
+            if (i >= 0 && m == WATERMARK) continue;
+            m.stackY = Integer.MIN_VALUE;
+            if (!m.enabled.on() || !m.autoPlaced()) continue;
+            if (!editor && (!m.active() || (m == PANEL && !Prefs.Combat.hud()))) continue;
+            int a = m.anchor.i(), h = Math.max(1, Math.round(m.height(f) * m.scaleF()));
+            if (a < 3) { m.stackY = run[a]; run[a] += h + STACK_GAP; }
+            else { m.stackY = run[a]; run[a] -= h + STACK_GAP; }
         }
     }
 

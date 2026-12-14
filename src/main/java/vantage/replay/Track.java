@@ -28,6 +28,8 @@ public final class Track {
     private short[] pyaw = new short[512], oyaw = new short[512];
     private float[] ppitch = new float[512], opitch = new float[512], phead = new float[512], ohead = new float[512];
     private byte[] fl = new byte[512], pi = new byte[512], oi = new byte[512];
+    /** Health of each fighter per sample, in half-hearts (1.3.4-beta.8 on); -1 when unknown. */
+    private float[] ph = new float[512], oh = new float[512];
     private final List<String> items = new ArrayList<>();
     public static final int MAX_EXTRAS = 8;
     private final List<FightRecord.Extra> extras = new ArrayList<>();
@@ -68,7 +70,16 @@ public final class Track {
         fl[n] = (byte) flags;
         pi[n] = item(you.item());
         oi[n] = item(opp.item());
+        ph[n] = -1;
+        oh[n] = -1;
         n++;
+    }
+
+    /** Both fighters' health for the sample just taken (-1 when unknown). */
+    public void health(float you, float opp) {
+        if (n == 0) return;
+        ph[n - 1] = you < 0 ? -1 : r1(you);
+        oh[n - 1] = opp < 0 ? -1 : r1(opp);
     }
 
     /** A new nearby player; returns its slot, or -1 when the limit is reached. */
@@ -113,6 +124,7 @@ public final class Track {
         ppitch = Arrays.copyOf(ppitch, cap); opitch = Arrays.copyOf(opitch, cap);
         phead = Arrays.copyOf(phead, cap); ohead = Arrays.copyOf(ohead, cap);
         fl = Arrays.copyOf(fl, cap); pi = Arrays.copyOf(pi, cap); oi = Arrays.copyOf(oi, cap);
+        ph = Arrays.copyOf(ph, cap); oh = Arrays.copyOf(oh, cap);
     }
 
     /**
@@ -173,6 +185,7 @@ public final class Track {
         r.ppitch = Arrays.copyOf(ppitch, m); r.opitch = Arrays.copyOf(opitch, m);
         r.phead = Arrays.copyOf(phead, m); r.ohead = Arrays.copyOf(ohead, m);
         r.fl = Arrays.copyOf(fl, m); r.pi = Arrays.copyOf(pi, m); r.oi = Arrays.copyOf(oi, m);
+        r.ph = Arrays.copyOf(ph, m); r.oh = Arrays.copyOf(oh, m);
         r.items = items.toArray(new String[0]);
         if (!extras.isEmpty()) {
             r.extras = new FightRecord.Extra[extras.size()];

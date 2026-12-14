@@ -38,11 +38,6 @@ public final class CombatPage extends Page {
         b.add(Widgets.option(Prefs.Combat.DISPLAY));
         b.add(Widgets.option(Prefs.Combat.CHAT_SUMMARY));
         b.add(Widgets.option(Prefs.Combat.CHAT_PER_HIT));
-        b.end();
-
-        b.card("Hit colours and sounds", "now on the Crosshair page");
-        b.add(new Widgets.ActionRow("Hit tier colours and sounds", "The colour and sound of each hit tier", "Open", false,
-                () -> s.open(Pages.CROSSHAIR)));
         l.join(a, b);
     }
 

@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component;
 import vantage.config.Prefs;
 import vantage.config.Settings;
 import vantage.data.Store;
+import vantage.ui.pages.ModsPage;
 import vantage.ui.pages.Pages;
 
 import java.util.ArrayDeque;
@@ -17,33 +18,37 @@ import vantage.compat.Mc;
 import vantage.compat.VScreen;
 
 /**
- * Vantage's menu: a sidebar of pages on the left, the open page on the right. Pages scroll and are
- * clipped to their area; sub-pages (a module's settings) open with a back button.
+ * Vantage's menu (1.3.4-beta.12): one window with a sidebar on the left (the logo, your profile, every page,
+ * and Edit layout / Reset layout at the bottom), a top bar (search, settings, Keybinds, you), tabs or the
+ * page title under it, then the page. The HUD page adds a config panel fixed on the right. Pages scroll and
+ * are clipped to their area; sub-pages (a module's settings) open with a back button.
  */
 public class MenuScreen extends VScreen {
-    private static final int SIDE_W = 140, HEAD_H = 56, FOOT_H = 18;
-    /** Sidebar layout: where the first entry starts, a section label's height, and an entry's height and step. */
-    private static final int NAV_TOP = 46, LABEL_H = 14, ITEM_H = 18, ITEM_STEP = 20;
-    /** The top bar: search box, player card, connection pill and close button, all this tall. */
-    private static final int BAR_Y = 10, BAR_H = 20;
+    /** Sidebar width, top bar height and the tabs/title row under it. */
+    private static final int SIDE_W = 156, TOP_H = 36, HEAD_H = 28, NAV_H = 21;
 
     private final List<Page> pages = Pages.main();
     private Page root;                          // the sidebar page that's open
     private final Deque<Page> stack = new ArrayDeque<>(); // sub-pages on top of it
     private final List<Widget> widgets = new ArrayList<>();
+    private final List<Widget> side = new ArrayList<>();
     private final Widget.Ctx ctx = new Widget.Ctx();
     private Widget pressed;
+    private boolean pressedSide;
     private Widget popover;
     /** The mouse went down inside the popover, so drags and the release go to it. */
     private boolean popoverPressed;
-    private int wx, wy, ww, wh, cx, cy, cw, ch;  // window and content area
+    /** Set while the fixed side panel handles a click, so popovers it opens aren't moved by the page's scroll. */
+    private boolean inSide;
+    private int wx, wy, ww, wh, cx, cy, cw, ch;  // window and page area
+    private int sx, sy, sw, sh;                  // side panel, sw = 0 when the page has none
     /** Menu scale: everything is drawn k times the game's GUI size, in a vw x vh space. */
     private float k = 1;
     private int vw, vh;
     /** The smallest space the menu is laid out in; a scale that would leave less is lowered. */
     private static final int MIN_W = 440, MIN_H = 280;
-    private double scroll, scrollTarget;
-    private int contentH;
+    private double scroll, scrollTarget, sideScroll;
+    private int contentH, sideH;
     private long lastNanos = System.nanoTime();
     private boolean rebuildRequested;
     private int builtFightsRev = Integer.MIN_VALUE;
@@ -52,13 +57,13 @@ public class MenuScreen extends VScreen {
 
     /** What's typed in the search box. While it isn't empty, the page shows every matching setting instead. */
     private String query = "";
-    private final Widgets.TextBox search = new Widgets.TextBox("menu.search", "Search settings...", () -> query, q -> {
+    private final Widgets.TextBox search = new Widgets.TextBox("menu.search", "Search mods, settings...", () -> query, q -> {
         query = q;
         scroll = scrollTarget = 0;
         requestRebuild();
     });
 
-    /** The screen to go back to when the menu closes (Mod Menu's list), or null to close to the game. */
+    /** The screen to go back to when the menu closes (Mod Menu's list, the main menu), or null to close to the game. */
     private Screen parent;
 
     public MenuScreen() { this((Page) null); }
@@ -75,12 +80,18 @@ public class MenuScreen extends VScreen {
     public MenuScreen(Page open) {
         super(Component.literal("Vantage"));
         opens++;
-        // opening the menu always starts on Overview, with the sidebar at the top; only a page asked for opens elsewhere
+        // opening the menu starts on the Mods page; only a page asked for opens elsewhere
         root = open != null ? open : pages.get(0);
         if (!pages.contains(root)) {
             stack.push(root);
             root = pages.get(0);
         }
+    }
+
+    /** Closing the menu goes back to {@code parent} (the main menu) instead of the game. */
+    public MenuScreen from(Screen parent) {
+        this.parent = parent;
+        return this;
     }
 
     public Page current() { return stack.isEmpty() ? root : stack.peek(); }
@@ -127,8 +138,8 @@ public class MenuScreen extends VScreen {
         popover = w;
     }
 
-    /** Converts a y position on the page to the screen (pages scroll). */
-    public int screenY(int pageY) { return pageY - (int) Math.round(scroll); }
+    /** Converts a y position on the page to the screen (pages scroll; the side panel doesn't). */
+    public int screenY(int pageY) { return inSide ? pageY - (int) Math.round(sideScroll) : pageY - (int) Math.round(scroll); }
 
     public void closePopover() { popover = null; }
 
@@ -171,34 +182,50 @@ public class MenuScreen extends VScreen {
 
     /** Sizes the window (the same for every page), fitted to the screen. */
     private void fitWindow() {
-        Page p = current();
+        Page p = shownPage != null ? shownPage : current();
         ww = Math.min(p.preferredWidth(), vw - 12);
-        // tall enough for every sidebar entry above the layout buttons, when the screen has the room
-        wh = Math.min(Math.max(p.preferredHeight(), NAV_TOP + navNeed(ITEM_STEP, LABEL_H) + NAV_FOOT), vh - 12);
+        wh = Math.min(p.preferredHeight() + 40, vh - 12);
         wx = (vw - ww) / 2;
         wy = (vh - wh) / 2;
-        cx = wx + SIDE_W + 12;
-        cw = ww - SIDE_W - 24;
-        cy = wy + HEAD_H;
-        ch = wh - HEAD_H - FOOT_H;
+        int px = wx + SIDE_W + 16, pw = wx + ww - 16 - px;
+        int sideW = query.isBlank() ? p.sideWidth() : 0;
+        if (sideW > 0 && pw - sideW - 10 < 240) sideW = 0;   // too narrow: no side panel
+        sw = sideW;
+        cx = px;
+        cw = sideW > 0 ? pw - sideW - 10 : pw;
+        cy = wy + TOP_H + HEAD_H + 10;
+        ch = wy + wh - 12 - cy;
+        sx = cx + cw + 10;
+        sy = wy + TOP_H + 8;
+        sh = wy + wh - 8 - sy;
     }
 
     private void rebuild() {
         rebuildRequested = false;
         builtFightsRev = vantage.data.Store.fightsRevision();
+        shownPage = shown();
         fitWindow();
         widgets.clear();
+        side.clear();
         pressed = null;
         Layout l = new Layout(widgets, font, cx, cy + 2, cw - 6);
-        shownPage = shown();
         shownPage.build(this, l);
         l.end();
         contentH = l.y() - cy;
         scrollTarget = Math.max(0, Math.min(maxScroll(), scrollTarget));
         scroll = Math.max(0, Math.min(maxScroll(), scroll));
+        if (sw > 0) {
+            Layout s = new Layout(side, font, sx + 8, sy + 6, sw - 16);
+            shownPage.buildSide(this, s);
+            s.end();
+            sideH = s.y() - sy;
+            sideScroll = Math.max(0, Math.min(maxSideScroll(), sideScroll));
+        }
     }
 
     private double maxScroll() { return Math.max(0, contentH - ch); }
+
+    private double maxSideScroll() { return Math.max(0, sideH + 4 - sh); }
 
     @Override
     public void onClose() {
@@ -253,24 +280,38 @@ public class MenuScreen extends VScreen {
         }
     }
 
+    /** The glass of the window: dark navy, see-through by the menu opacity, never below 70%. */
+    private static int windowFill() {
+        return Theme.alpha(0x0C1219, Math.round(255 * Math.max(0.72f, Math.min(0.95f, Prefs.Appearance.OPACITY.i() / 100f))));
+    }
+
+    private static final int PANEL_BORDER = 0x339FB8D0;
+
     private void drawMenu(Gfx g, int mx, int my, float dt) {
         scroll += (scrollTarget - scroll) * (Prefs.Appearance.ANIMATIONS.on() ? Math.min(1, dt * 18) : 1);
         if (Math.abs(scrollTarget - scroll) < 0.5) scroll = scrollTarget;
 
-        // window: dark navy glass with a faint border, the sidebar a shade darker
-        Theme.glass(g, wx, wy, ww, wh, Theme.BG);
-        Theme.boxPart(g, wx, wy, ww, wh, Theme.SIDEBAR, wx, wy, wx + SIDE_W, wy + wh);
-        Theme.frame(g, wx, wy, ww, wh, 0, Theme.BORDER);
+        // the window, its sidebar, the line under the top bar
+        Theme.glass(g, wx, wy, ww, wh, 0);
+        Theme.frame(g, wx, wy, ww, wh, windowFill(), PANEL_BORDER);
+        Theme.boxPart(g, wx, wy, ww, wh, 0x22000000, wx + 1, wy + 1, wx + SIDE_W, wy + wh - 1);
         g.fill(wx + SIDE_W, wy + 1, wx + SIDE_W + 1, wy + wh - 1, Theme.LINE);
-        drawSidebar(g, mx, my);
-        drawHeader(g, mx, my);
+        g.fill(wx + SIDE_W + 1, wy + TOP_H, wx + ww - 1, wy + TOP_H + 1, Theme.LINE);
+        if (sw > 0) {
+            g.fill(sx - 5, wy + TOP_H + 1, sx - 4, wy + wh - 1, Theme.LINE);
+            Theme.boxPart(g, wx, wy, ww, wh, 0x18000000, sx - 4, wy + TOP_H + 1, wx + ww - 1, wy + wh - 1);
+        }
+        boolean free = popover == null && !profileOpen;
+        drawSidebar(g, free ? mx : -10000, my);
+        drawTopBar(g, free ? mx : -10000, my);
+        drawHead(g, free ? mx : -10000, my);
 
         // page, clipped to its area and scrolled
         int off = (int) Math.round(scroll);
         g.enableScissor(cx - 2, cy, cx + cw + 2, cy + ch);
         g.push();
         g.translate(0, -off);
-        boolean inContent = Theme.inside(mx, my, cx - 2, cy, cw + 4, ch) && popover == null;
+        boolean inContent = Theme.inside(mx, my, cx - 2, cy, cw + 4, ch) && free;
         setCtx(g, mx, inContent ? my + off : -10000, dt);
         for (Widget w : widgets) {
             if (w.y + w.h < cy + off - 2 || w.y > cy + off + ch + 2) continue;
@@ -281,7 +322,6 @@ public class MenuScreen extends VScreen {
         g.pop();
         g.disableScissor();
 
-        // scrollbar
         if (maxScroll() > 0) {
             int barH = Math.max(18, (int) (ch * (ch / (double) contentH)));
             int barY = cy + (int) ((ch - barH) * (scroll / maxScroll()));
@@ -289,123 +329,152 @@ public class MenuScreen extends VScreen {
             Theme.pill(g, cx + cw - 3, barY, 3, barH, Theme.accent());
         }
 
-        // footer
-        String hint = "by KwamiX \u00b7 Insert or /vantage";
-        Theme.right(g, font, hint, wx + ww - 12, wy + wh - 13, Theme.DIM);
-        if (toast != null && System.currentTimeMillis() - toastAt < 5000) {
-            String t = Theme.fit(font, toast, ww - SIDE_W - 120);
-            Theme.box(g, cx - 2, wy + wh - 16, Theme.width(font, t) + 10, 13, Theme.ROW);
-            Theme.text(g, font, t, cx + 3, wy + wh - 13, Theme.WARN);
+        // the fixed side panel
+        if (sw > 0) {
+            int soff = (int) Math.round(sideScroll);
+            g.enableScissor(sx, sy, sx + sw, sy + sh);
+            g.push();
+            g.translate(0, -soff);
+            boolean inSidePanel = Theme.inside(mx, my, sx, sy, sw, sh) && free;
+            setCtx(g, mx, inSidePanel ? my + soff : -10000, dt);
+            for (Widget w : side) w.render(ctx);
+            if (inSidePanel) for (Widget w : side) if (w.over(ctx)) { String t = w.tooltip(ctx); if (t != null) tip = t; }
+            g.pop();
+            g.disableScissor();
         }
 
-        // popover and tooltip on top
+        // toast at the bottom of the page
+        if (toast != null && System.currentTimeMillis() - toastAt < 5000) {
+            String t = Theme.fit(font, toast, cw - 20);
+            int tw = Theme.width(font, t) + 16, tx = cx + (cw - tw) / 2, ty = wy + wh - 26;
+            Theme.frame(g, tx, ty, tw, 16, Theme.POPUP, Theme.alpha(Theme.WARN, 0x80));
+            Theme.text(g, font, t, tx + 8, ty + 4, Theme.WARN);
+        }
+
+        if (profileOpen) drawProfileList(g, mx, my);
         if (popover != null) {
             setCtx(g, mx, my, dt);
             popover.render(ctx);
         }
-        if (tip != null && popover == null) drawTooltip(g, tip, mx, my);
+        if (tip == null) tip = chromeTip;
+        if (tip != null && popover == null && !profileOpen) drawTooltip(g, tip, mx, my);
     }
 
-    /** Room kept under the sidebar entries for the Edit layout and Reset layout buttons. */
-    private static final int NAV_FOOT = 50;
+    // ------------------------------------------------------------------ sidebar
 
-    private int navNeed(int step, int label) {
-        int labels = 0;
-        for (Page p : pages) if (Pages.groupLabel(p) != null) labels++;
-        return pages.size() * step + labels * label;
-    }
+    private String chromeTip;
+    private int[] navY = new int[0];
 
-    /** How far the sidebar is scrolled, when its entries don't all fit above the layout buttons. */
-    private int navScroll;
+    private int profileY() { return wy + 40; }
 
-    private int navTop() { return wy + NAV_TOP - 4; }
-
-    private int navBottom() { return wy + wh - NAV_FOOT + 2; }
-
-    private int navMaxScroll() { return Math.max(0, NAV_TOP + navNeed(ITEM_STEP, LABEL_H) - (wh - NAV_FOOT)); }
-
-    private int[] navYs = new int[0];
-
-    /** The y of each sidebar entry, in page order, with room for the section labels. */
-    private int[] navYs() {
-        navScroll = Math.max(0, Math.min(navMaxScroll(), navScroll));
-        int[] ys = navYs.length == pages.size() ? navYs : (navYs = new int[pages.size()]);
-        int y = wy + NAV_TOP - navScroll;
-        for (int i = 0; i < pages.size(); i++) {
-            if (Pages.groupLabel(pages.get(i)) != null) y += LABEL_H;
-            ys[i] = y;
-            y += ITEM_STEP;
-        }
-        return ys;
-    }
-
-    /** Is this sidebar entry at least partly in the visible part of the list? */
-    private boolean navVisible(int y) { return y + ITEM_H > navTop() && y < navBottom(); }
-
-    private int navX() { return wx + 10; }
-
-    private int navW() { return SIDE_W - 20; }
+    private int footY() { return wy + wh - 54; }
 
     private void drawSidebar(Gfx g, int mx, int my) {
-        // brand: a badge running from the accent into violet, the name, and the version in the accent
-        int by = wy + BAR_Y;
-        Theme.pill(g, navX() - 1, by - 1, 22, 22, Theme.alpha(Theme.accent(), 40));
-        Theme.gradientBox(g, navX(), by, 20, 20, Theme.accent(), Theme.accent2());
-        Theme.gloss(g, navX(), by, 20, 20);
-        Theme.centered(g, font, "V", navX() + 10, by + 6, 0xFFFFFFFF);
-        Theme.text(g, font, "VANTAGE", navX() + 26, by + 1, Theme.TEXT);
-        Theme.small(g, font, versionLabel(), navX() + 26, by + 12, Theme.accentSoft());
+        int x = wx + 10, y = wy + 10;
+        // brand: the logo, VANTAGE // MODS and the version
+        Logo.draw(g, x, y, 20, 1f);
+        int bx = x + Logo.widthFor(20) + 6;
+        Theme.text(g, font, "VANTAGE", bx, y + 1, Theme.TEXT);
+        Theme.small(g, font, versionLabel(), bx, y + 12, Theme.DIM);
 
-        int[] ys = navYs();
-        boolean scrolls = navMaxScroll() > 0;
-        if (scrolls) g.enableScissor(wx, navTop(), wx + SIDE_W, navBottom());
+        // the profile you're on: click for the list
+        int py = profileY(), pw = SIDE_W - 20;
+        boolean pHot = Theme.inside(mx, my, x, py, pw, 16) || profileOpen;
+        Theme.frame(g, x, py, pw, 16, pHot ? Theme.ROW_HOVER : Theme.CONTROL, pHot ? Theme.BORDER_HOT : Theme.BORDER);
+        Theme.icon(g, Theme.Icon.PEOPLE, x + 5, py + 4, Theme.accentSoft());
+        Theme.text(g, font, Theme.fit(font, vantage.config.Profiles.active(), pw - 30), x + 16, py + 4, Theme.TEXT);
+        chevron(g, x + pw - 11, py + 7, profileOpen, Theme.LABEL);
+        String tip = Theme.inside(mx, my, x, py, pw, 16) ? "Your profile: its own settings and HUD layout. Click to switch" : null;
+        g.fill(wx + 8, py + 23, wx + SIDE_W - 8, py + 24, Theme.LINE);
+
+        // every page, in its group
+        int ny = py + 29;
+        if (navY.length != pages.size()) navY = new int[pages.size()];
         for (int i = 0; i < pages.size(); i++) {
             Page p = pages.get(i);
-            int y = ys[i];
-            String label = Pages.groupLabel(p);
-            if (label != null) Theme.small(g, font, label, navX() + 4, y - 9, Theme.DIM);
-            boolean sel = p == root;
-            int ih = ITEM_H, ty = y + 5;
-            boolean hot = navVisible(y) && Theme.inside(mx, my, navX(), y, navW(), ih) && my >= navTop() && my < navBottom();
-            if (sel) {
-                // the open page: an accent tint, and a bar on the window's edge like the mockup
-                Theme.box(g, navX(), y, navW(), ih, Theme.alpha(Theme.accent(), 0x2E));
-                Theme.boxPart(g, navX(), y, navW(), ih, Theme.alpha(Theme.accent(), 0x14), navX(), y, navX() + navW(), y + ih / 2);
-                Theme.pill(g, wx + 1, y + 2, 3, ih - 4, Theme.accent());
-            } else if (hot) {
-                Theme.box(g, navX(), y, navW(), ih, Theme.ROW_HOVER);
+            String group = Pages.groupLabel(p);
+            if (group != null && i > 0) ny += 8;
+            if (group != null && ny + NAV_H * 2 < footY()) {
+                Theme.small(g, font, group, x + 2, ny + 1, Theme.DIM);
+                ny += 12;
             }
-            Theme.icon(g, p.icon(), navX() + 8, ty, sel ? Theme.accentSoft() : hot ? Theme.LABEL : Theme.DIM);
-            Theme.text(g, font, Theme.fit(font, p.title(), navW() - 27), navX() + 21, ty, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
-        }
-        if (scrolls) {
-            g.disableScissor();
-            // a thin bar on the sidebar's edge: where you are in the list
-            int top = navTop(), h = navBottom() - top, total = h + navMaxScroll();
-            int barH = Math.max(12, h * h / total), barY = top + (h - barH) * navScroll / Math.max(1, navMaxScroll());
-            g.fill(wx + SIDE_W - 6, barY, wx + SIDE_W - 4, barY + barH, Theme.fade(0xFFFFFFFF, 0.25f));
+            navY[i] = ny;
+            boolean sel = p == root && query.isBlank(), hot = Theme.inside(mx, my, wx + 6, ny, SIDE_W - 12, NAV_H);
+            if (sel) {
+                Theme.frame(g, wx + 6, ny, SIDE_W - 12, NAV_H, Theme.alpha(Theme.accent(), 0x26), Theme.alpha(Theme.accent(), 0x70));
+                Theme.boxPart(g, wx + 6, ny, SIDE_W - 12, NAV_H, Theme.accent(), wx + 7, ny + 4, wx + 9, ny + NAV_H - 4);
+            } else if (hot) {
+                Theme.box(g, wx + 6, ny, SIDE_W - 12, NAV_H, Theme.ROW_HOVER);
+            }
+            Theme.icon(g, p.icon(), x + 4, ny + 5, sel ? Theme.accentSoft() : hot ? Theme.TEXT : Theme.LABEL);
+            Theme.text(g, font, railName(p), x + 17, ny + 5, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
+            String b = p.badge();
+            if (b != null) {
+                int bw = Theme.width(font, b) + 8;
+                Theme.pill(g, wx + SIDE_W - 10 - bw, ny + 3, bw, 12, sel ? Theme.alpha(Theme.accent(), 0x55) : 0x30FFFFFF);
+                Theme.centered(g, font, b, wx + SIDE_W - 10 - bw / 2, ny + 5, sel ? 0xFFFFFFFF : Theme.LABEL);
+            }
+            ny += NAV_H + 2;
         }
 
-        // HUD layout, at the bottom: always one click away, whatever page is open
-        Widgets.button(g, font, navX(), editLayoutY(), navW(), 16, "Edit layout", Theme.Icon.MOVE, true,
-                Theme.inside(mx, my, navX(), editLayoutY(), navW(), 16), true);
-        Widgets.button(g, font, navX(), resetLayoutY(), navW(), 16, "Reset layout", Theme.Icon.RESET, false,
-                Theme.inside(mx, my, navX(), resetLayoutY(), navW(), 16), true);
+        // Edit layout and Reset layout at the bottom, whatever page is open
+        int fy = footY(), bw = SIDE_W - 20;
+        Widgets.button(g, font, x, fy, bw, 18, "Edit layout", Theme.Icon.MOVE, true, Theme.inside(mx, my, x, fy, bw, 18), true);
+        Widgets.button(g, font, x, fy + 22, bw, 18, "Reset layout", Theme.Icon.RESET, false, Theme.inside(mx, my, x, fy + 22, bw, 18), true);
+        if (Theme.inside(mx, my, x, fy + 22, bw, 18)) tip = "Put every HUD element back in its starting place";
+        chromeTip = tip;
     }
 
-    private int editLayoutY() { return wy + wh - 44; }
-
-    private int resetLayoutY() { return wy + wh - 25; }
-
-    private static String playerName() {
-        Minecraft mc = Minecraft.getInstance();
-        try {
-            if (mc.player != null) return mc.player.getName().getString();
-            return mc.getUser().getName();
-        } catch (Throwable t) {
-            return "";
+    /** A small arrow, 5 wide and 3 tall, pointing down (or up when open). */
+    private static void chevron(Gfx g, int x, int y, boolean up, int color) {
+        for (int i = 0; i < 3; i++) {
+            int row = up ? 2 - i : i;
+            g.fill(x + i, y + row, x + 5 - i, y + row + 1, color);
         }
     }
+
+    /** The name in the sidebar: the page title, shortened where it's long. */
+    private static String railName(Page p) {
+        String t = p.title();
+        return switch (t) {
+            case "Replay Settings" -> "Replays";
+            default -> t;
+        };
+    }
+
+    private boolean profileOpen;
+
+    /** The profiles, then "New profile" and "Manage profiles", under the profile box. */
+    private List<String> profileItems() {
+        List<String> items = new ArrayList<>(vantage.config.Profiles.list());
+        items.add("+ New profile");
+        items.add("Manage profiles");
+        return items;
+    }
+
+    private void drawProfileList(Gfx g, int mx, int my) {
+        List<String> items = profileItems();
+        int rowH = 14, x = wx + 10, w = SIDE_W - 20, h = items.size() * rowH + 6, y = profileY() + 18;
+        Theme.frame(g, x, y, w, h, Theme.POPUP, Theme.BORDER_HOT);
+        String cur = vantage.config.Profiles.active();
+        for (int i = 0; i < items.size(); i++) {
+            int ry = y + 3 + i * rowH;
+            boolean hot = Theme.inside(mx, my, x + 2, ry, w - 4, rowH), extra = i >= items.size() - 2;
+            if (hot) Theme.box(g, x + 2, ry, w - 4, rowH, Theme.ROW_HOVER);
+            String it = items.get(i);
+            if (it.equals(cur) && !extra) g.fill(x + 3, ry + 3, x + 4, ry + rowH - 3, Theme.accent());
+            Theme.text(g, font, Theme.fit(font, it, w - 14), x + 8, ry + 3, extra ? Theme.LABEL : it.equals(cur) ? Theme.accentSoft() : Theme.TEXT);
+        }
+    }
+
+    private int profileAt(double mx, double my) {
+        List<String> items = profileItems();
+        int rowH = 14, x = wx + 10, w = SIDE_W - 20, y = profileY() + 18;
+        for (int i = 0; i < items.size(); i++) if (Theme.inside(mx, my, x + 2, y + 3 + i * rowH, w - 4, rowH)) return i;
+        return -1;
+    }
+
+    // ------------------------------------------------------------------ top bar
 
     /** "v1.3.3-beta.20", without the Minecraft version the jar's version carries after the +. */
     private static String versionLabel() {
@@ -414,100 +483,91 @@ public class MenuScreen extends VScreen {
         return "v" + (plus > 0 ? v.substring(0, plus) : v);
     }
 
-    // the top bar, right to left: close button, connection pill, player card; the search box on the left
+    private static final int BAR_H = 18;
+
+    private int barY() { return wy + (TOP_H - BAR_H) / 2; }
+
     private int closeX() { return wx + ww - 10 - BAR_H; }
 
-    private int searchW() { return Math.min(200, Math.max(110, cw / 3)); }
+    private int cardW() { return Math.max(70, Math.min(130, Theme.width(font, You.name()) + 26)); }
 
-    /** Ping and frame rate, re-read a few times a second rather than every frame. */
-    private String statLine = "", statusText = "";
-    private int statusColor;
-    private long statAt;
+    private int cardX() { return closeX() - 6 - cardW(); }
 
-    private void refreshStats() {
-        long now = System.currentTimeMillis();
-        if (now - statAt < 250 && !statLine.isEmpty()) return;
-        statAt = now;
-        Minecraft mc = Minecraft.getInstance();
-        int ping = -1;
-        try {
-            if (mc.player != null && mc.getConnection() != null) {
-                var info = mc.getConnection().getPlayerInfo(mc.player.getUUID());
-                if (info != null) ping = info.getLatency();
-            }
-        } catch (Throwable ignored) {
-        }
-        int fps = Mc.fps();
-        boolean local = mc.hasSingleplayerServer();
-        statLine = (local || ping < 0 ? "local" : ping + " ms") + " \u00b7 " + fps + " FPS";
-        if (mc.level == null) {
-            statusText = "Not in a world";
-            statusColor = Theme.DIM;
-        } else if (local) {
-            statusText = "Singleplayer";
-            statusColor = Theme.GOOD;
-        } else {
-            String q = ping < 0 ? "" : ping < 80 ? " \u00b7 Stable" : ping < 150 ? " \u00b7 Fair" : " \u00b7 Laggy";
-            statusText = "Connected" + q;
-            statusColor = ping < 0 || ping < 80 ? Theme.GOOD : ping < 150 ? Theme.WARN : Theme.BAD;
-        }
-    }
+    private int keysW() { return Theme.width(font, "Keybinds") + 22; }
 
-    private void drawHeader(Gfx g, int mx, int my) {
-        refreshStats();
-        int y = wy + BAR_Y;
+    private int keysX() { return cardX() - 8 - keysW(); }
+
+    private int cogX() { return keysX() - 4 - BAR_H; }
+
+    private int searchX() { return wx + SIDE_W + 16; }
+
+    private int searchW() { return Math.max(90, Math.min(260, cogX() - 10 - searchX())); }
+
+    private void drawTopBar(Gfx g, int mx, int my) {
+        int y = barY();
+        search.x = searchX();
+        search.y = y;
+        search.w = searchW();
+        search.h = BAR_H;
+        setCtx(g, mx, my, 0);
+        search.render(ctx);
+
+        // settings cog, Keybinds and Reset HUD
+        boolean cogHot = Theme.inside(mx, my, cogX(), y, BAR_H, BAR_H);
+        Theme.frame(g, cogX(), y, BAR_H, BAR_H, cogHot ? Theme.ROW_HOVER : Theme.ROW, cogHot ? Theme.BORDER_HOT : Theme.BORDER);
+        Theme.icon(g, Theme.Icon.GEAR, cogX() + 5, y + 5, cogHot ? Theme.accentSoft() : Theme.LABEL);
+        if (cogHot) chromeTip = "Settings";
+        Widgets.button(g, font, keysX(), y, keysW(), BAR_H, "Keybinds", Theme.Icon.KEYS, false, Theme.inside(mx, my, keysX(), y, keysW(), BAR_H), true);
+
+        // you: your face and name
+        int px = cardX(), pw = cardW();
+        Theme.frame(g, px, y, pw, BAR_H, Theme.ROW, Theme.BORDER);
+        You.face(g, font, px + 3, y + 3, 12);
+        Theme.text(g, font, Theme.fit(font, You.name(), pw - 24), px + 19, y + 5, Theme.TEXT);
 
         // close
         int clx = closeX();
         boolean xHot = Theme.inside(mx, my, clx, y, BAR_H, BAR_H);
-        Theme.card(g, clx, y, BAR_H, BAR_H, xHot ? Theme.BAD : Theme.ROW, xHot);
-        Theme.centered(g, font, "\u00d7", clx + BAR_H / 2, y + 6, Theme.TEXT);
+        Theme.frame(g, clx, y, BAR_H, BAR_H, xHot ? Theme.BAD : Theme.ROW, xHot ? Theme.BORDER_HOT : Theme.BORDER);
+        Theme.centered(g, font, "×", clx + BAR_H / 2, y + 5, Theme.TEXT);
+    }
 
-        // connection: a tinted pill with a status dot
-        int sw = Theme.width(font, statusText) + 20, sx = clx - 6 - sw;
-        Theme.pill(g, sx, y, sw, BAR_H, Theme.alpha(statusColor, 0x55));
-        Theme.pill(g, sx + 1, y + 1, sw - 2, BAR_H - 2, Theme.mix(0xFF0F1620, statusColor, 0.14f));
-        Theme.statusDot(g, sx + 8, y + BAR_H / 2, statusColor);
-        Theme.text(g, font, statusText, sx + 14, y + 6, Theme.mix(statusColor, 0xFFFFFFFF, 0.35f));
+    // ------------------------------------------------------------------ tabs or the page title
 
-        // you: a letter badge, your name, ping and FPS
-        String name = playerName();
-        if (name.isEmpty()) name = "Player";
-        int nw = Math.max(Theme.width(font, name), Math.round(Theme.width(font, statLine) * 0.75f));
-        int pw = nw + 30, px = sx - 6 - pw;
-        if (px > cx + searchW() + 8) {
-            Theme.card(g, px, y - 2, pw, BAR_H + 4, Theme.ROW, false);
-            Theme.gradientBox(g, px + 4, y + 2, 16, 16, Theme.mix(Theme.accent(), 0xFF0F1620, 0.25f), Theme.mix(Theme.accent2(), 0xFF0F1620, 0.25f));
-            Theme.centered(g, font, name.substring(0, 1).toUpperCase(), px + 12, y + 6, 0xFFFFFFFF);
-            Theme.text(g, font, name, px + 24, y, Theme.TEXT);
-            Theme.small(g, font, statLine, px + 24, y + 11, Theme.DIM);
-        }
+    private int[] tabX = new int[0], tabW = new int[0];
 
-        // search
-        search.x = cx;
-        search.y = y;
-        search.w = searchW();
-        search.h = BAR_H;
-        setCtx(g, mx, popover == null ? my : -10000, 0);
-        search.render(ctx);
+    private int headY() { return wy + TOP_H + 6; }
 
-        // the page's title, and its hint after it
+    private void drawHead(Gfx g, int mx, int my) {
         Page p = shownPage != null ? shownPage : current();
-        int ty = wy + 38, x = cx;
-        if (!stack.isEmpty() && query.isBlank()) {
-            boolean hot = Theme.inside(mx, my, cx, ty - 5, 18, 18);
-            Theme.card(g, cx, ty - 5, 18, 18, hot ? Theme.ROW_HOVER : Theme.ROW, hot);
-            Theme.icon(g, Theme.Icon.BACK, cx + 5, ty, Theme.TEXT);
-            x += 24;
+        int y = headY(), x = cx, right = sw > 0 ? cx + cw : wx + ww - 16;
+        List<String> tabs = query.isBlank() && stack.isEmpty() ? p.tabs() : null;
+        if (tabs != null) {
+            if (tabX.length != tabs.size()) { tabX = new int[tabs.size()]; tabW = new int[tabs.size()]; }
+            for (int i = 0; i < tabs.size(); i++) {
+                String t = tabs.get(i).toUpperCase(java.util.Locale.ROOT);
+                int w = Theme.width(font, t) + 16;
+                tabX[i] = x;
+                tabW[i] = w;
+                boolean sel = p.selectedTab() == i, hot = Theme.inside(mx, my, x, y, w, HEAD_H - 4);
+                if (hot && !sel) Theme.box(g, x, y, w, HEAD_H - 4, Theme.ROW_HOVER);
+                Theme.text(g, font, t, x + 8, y + 8, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
+                if (sel) Theme.pill(g, x + 4, y + HEAD_H - 6, w - 8, 2, Theme.accent());
+                x += w + 6;
+            }
+        } else {
+            tabX = new int[0];
+            int ty = y + 6;
+            if (!stack.isEmpty() && query.isBlank()) {
+                boolean hot = Theme.inside(mx, my, cx, ty - 5, 18, 18);
+                Theme.card(g, cx, ty - 5, 18, 18, hot ? Theme.ROW_HOVER : Theme.ROW, hot);
+                Theme.icon(g, Theme.Icon.BACK, cx + 5, ty, Theme.TEXT);
+                x += 24;
+            }
+            String title = p.title().toUpperCase(java.util.Locale.ROOT);
+            Theme.text(g, font, title, x, ty, Theme.TEXT);
         }
-        Theme.text(g, font, p.title(), x, ty, Theme.TEXT);
-        String sub = p.subtitle();
-        if (sub != null) {
-            int sx0 = x + Theme.width(font, p.title()) + 8;
-            g.fill(sx0 - 4, ty, sx0 - 3, ty + 8, Theme.LINE);
-            Theme.text(g, font, Theme.fit(font, sub, cx + cw - sx0), sx0 + 1, ty, Theme.DIM);
-        }
-        g.fill(cx, wy + HEAD_H - 5, cx + cw, wy + HEAD_H - 4, Theme.LINE);
+        g.fill(cx, y + HEAD_H - 3, right, y + HEAD_H - 2, Theme.LINE);
     }
 
     /** The last tooltip's lines: the same tooltip stays up for many frames, so it's wrapped once. */
@@ -550,6 +610,10 @@ public class MenuScreen extends VScreen {
         setCtx(null, (int) mx, (int) (my + Math.round(scroll)), 0);
     }
 
+    private void sideCtx(double mx, double my) {
+        setCtx(null, (int) mx, (int) (my + Math.round(sideScroll)), 0);
+    }
+
     @Override
     protected boolean onClick(double evX, double evY, int evB, boolean doubled) {
         double mx = evX / k, my = evY / k;
@@ -560,41 +624,92 @@ public class MenuScreen extends VScreen {
             else popover = null;
             return true;
         }
+        if (profileOpen) {
+            profileOpen = false;
+            int i = profileAt(mx, my);
+            List<String> items = profileItems();
+            if (i >= 0) {
+                Widget.clickSound();
+                if (i == items.size() - 1) open(Pages.SETTINGS.at(0));
+                else if (i == items.size() - 2) {
+                    String n = vantage.config.Profiles.create("Profile");
+                    toast("Made " + n + " from your current settings.");
+                    open(Pages.SETTINGS.at(0));
+                } else if (!items.get(i).equals(vantage.config.Profiles.active()) && vantage.config.Profiles.use(items.get(i))) {
+                    toast("Switched to " + items.get(i) + ".");
+                    rebuild();
+                }
+            }
+            return true;
+        }
         if (button == 0) {
-            if (Theme.inside(mx, my, closeX(), wy + BAR_Y, BAR_H, BAR_H)) { onClose(); return true; }
-            if (!stack.isEmpty() && query.isBlank() && Theme.inside(mx, my, cx, wy + 33, 18, 18)) { Widget.clickSound(); back(); return true; }
+            int y = barY();
+            if (Theme.inside(mx, my, closeX(), y, BAR_H, BAR_H)) { onClose(); return true; }
             if (Theme.inside(mx, my, search.x, search.y, search.w, search.h)) {
                 setCtx(null, (int) mx, (int) my, 0);
                 search.click(ctx, button);
                 return true;
             }
-            if (Theme.inside(mx, my, navX(), editLayoutY(), navW(), 16)) {
+            if (Theme.inside(mx, my, cogX(), y, BAR_H, BAR_H)) { Widget.clickSound(); open(Pages.SETTINGS.at(vantage.ui.pages.SettingsPage.LOOK)); return true; }
+            if (Theme.inside(mx, my, keysX(), y, keysW(), BAR_H)) {
+                Widget.clickSound();
+                Mc.setScreen(new net.minecraft.client.gui.screens.options.controls.KeyBindsScreen(this, Minecraft.getInstance().options));
+                return true;
+            }
+            if (Theme.inside(mx, my, wx + 10, profileY(), SIDE_W - 20, 16)) { Widget.clickSound(); profileOpen = true; return true; }
+            if (Theme.inside(mx, my, wx + 10, footY(), SIDE_W - 20, 18)) {
                 Widget.clickSound();
                 Mc.setScreen(new vantage.hud.HudEditorScreen(this));
                 return true;
             }
-            if (Theme.inside(mx, my, navX(), resetLayoutY(), navW(), 16)) {
+            if (Theme.inside(mx, my, wx + 10, footY() + 22, SIDE_W - 20, 18)) {
                 Widget.clickSound();
                 vantage.hud.Hud.resetAllLayouts();
-                toast("Every module is back in its starting place.");
+                toast("Every HUD element is back in its starting place.");
                 return true;
             }
-            int[] ys = navYs();
-            for (int i = 0; i < pages.size(); i++) {
+            for (int i = 0; i < Math.min(pages.size(), navY.length); i++) {
                 Page p = pages.get(i);
-                if (navVisible(ys[i]) && my >= navTop() && my < navBottom() && Theme.inside(mx, my, navX(), ys[i], navW(), ITEM_H)) {
+                if (Theme.inside(mx, my, wx + 6, navY[i], SIDE_W - 12, NAV_H)) {
                     if (p != root || !stack.isEmpty() || !query.isBlank()) { Widget.clickSound(); open(p); }
                     return true;
                 }
             }
+            for (int i = 0; i < tabX.length; i++) {
+                if (Theme.inside(mx, my, tabX[i], headY(), tabW[i], HEAD_H - 4)) {
+                    Widget.clickSound();
+                    current().selectTab(i);
+                    scroll = scrollTarget = 0;
+                    rebuild();
+                    return true;
+                }
+            }
+            if (tabX.length == 0 && !stack.isEmpty() && query.isBlank() && Theme.inside(mx, my, cx, headY() + 1, 18, 18)) { Widget.clickSound(); back(); return true; }
         }
         Widgets.TextBox.focused = null;   // clicking anywhere else stops typing; a text box's own click takes it back
+        if (sw > 0 && Theme.inside(mx, my, sx, sy, sw, sh)) {
+            sideCtx(mx, my);
+            inSide = true;
+            try {
+                for (int i = side.size() - 1; i >= 0; i--) {
+                    Widget w = side.get(i);
+                    if (w.over(ctx) && w.click(ctx, button)) {
+                        pressed = w;
+                        pressedSide = true;
+                        return true;
+                    }
+                }
+            } finally {
+                inSide = false;
+            }
+        }
         if (Theme.inside(mx, my, cx - 2, cy, cw + 4, ch)) {
             pageCtx(mx, my);
             for (int i = widgets.size() - 1; i >= 0; i--) {
                 Widget w = widgets.get(i);
                 if (w.over(ctx) && w.click(ctx, button)) {
                     pressed = w;
+                    pressedSide = false;
                     return true;
                 }
             }
@@ -610,7 +725,8 @@ public class MenuScreen extends VScreen {
             return true;
         }
         if (pressed != null) {
-            pageCtx(evX / k, evY / k);
+            if (pressedSide) sideCtx(evX / k, evY / k);
+            else pageCtx(evX / k, evY / k);
             pressed.drag(ctx);
             return true;
         }
@@ -627,7 +743,8 @@ public class MenuScreen extends VScreen {
             }
         }
         if (pressed != null) {
-            pageCtx(evX / k, evY / k);
+            if (pressedSide) sideCtx(evX / k, evY / k);
+            else pageCtx(evX / k, evY / k);
             pressed.release(ctx);
             pressed = null;
         }
@@ -637,9 +754,9 @@ public class MenuScreen extends VScreen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
-        if (popover != null) return true;
-        if (navMaxScroll() > 0 && Theme.inside(mx / k, my / k, wx, navTop(), SIDE_W, navBottom() - navTop())) {
-            navScroll = Math.max(0, Math.min(navMaxScroll(), navScroll - (int) Math.round(scrollY * 20)));
+        if (popover != null || profileOpen) return true;
+        if (sw > 0 && maxSideScroll() > 0 && Theme.inside(mx / k, my / k, sx, sy, sw, sh)) {
+            sideScroll = Math.max(0, Math.min(maxSideScroll(), sideScroll - scrollY * 20));
             return true;
         }
         if (maxScroll() > 0 && Theme.inside(mx / k, my / k, cx - 2, cy, cw + 4, ch)) {
@@ -654,7 +771,8 @@ public class MenuScreen extends VScreen {
         // a focused text box takes the key first (Backspace, Esc to stop typing, and letters that are keybinds)
         if (search.key(ctx, key)) { if (rebuildRequested) rebuild(); return true; }
         for (Widget w : widgets) if (w.key(ctx, key)) { if (rebuildRequested) rebuild(); return true; }
-        if (key == 256) { // Esc: close popover, then clear the search, then go back, then close
+        if (key == 256) { // Esc: close a popover or the gamemode list, then clear the search, then go back, then close
+            if (profileOpen) { profileOpen = false; return true; }
             if (popover != null) { popover = null; return true; }
             if (!query.isBlank()) { query = ""; scroll = scrollTarget = 0; rebuild(); return true; }
             if (!stack.isEmpty()) { back(); return true; }
