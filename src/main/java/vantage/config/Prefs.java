@@ -329,6 +329,14 @@ public final class Prefs {
                 "Hide the names above players and mobs", false);
         public static final BoolOption ROLE_BADGES = new BoolOption("tweaks.roleBadges", "Vantage badges",
                 "The Vantage logo next to the names of Vantage players, coloured by their role", true);
+        public static final BoolOption NICK_HIDER = new BoolOption("tweaks.nickHider", "Nick hider",
+                "Show a nick in place of your name everywhere on your screen. Only you see it", false);
+        public static final TextOption NICK = new TextOption("tweaks.nick", "Your nick",
+                "What your name turns into. Set with /vantage nick <name>", "");
+        public static final TextOption SERVER_NICK = new TextOption("tweaks.serverNick", "Server nick",
+                "A nick the server gave you, hidden too. Set with /vantage servernick <name>", "");
+        public static final BoolOption HIDE_SKIN = new BoolOption("tweaks.hideSkin", "Hide your skin",
+                "With the nick hider on, you wear the default skin on your own screen", false);
 
         // hitboxes (shown with F3 + B)
         public static final BoolOption HITBOX = new BoolOption("tweaks.hitbox", "Custom hitbox colours",

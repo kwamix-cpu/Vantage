@@ -59,6 +59,31 @@ final class Commands {
                         return 1;
                     })));
 
+            // Nick hider: what your name shows as on your own screen
+            root.then(lit("nick")
+                    .executes(ctx -> {
+                        String n = vantage.config.Prefs.Tweaks.NICK.get();
+                        say(ctx, n.isBlank() ? "No nick set. /vantage nick <name>" : "Your nick: " + n + (vantage.config.Prefs.Tweaks.NICK_HIDER.on() ? "" : " (nick hider is off)"));
+                        return 1;
+                    })
+                    .then(arg("name", StringArgumentType.greedyString()).executes(ctx -> {
+                        String n = StringArgumentType.getString(ctx, "name").trim();
+                        boolean off = n.equalsIgnoreCase("off");
+                        vantage.config.Prefs.Tweaks.NICK.set(off ? "" : n);
+                        vantage.config.Prefs.Tweaks.NICK_HIDER.set(!off);
+                        vantage.config.Settings.save();
+                        say(ctx, off ? "Nick hider off." : "You now show as " + n + " on your screen. /vantage nick off to undo.");
+                        return 1;
+                    })));
+            root.then(lit("servernick")
+                    .then(arg("name", StringArgumentType.greedyString()).executes(ctx -> {
+                        String n = StringArgumentType.getString(ctx, "name").trim();
+                        vantage.config.Prefs.Tweaks.SERVER_NICK.set(n.equalsIgnoreCase("off") ? "" : n);
+                        vantage.config.Settings.save();
+                        say(ctx, n.equalsIgnoreCase("off") ? "Server nick cleared." : "Server nick " + n + " is hidden too.");
+                        return 1;
+                    })));
+
             root.then(lit("link")
                     .executes(ctx -> {
                         FightRecord last = Store.latest();
