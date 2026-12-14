@@ -33,7 +33,7 @@ public final class Rank {
     private Rank() {}
 
     /** Placement fights per kit (and overall) before you get a tier. */
-    public static final int PLACEMENTS = 5;
+    public static final int PLACEMENTS = 10;   // 5 before 1.3.5-beta.10
     /** The highest tier placements can put you in (HT3), like Valorant capping placements below the top. */
     public static final int PLACE_CAP = 5;
     /** The top tier: it tops out at 100 RR. */
@@ -123,7 +123,7 @@ public final class Rank {
         /** "LT2", or "-" in placements. */
         public String tierName() { return tier < 0 ? "-" : Profile.TIERS[tier]; }
 
-        /** "LT2 · 64 RR", "Placements 2/5", or "Unranked". */
+        /** "LT2 · 64 RR", "Placements 2/10", or "Unranked". */
         public String label() {
             if (tier >= 0) return tierName() + " · " + rr + " RR";
             return placed == 0 ? "Unranked" : "Placements " + placed + "/" + PLACEMENTS;
@@ -322,17 +322,18 @@ public final class Rank {
         int delta = 0, move = 0, placement = 0;
         if (l.tier < 0) {
             // placements: no points until they're done, then a tier from your wins and losses in them (beta.6:
-            // not from how you played). 5-0 places HT3, 0-5 HT5, an even split around HT4 / LT3.
+            // not from how you played). Ten fights since beta.10: 8+ wins places HT3, 6-7 LT3, 4-5 HT4, 2-3 LT4,
+            // 0-1 HT5.
             l.placed++;
             placement = l.placed;
             if (e.result == FightRecord.WIN) l.placeWins++;
             else l.placeLosses++;
             moveMmr(l, e);
             if (l.placed >= PLACEMENTS) {
-                int net = l.placeWins - l.placeLosses;          // -5..5, always odd
-                int t = Math.max(0, Math.min(PLACE_CAP, 3 + Math.floorDiv(net + 1, 2)));
+                int won = l.placeWins;
+                int t = Math.max(0, Math.min(PLACE_CAP, 1 + won / 2));
                 l.tier = t;
-                l.rr = net > 0 ? 50 : 20;
+                l.rr = won % 2 == 1 || won >= 10 ? 50 : 20;
                 move = 2;
             }
         } else {
@@ -373,7 +374,7 @@ public final class Rank {
         return null;
     }
 
-    /** "+21 RR", "-12 RR", "±0 RR", "Placement 3/5", "Placed LT3", "Ranked up to LT2". */
+    /** "+21 RR", "-12 RR", "±0 RR", "Placement 3/10", "Placed LT3", "Ranked up to LT2". */
     public static String changeText(Change c) {
         if (c == null) return "";
         if (c.move == 2) return "Placed " + Profile.TIERS[c.tier];
