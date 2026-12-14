@@ -340,13 +340,16 @@ public final class ProfilePage extends Page {
             + "Only wins and losses count: fights with no result and free hits (AFK, never fought back) don't. "
             + "Your first " + Rank.PLACEMENTS + " counted fights in a kit are placements, placed by how many you win.";
 
-    /** A tier's colour: one colour per pair of tiers (tier 5 red, 4 amber, 3 accent, 2 and 1 green), so a tier never changes colour. */
+    /** A tier's colour: one colour per tier number (5 red, 4 amber, 3 accent, 2 and 1 green), with LT muted, MT in between and HT full. */
     public static int gradeColor(int score) { return tierColor(Profile.tierIndex(score)); }
 
     /** The colour of a tier by index (0 LT5 .. 9 HT1), or grey for none. */
     public static int tierColor(int t) {
         if (t < 0) return Theme.OFF;
-        return t >= 6 ? Theme.GOOD : t >= 4 ? Theme.accentSoft() : t >= 2 ? Theme.WARN : Theme.BAD;
+        int num = t / 3, step = t % 3;      // tier number 5..1 as 0..4; low, mid, high
+        int base = num >= 3 ? Theme.GOOD : num == 2 ? Theme.accentSoft() : num == 1 ? Theme.WARN : Theme.BAD;
+        // LT a little muted, MT in between, HT full colour (1.3.5-beta.11)
+        return step == 2 ? base : Theme.mix(base, Theme.DIM, step == 1 ? 0.2f : 0.4f);
     }
 
     private static String trend(int now, int before) { return Profile.trend(now, before); }

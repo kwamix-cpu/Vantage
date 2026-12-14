@@ -168,7 +168,7 @@ public final class ProfileHud extends HudModule {
     }
 
     private int colW(Font f) {
-        return nameW(f) + 6 + Theme.width(f, "HT1") + (scores.on() ? 4 + Theme.width(f, "100") : 0);
+        return nameW(f) + 6 + Theme.width(f, "MT1") + (scores.on() ? 4 + Theme.width(f, "100") : 0);
     }
 
     private boolean twoColumns() { return twoCols.on() && skills.i() == 0; }
@@ -192,7 +192,7 @@ public final class ProfileHud extends HudModule {
         int cols = twoColumns() ? 2 : 1;
         int skillsW = PAD * 2 + cols * colW(f) + (cols - 1) * 10;
         int topW = PAD * 2 + 24 + 6 + Math.max(Theme.width(f, head(dd) + " Placements 10/10  +30"), Theme.width(f, "300 fights · Skill HT1"));
-        int bestW = skills.i() == 1 ? PAD * 2 + Theme.width(f, "Weakest ") + nameW(f) + 6 + Theme.width(f, "HT1") : 0;
+        int bestW = skills.i() == 1 ? PAD * 2 + Theme.width(f, "Weakest ") + nameW(f) + 6 + Theme.width(f, "MT1") : 0;
         int totalsW = 0;
         if (totals.on()) {
             // each half of the totals fits its label and its whole value, so "151W 11L" never runs into "Acc"
