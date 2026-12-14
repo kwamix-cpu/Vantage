@@ -3,7 +3,6 @@ package vantage.ui;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.PlayerSkin;
 import vantage.coach.CoachMode;
-import vantage.coach.Profile;
 import vantage.compat.Gfx;
 
 /** You, as the main menu and the mod menu show you: your name, your skin's face and your tier badge. */
@@ -39,15 +38,16 @@ public final class You {
     private static String badge;
     private static long badgeAt;
 
-    /** "Sword LT3" from your saved fights in the gamemode you play, or "Unranked" before your first fight. */
+    /** "Sword LT3 64 RR" from your rank in the gamemode you play, "Sword placements 2/5", or "Unranked" before your first fight. */
     public static String badge() {
         long now = System.currentTimeMillis();
         if (badge != null && now - badgeAt < 2000) return badge;
         badgeAt = now;
         try {
             CoachMode kit = CoachMode.current();
-            Profile.Snapshot s = Profile.snapshot(kit);
-            badge = s.count() == 0 || s.overall < 0 ? "Unranked" : kit.label + " " + Profile.tier(s.overall);
+            vantage.coach.Rank.Ladder r = vantage.coach.Rank.of(kit);
+            badge = r.ranked() ? kit.label + " " + r.tierName() + " " + r.rr + " RR"
+                    : r.placed > 0 ? kit.label + " placements " + r.placed + "/" + vantage.coach.Rank.PLACEMENTS : "Unranked";
         } catch (Throwable t) {
             badge = "Unranked";
         }
