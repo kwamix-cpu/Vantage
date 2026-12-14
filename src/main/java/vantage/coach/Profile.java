@@ -811,7 +811,8 @@ public final class Profile {
 
     /**
      * After a fight (before it's saved): the same numbers the Profile page will show once it is, for the kit the
-     * fight was tagged with. The headline is the overall tier over all your fights in that kit, with how this
+     * fight was tagged with. The headline is the kit's rank and the points this fight gave or took (1.3.5), then
+     * the skill score: the overall tier over all your fights in that kit, with how this
      * fight moved it; then your last 10 against the 10 before (the page's arrows); then your best and weakest skill.
      */
     public static String afterFight(FightRecord r) {
@@ -823,7 +824,13 @@ public final class Profile {
         now.add(r);
         now.addAll(prev);
         Snapshot was = new Snapshot(kit, prev), is = new Snapshot(kit, now);
-        if (is.overall < 0) return null;
+        // 1.3.5: the rank (Valorant-style points) leads; the skill score follows
+        Rank.record(r);
+        int kitsPlayed = 1;
+        for (KitTier t : kitTiers()) if (t.kit != kit) kitsPlayed++;
+        String rank = Rank.line(kit.label + " rank:", kit, r.start);
+        String overallRank = kitsPlayed < 2 ? "" : " | " + Rank.line("overall", null, r.start);
+        if (is.overall < 0) return rank + overallRank + ".";
         int a = is.overall, b = was.overall;
         String change = b < 0 ? "" : a > b ? " (+" + (a - b) + ")" : a < b ? " (" + (a - b) + ")" : " (no change)";
         String lastTen = is.recentOverall < 0 || is.count() < 2 ? ""
@@ -831,16 +838,6 @@ public final class Profile {
                 + (is.hasTrend() ? " " + trend(is.recentOverall, is.beforeOverall) : "");
         String tail = is.best < 0 ? "" : " | best " + SKILLS[is.best] + " " + tier(is.sc[is.best])
                 + ", weakest " + SKILLS[is.weakest] + " " + tier(is.sc[is.weakest]);
-        // the All kits overall with this fight counted in this kit
-        double sum = (double) a * is.count();
-        int n = is.count(), kitsPlayed = 1;
-        for (KitTier t : kitTiers()) {
-            if (t.kit == kit) continue;
-            sum += (double) t.overall * t.fights;
-            n += t.fights;
-            kitsPlayed++;
-        }
-        String allKits = kitsPlayed < 2 ? "" : " | all kits: " + tier((int) Math.round(sum / n));
-        return kit.label + " tier: " + tier(a) + " (" + a + "/100)" + change + lastTen + tail + allKits + ".";
+        return rank + overallRank + " | skill " + tier(a) + " (" + a + "/100)" + change + lastTen + tail + ".";
     }
 }

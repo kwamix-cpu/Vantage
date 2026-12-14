@@ -3,6 +3,7 @@ package vantage.hud;
 import net.minecraft.client.gui.Font;
 import vantage.coach.CoachMode;
 import vantage.coach.Profile;
+import vantage.coach.Rank;
 import vantage.combat.FightTracker;
 import vantage.compat.Gfx;
 import vantage.config.BoolOption;
@@ -14,8 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The Profile page's overall statistics on screen: your overall PvP tier (LT5 to HT1) and score, how it's
- * moving, each skill's tier, and a few totals, for the same gamemode the Profile page shows.
+ * The Profile page's overall statistics on screen: your rank (LT5 to HT1) with its rank points and the last fight's
+ * gain or loss, each skill's tier, and a few totals, for the same gamemode the Profile page shows.
  */
 public final class ProfileHud extends HudModule {
     public static final String[] KITS = {"Kit you're playing", "Coach's gamemode", "All kits"};
@@ -29,7 +30,7 @@ public final class ProfileHud extends HudModule {
     final BoolOption twoCols = own(new BoolOption("hud.profile.cols", "Two columns", "Skills side by side in two columns, so the panel is shorter", true));
     final BoolOption scores = own(new BoolOption("hud.profile.scores", "Skill scores", "The 0-100 score next to each skill's tier", false));
     final BoolOption totals = own(new BoolOption("hud.profile.totals", "Totals", "Record, accuracy, average reach and CPS", true));
-    final BoolOption trend = own(new BoolOption("hud.profile.trend", "Trend", "How your last 10 fights compare with the 10 before them", true));
+    final BoolOption trend = own(new BoolOption("hud.profile.trend", "Last fight's points", "The rank points your last fight gave or took, like +21", true));
     final BoolOption header = own(new BoolOption("hud.profile.header", "Header", "\"Tier Ranking\" and the gamemode at the top", true));
     final ChoiceOption when = own(new ChoiceOption("hud.profile.when", "Show", "When the panel is on screen", 0, WHEN));
 
@@ -59,6 +60,7 @@ public final class ProfileHud extends HudModule {
         }
         List<String> kitTotals = List.of();
         boolean sword = true;
+        Rank.Ladder rank = new Rank.Ladder();
 
         int[] shown() { return show != null ? show : Profile.visible(null); }
 
@@ -70,9 +72,10 @@ public final class ProfileHud extends HudModule {
 
     private Data data;
     private Profile.Snapshot dataFrom;
+    private int dataRank;
 
     ProfileHud() {
-        super("profile", "Tier Ranking", "Your overall PvP tier, kit and skill tiers and totals from the Tier Ranking page", false, 2, -6, 30, true, 0);
+        super("profile", "Tier Ranking", "Your rank and rank points, kit ranks, skill tiers and totals from the Tier Ranking page", false, 2, -6, 30, true, 0);
     }
 
     @Override public Theme.Icon icon() { return Theme.Icon.PEOPLE; }
@@ -103,9 +106,12 @@ public final class ProfileHud extends HudModule {
         if (p) return SAMPLE_DATA != null ? SAMPLE_DATA : (SAMPLE_DATA = sample());
         // the same numbers as the Profile page: one shared snapshot, redone whenever a fight is saved
         Profile.Snapshot snap = Profile.snapshot(kit());
-        if (data != null && snap == dataFrom) return data;
+        int rr = Rank.revision();
+        if (data != null && snap == dataFrom && rr == dataRank) return data;
         dataFrom = snap;
+        dataRank = rr;
         Data d = new Data();
+        d.rank = Rank.of(snap.kit);
         d.kit = snap.kitName();
         d.show = Profile.visible(snap.kit);
         d.fights = snap.count();
@@ -146,6 +152,7 @@ public final class ProfileHud extends HudModule {
         d.acc = "68%";
         d.reach = "2.87";
         d.cps = "9.4";
+        d.rank = Rank.sample();
         return d;
     }
 
@@ -182,7 +189,7 @@ public final class ProfileHud extends HudModule {
     private int measure(Font f, Data dd) {
         int cols = twoColumns() ? 2 : 1;
         int skillsW = PAD * 2 + cols * colW(f) + (cols - 1) * 10;
-        int topW = PAD * 2 + 24 + 6 + Theme.width(f, (dd.kit.equals("All kits") ? "Overall" : dd.kit + " Tier") + " 100/100  ▲ 99");
+        int topW = PAD * 2 + 24 + 6 + Math.max(Theme.width(f, head(dd) + " Placements 5/5  +30"), Theme.width(f, "300 fights · Skill HT1"));
         int bestW = skills.i() == 1 ? PAD * 2 + Theme.width(f, "Weakest ") + nameW(f) + 6 + Theme.width(f, "HT1") : 0;
         int totalsW = 0;
         if (totals.on()) {
@@ -242,21 +249,27 @@ public final class ProfileHud extends HudModule {
             return;
         }
 
-        // the overall tier, big, with the score and trend beside it
-        int col = ProfilePage.gradeColor(d.overall);
+        // the rank, big, with its points and the last fight's gain or loss beside it (1.3.5)
+        Rank.Ladder rk = d.rank;
+        int col = ProfilePage.tierColor(rk.tier);
         Theme.box(g, PAD, y + 1, 24, 22, Theme.fade(col, 0.3f));
-        centered(g, f, Profile.tier(d.overall), PAD + 12, y + 8, col);
+        centered(g, f, rk.ranked() ? rk.tierName() : "?", PAD + 12, y + 8, rk.ranked() ? col : Theme.DIM);
         int tx = PAD + 30;
-        // "Overall" on All kits, else the kit's own tier ("Sword Tier")
-        String head = d.kit.equals("All kits") ? "Overall" : d.kit + " Tier";
+        String head = head(d);
         text(g, f, head, tx, y + 3, Theme.LABEL);
-        String score = d.overall < 0 ? "-" : d.overall + "/100";
+        String pts = rk.ranked() ? rk.rr + " RR" : rk.label();
         int sx = tx + Theme.width(f, head + " ");
-        text(g, f, score, sx, y + 3, Theme.TEXT);
-        if (trend.on() && d.recent >= 0 && d.before >= 0) {
-            text(g, f, Profile.trend(d.recent, d.before), sx + Theme.width(f, score + " "), y + 3, ProfilePage.trendColor(d.recent, d.before));
+        text(g, f, pts, sx, y + 3, Theme.TEXT);
+        Rank.Change last = rk.last();
+        if (trend.on() && rk.ranked() && last != null && last.placement == 0) {
+            text(g, f, Rank.signed(last.delta), sx + Theme.width(f, pts + " "), y + 3,
+                    last.delta > 0 ? Theme.GOOD : last.delta < 0 ? Theme.BAD : Theme.DIM);
         }
-        text(g, f, d.fights + (d.fights == 1 ? " fight" : " fights"), tx, y + 14, Theme.DIM);
+        text(g, f, d.fights + (d.fights == 1 ? " fight" : " fights") + (d.overall < 0 ? "" : " · Skill " + Profile.tier(d.overall)), tx, y + 13, Theme.DIM);
+        // rank points (or placements played) as a thin bar
+        int bw = w - PAD - tx, fill = rk.ranked() ? Math.min(100, rk.rr) : rk.placed * 100 / Rank.PLACEMENTS;
+        g.fill(tx, y + 22, tx + bw, y + 24, Theme.CONTROL);
+        if (fill > 0) g.fill(tx, y + 22, tx + Math.max(1, bw * fill / 100), y + 24, rk.ranked() ? col : Theme.DIM);
         y += 26;
 
         // skills
@@ -270,7 +283,11 @@ public final class ProfileHud extends HudModule {
                 List<Profile.KitTier> ks = d.kits;
                 if (skills.i() == 1) {
                     Profile.KitTier hi = ks.get(0), lo = ks.get(0);
-                    for (Profile.KitTier t : ks) { if (t.overall > hi.overall) hi = t; if (t.overall < lo.overall) lo = t; }
+                    for (Profile.KitTier t : ks) {
+                        int o = Rank.order(Rank.of(t.kit));
+                        if (o > Rank.order(Rank.of(hi.kit))) hi = t;
+                        if (o < Rank.order(Rank.of(lo.kit))) lo = t;
+                    }
                     int lw = Theme.width(f, "Weakest ");
                     text(g, f, "Best", PAD, y, Theme.DIM);
                     kitRow(g, f, hi, PAD + lw, y, w - PAD);
@@ -317,16 +334,20 @@ public final class ProfileHud extends HudModule {
         }
     }
 
-    /** One kit: its name, then its own tier (and score) at the right edge. */
+    /** One kit: its name, then its rank (and rank points) at the right edge. */
     private void kitRow(Gfx g, Font f, Profile.KitTier t, int x, int y, int rightX) {
-        int col = ProfilePage.gradeColor(t.overall);
+        Rank.Ladder r = Rank.of(t.kit);
+        int col = ProfilePage.tierColor(r.tier);
         text(g, f, ProfilePage.shortKit(t.kit), x, y, Theme.LABEL);
         if (scores.on()) {
-            right(g, f, String.valueOf(t.overall), rightX, y, Theme.DIM);
+            right(g, f, r.ranked() ? String.valueOf(r.rr) : "", rightX, y, Theme.DIM);
             rightX -= Theme.width(f, "100") + 4;
         }
-        right(g, f, Profile.tier(t.overall), rightX, y, col);
+        right(g, f, r.ranked() ? r.tierName() : r.placed + "/" + Rank.PLACEMENTS, rightX, y, r.ranked() ? col : Theme.DIM);
     }
+
+    /** "Overall rank" on All kits, else the kit's ("Sword rank"). */
+    private static String head(Data d) { return d.kit.equals("All kits") ? "Overall rank" : d.kit + " rank"; }
 
     /** One skill: its name, then its tier (and score) at the right edge. */
     private void skill(Gfx g, Font f, int i, int score, int x, int y, int rightX) {

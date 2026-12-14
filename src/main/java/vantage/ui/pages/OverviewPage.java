@@ -68,11 +68,12 @@ public final class OverviewPage extends Page {
 
         b.card("Quick actions");
         vantage.coach.Profile.Snapshot snap = vantage.coach.Profile.snapshot(ProfilePage.shownKit());
-        String tierLine = snap.overall < 0 ? "No " + (snap.kit == null ? "" : snap.kit.label + " ") + "fights yet"
-                : snap.kitName() + " " + vantage.coach.Profile.tier(snap.overall) + " · " + snap.overall + "/100"
-                + (snap.recentOverall < 0 ? "" : ", last " + Math.min(vantage.coach.Profile.WINDOW, snap.count()) + ": "
-                + vantage.coach.Profile.tier(snap.recentOverall) + " " + snap.recentOverall
-                + (snap.hasTrend() ? " " + vantage.coach.Profile.trend(snap.recentOverall, snap.beforeOverall) : ""));
+        vantage.coach.Rank.Ladder rank = vantage.coach.Rank.of(snap.kit);
+        vantage.coach.Rank.Change lastRr = rank.last();
+        String tierLine = snap.count() == 0 ? "No " + (snap.kit == null ? "" : snap.kit.label + " ") + "fights yet"
+                : snap.kitName() + " " + rank.label()
+                + (rank.ranked() && lastRr != null && lastRr.placement == 0 ? " (last fight " + vantage.coach.Rank.signed(lastRr.delta) + ")" : "")
+                + (snap.overall < 0 ? "" : ", skill " + vantage.coach.Profile.tier(snap.overall) + " " + snap.overall + "/100");
         b.add(new Widgets.ActionRow("Tier Ranking", tierLine, "Open", false, () -> s.open(Pages.PROFILE)));
         b.add(new Widgets.ActionRow("Edit HUD layout", "Move and resize everything on screen", "Edit", true,
                 () -> Mc.setScreen(new HudEditorScreen(s))));

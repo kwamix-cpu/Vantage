@@ -2,6 +2,7 @@ package vantage.ui.pages;
 
 import vantage.coach.CoachMode;
 import vantage.coach.Profile;
+import vantage.coach.Rank;
 import vantage.data.FightRecord;
 import vantage.ui.Layout;
 import vantage.ui.MenuScreen;
@@ -24,12 +25,13 @@ public final class ProfilePage extends Page {
     private static int followed = -1; // the auto switch this page last followed
     private static int openedAt = -1; // the menu opening this page last reset its tab on
     private static final int WINDOW = Profile.WINDOW;
+    private static boolean confirmReset;
 
     @Override public String title() { return "Tier Ranking"; }
 
     @Override public Theme.Icon icon() { return Theme.Icon.PEOPLE; }
 
-    @Override public String subtitle() { return "Your skill grades, per kit, and how they're moving"; }
+    @Override public String subtitle() { return "Your rank and rank points per kit, and your skill grades"; }
 
     private static CoachMode kit() { return kitSel <= 0 ? null : CoachMode.values()[kitSel - 1]; }
 
@@ -86,22 +88,21 @@ public final class ProfilePage extends Page {
         Layout[] top = wide ? l.split(0.64f) : null;
         Layout sl = top == null ? l : top[0];
         sl.card("Tier Ranking", kitName + " · " + fights.size() + (fights.size() == 1 ? " fight" : " fights"));
-        sl.add(new Overall(kit == null ? "Overall" : kit.label + " Tier", snap.overall, snap.recentOverall, snap.beforeOverall));
+        sl.add(new RankHead(kit == null ? "Overall rank" : kit.label + " rank", Rank.of(kit), snap.overall, snap.recentOverall, snap.beforeOverall));
         int[] shown = Profile.visible(kit);
         int nSk = shown.length;
         if (kit == null && !snap.kits.isEmpty()) {
             // All kits: each kit's own tier, MCTiers-style, instead of sword skills over every fight
             List<Widget> rows = new ArrayList<>();
             for (Profile.KitTier t : snap.kits) {
-                rows.add(new SkillBar(shortKit(t.kit), t.fights + (t.fights == 1 ? " fight" : " fights") + ". Open the " + t.kit.label
-                        + " tab for its skills.", t.overall, t.recent, t.before));
+                rows.add(new RankBar(shortKit(t.kit), t.fights + (t.fights == 1 ? " fight" : " fights") + ". Open the " + t.kit.label
+                        + " tab for its skills.", Rank.of(t.kit)));
             }
             if (wide) {
                 int half = (rows.size() + 1) / 2;
                 for (int i = 0; i < half; i++) sl.row(rows.get(i), i + half < rows.size() ? rows.get(i + half) : new Layout.Spacer(16));
             } else for (Widget w : rows) sl.add(w);
-            sl.add(new Widgets.Note(() -> "Overall is every kit's own tier combined, weighted by how many fights you've had in it. "
-                    + "Arrows compare each kit's last " + WINDOW + " fights with the " + WINDOW + " before them. Tiers: " + Profile.tierTable() + "."));
+            sl.add(new Widgets.Note(() -> "Each kit has its own rank, and your overall rank counts every fight. " + RANK_NOTE));
         } else if (wide) {
             // down the left column, then the right, so related skills stay together
             int half = (nSk + 1) / 2;
@@ -113,10 +114,17 @@ public final class ProfilePage extends Page {
         } else {
             for (int i = 0; i < nSk; i++) sl.add(bar(shown[i], sc, recent, old, hasOld));
         }
-        if (kit != null || snap.kits.isEmpty()) sl.add(new Widgets.Note(() -> "Arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them. "
-                + "Tiers: " + Profile.tierTable() + ". "
-                + "Scores from only a few fights are pulled toward the middle until there's enough to go on."));
+        if (kit != null || snap.kits.isEmpty()) sl.add(new Widgets.Note(() -> RANK_NOTE + " Skill tiers come from your skill scores ("
+                + Profile.tierTable() + "); arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them, "
+                + "and scores from only a few fights are pulled toward the middle until there's enough to go on."));
         sl.add(Widgets.option(vantage.hud.Hud.PROFILE.enabled));
+        sl.add(new Widgets.ActionRow("Start ranking over", confirmReset ? "Sure? Your saved rank points go, and your saved fights are ranked again from placements"
+                : "Rank your saved fights again from scratch, starting with placements", confirmReset ? "Sure?" : "Reset", false, () -> {
+            if (!confirmReset) { confirmReset = true; s.requestRebuild(); return; }
+            confirmReset = false;
+            Rank.reset();
+            s.requestRebuild();
+        }));
         sl.add(new Widgets.ActionRow("   Tier Ranking HUD settings", "Gamemode, skills, totals, trend, when it shows", "Edit", false,
                 () -> s.open(new ModulePage(vantage.hud.Hud.PROFILE))));
         sl.end();
@@ -128,6 +136,13 @@ public final class ProfilePage extends Page {
         pl.card("Progress", "last " + pts.size() + " fights" + (wide ? "" : ", oldest on the left"));
         pl.add(new Spark(pts));
         if (wide) pl.add(new Widgets.Note(() -> "Each fight's score, oldest on the left."));
+        pl.end();
+        Rank.Ladder lad = Rank.of(kit);
+        pl.card("Rank points", lad.history().isEmpty() ? null : "last " + lad.history().size() + " fights");
+        pl.add(new RrBars(lad.history()));
+        pl.add(new Widgets.Note(() -> lad.history().isEmpty() ? "Your rank points show here after your first fight."
+                : "Points each fight gave or took, oldest on the left. Dots are placement fights; a bright bar is a rank up or down."
+                + (lad.peak().isEmpty() ? "" : " " + lad.peak() + ".")));
         pl.end();
         if (wide && kit == null) byKit(s, pl, modes);
         if (top != null) l.join(top);
@@ -269,7 +284,7 @@ public final class ProfilePage extends Page {
             List<String> kt = Profile.kitTotals(m, ks);
             String key = kt.size() >= 2 ? kt.get(1) + " " + kt.get(0).toLowerCase() : Theme.pct(ks.hits, ks.swings) + " acc";
             l.add(new KitRow(m.label, fl.size() + (fl.size() == 1 ? " fight" : " fights") + " · " + record(ks) + " · "
-                    + key, o, () -> { kitSel = m.ordinal() + 1; s.requestRebuild(); }));
+                    + key + (o < 0 ? "" : " · skill " + Profile.tier(o)), Rank.of(m), () -> { kitSel = m.ordinal() + 1; s.requestRebuild(); }));
         }
         if (!any) l.add(new Widgets.Note(() -> "No tagged fights yet. Fights are tagged with the gamemode picked on the Coach page."));
         l.end();
@@ -317,9 +332,17 @@ public final class ProfilePage extends Page {
         return "Most hits land between 2.5 and 2.8. Push for the edge of reach.";
     }
 
+    /** How ranks work, for the notes under them. */
+    static final String RANK_NOTE = "Ranks work like Valorant's: each tier has 100 rank points (RR). A win gives 10 to 30 and a loss takes "
+            + "5 to 30, more or less depending on how you played that fight for your rank. 100 ranks you up; dropping below 0 ranks you down, "
+            + "but a loss from above 0 stops at 0 first. A fight with no result moves you 5 at most. Your first " + Rank.PLACEMENTS
+            + " fights in a kit are placements. No hidden MMR.";
+
     /** A tier's colour: one colour per pair of tiers (tier 5 red, 4 amber, 3 accent, 2 and 1 green), so a tier never changes colour. */
-    public static int gradeColor(int score) {
-        int t = Profile.tierIndex(score);
+    public static int gradeColor(int score) { return tierColor(Profile.tierIndex(score)); }
+
+    /** The colour of a tier by index (0 LT5 .. 9 HT1), or grey for none. */
+    public static int tierColor(int t) {
         if (t < 0) return Theme.OFF;
         return t >= 6 ? Theme.GOOD : t >= 4 ? Theme.accentSoft() : t >= 2 ? Theme.WARN : Theme.BAD;
     }
@@ -331,26 +354,112 @@ public final class ProfilePage extends Page {
         return d > 0 ? Theme.GOOD : d < 0 ? Theme.BAD : Theme.DIM;
     }
 
-    /** The big grade at the top. */
-    static final class Overall extends Widget {
+    /** The rank at the top: tier badge, rank points with a bar, the last fight's points, and the skill score. */
+    static final class RankHead extends Widget {
         final String label;
+        final Rank.Ladder r;
         final int score, recent, before;
 
-        /** label: "Overall" on All kits, else the kit's own ("Sword Tier"). */
-        Overall(String label, int score, int recent, int before) {
-            super(34);
-            this.label = label; this.score = score; this.recent = recent; this.before = before;
+        RankHead(String label, Rank.Ladder r, int score, int recent, int before) {
+            super(46);
+            this.label = label; this.r = r; this.score = score; this.recent = recent; this.before = before;
         }
 
         @Override public void render(Ctx c) {
             Theme.box(c.g, x, y, w, h, Theme.ROW);
-            int col = gradeColor(score);
-            Theme.box(c.g, x + 6, y + 5, 24, 24, Theme.fade(col, 0.3f));
-            Theme.centered(c.g, c.font, Profile.tier(score), x + 18, y + 13, col);
-            Theme.text(c.g, c.font, label + " " + (score < 0 ? "-" : Profile.tier(score) + " · " + score + "/100"), x + 38, y + 7, Theme.TEXT);
-            String t = trend(recent, before);
-            Theme.text(c.g, c.font, before < 0 ? "Fight more to see your trend" : "Last " + WINDOW + ": " + recent + " " + t,
-                    x + 38, y + 19, before < 0 ? Theme.DIM : trendColor(recent, before));
+            int col = tierColor(r.tier);
+            Theme.box(c.g, x + 6, y + 6, 30, 34, Theme.fade(col, 0.3f));
+            Theme.centered(c.g, c.font, r.ranked() ? r.tierName() : "?", x + 21, y + 19, r.ranked() ? col : Theme.DIM);
+            int tx = x + 44;
+            Theme.text(c.g, c.font, label + " " + r.label(), tx, y + 6, Theme.TEXT);
+            Rank.Change last = r.last();
+            String ch = Rank.changeText(last);
+            if (!ch.isEmpty()) Theme.right(c.g, c.font, "Last fight " + ch, x + w - 6, y + 6,
+                    last.move == 2 || last.placement > 0 ? Theme.DIM : last.delta > 0 ? Theme.GOOD : last.delta < 0 ? Theme.BAD : Theme.DIM);
+            // the bar: rank points in the tier, or placements played
+            int bx = tx, bw = Math.max(20, w - (tx - x) - 8);
+            Theme.box(c.g, bx, y + 19, bw, 6, Theme.CONTROL);
+            int fill = r.ranked() ? Math.min(100, r.rr) : r.placed * 100 / Rank.PLACEMENTS;
+            if (fill > 0) Theme.box(c.g, bx, y + 19, Math.max(2, bw * fill / 100), 6, r.ranked() ? col : Theme.DIM);
+            String skill = score < 0 ? "Skill -" : "Skill " + Profile.tier(score) + " · " + score + "/100";
+            Theme.text(c.g, c.font, skill, tx, y + 31, Theme.DIM);
+            String t = before < 0 ? "" : "last " + WINDOW + ": " + recent + " " + trend(recent, before);
+            int rx = x + w - 6;
+            if (!t.isEmpty()) { Theme.right(c.g, c.font, t, rx, y + 31, trendColor(recent, before)); rx -= Theme.width(c.font, t + "  "); }
+            if (!r.peak().isEmpty() && rx - Theme.width(c.font, r.peak()) > tx + Theme.width(c.font, skill) + 8)
+                Theme.right(c.g, c.font, r.peak(), rx, y + 31, Theme.DIM);
+        }
+
+        @Override public String tooltip(Ctx c) {
+            return RANK_NOTE + "\n" + r.played + " ranked fights: " + r.wins + "W " + r.losses + "L"
+                    + "\nSkill is the old tier score from your skill grades; it still decides how much each fight is worth.";
+        }
+    }
+
+    /** One kit's rank on the All kits tab: name, rank points bar, tier and the last fight's points. */
+    static final class RankBar extends Widget {
+        final String name, help;
+        final Rank.Ladder r;
+
+        RankBar(String name, String help, Rank.Ladder r) {
+            super(16);
+            this.name = name; this.help = help; this.r = r;
+        }
+
+        @Override public void render(Ctx c) {
+            int col = tierColor(r.tier);
+            Theme.text(c.g, c.font, name, x + 4, y + 4, Theme.TEXT);
+            int bx = x + 78, bw = Math.max(20, w - 78 - 110);
+            Theme.box(c.g, bx, y + 5, bw, 6, Theme.CONTROL);
+            int fill = r.ranked() ? Math.min(100, r.rr) : r.placed * 100 / Rank.PLACEMENTS;
+            if (fill > 0) Theme.box(c.g, bx, y + 5, Math.max(2, bw * fill / 100), 6, r.ranked() ? col : Theme.DIM);
+            Theme.text(c.g, c.font, r.ranked() ? r.tierName() : r.placed + "/" + Rank.PLACEMENTS, bx + bw + 6, y + 4, r.ranked() ? col : Theme.DIM);
+            Theme.text(c.g, c.font, r.ranked() ? r.rr + " RR" : "", bx + bw + 30, y + 4, Theme.DIM);
+            Rank.Change last = r.last();
+            if (last != null && r.ranked() && last.placement == 0)
+                Theme.right(c.g, c.font, Rank.signed(last.delta), x + w - 4, y + 4, last.delta > 0 ? Theme.GOOD : last.delta < 0 ? Theme.BAD : Theme.DIM);
+        }
+
+        @Override public String tooltip(Ctx c) { return name + " " + r.label() + ": " + help + (r.peak().isEmpty() ? "" : "\n" + r.peak()); }
+    }
+
+    /** Rank points per fight: green up, red down, from a middle line; placements as dots. */
+    static final class RrBars extends Widget {
+        final List<Rank.Change> pts;
+
+        RrBars(List<Rank.Change> pts) { super(46); this.pts = new ArrayList<>(pts); }
+
+        @Override public void render(Ctx c) {
+            Theme.box(c.g, x, y, w, h, Theme.ROW);
+            int n = pts.size(), mid = y + h / 2;
+            Theme.hline(c.g, x + 6, x + w - 6, mid, Theme.fade(Theme.LINE, 0.8f));
+            if (n == 0) return;
+            int pad = 6, bw = Math.max(2, (w - pad * 2) / Math.max(n, 1) - 1), half = h / 2 - 4;
+            for (int i = 0; i < n; i++) {
+                Rank.Change ch = pts.get(i);
+                int bx = x + pad + i * (bw + 1);
+                if (ch.placement > 0 && ch.move != 2) {
+                    c.g.fill(bx, mid - 1, bx + bw, mid + 1, Theme.DIM);
+                    continue;
+                }
+                int bh = Math.max(1, half * Math.min(30, Math.abs(ch.delta)) / 30);
+                int col = ch.move == 2 ? Theme.accent() : ch.delta >= 0 ? Theme.GOOD : Theme.BAD;
+                if (ch.move == 0) col = Theme.fade(col, 0.7f);
+                if (ch.delta >= 0) c.g.fill(bx, mid - bh, bx + bw, mid, col);
+                else c.g.fill(bx, mid, bx + bw, mid + bh, col);
+            }
+        }
+
+        @Override public String tooltip(Ctx c) {
+            int n = pts.size();
+            if (n == 0) return null;
+            int bw = Math.max(2, (w - 12) / n - 1);
+            int i = (c.mx - x - 6) / (bw + 1);
+            if (i < 0 || i >= n) return null;
+            Rank.Change ch = pts.get(i);
+            String when = n - i == 1 ? "Latest fight" : (n - i - 1) + " fights ago";
+            String res = ch.result == FightRecord.WIN ? "Win" : ch.result == FightRecord.LOSS ? "Loss" : "No result";
+            return when + " (" + res + "): " + Rank.changeText(ch) + (ch.tier >= 0 ? "\nAfter: " + Profile.TIERS[ch.tier] + " · " + ch.rr + " RR" : "");
         }
     }
 
@@ -514,22 +623,22 @@ public final class ProfilePage extends Page {
     /** A kit in the "By kit" list; click to open its profile. */
     static final class KitRow extends Widget {
         final String name, detail;
-        final int score;
+        final Rank.Ladder r;
         final Runnable open;
 
-        KitRow(String name, String detail, int score, Runnable open) {
+        KitRow(String name, String detail, Rank.Ladder r, Runnable open) {
             super(22);
-            this.name = name; this.detail = detail; this.score = score; this.open = open;
+            this.name = name; this.detail = detail; this.r = r; this.open = open;
         }
 
         @Override public void render(Ctx c) {
             Theme.card(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER), hover > 0.5f);
-            int col = gradeColor(score);
+            int col = tierColor(r.tier);
             Theme.box(c.g, x + 4, y + 4, 22, 14, Theme.fade(col, 0.3f));
-            Theme.centered(c.g, c.font, Profile.tier(score), x + 15, y + 7, col);
+            Theme.centered(c.g, c.font, r.ranked() ? r.tierName() : "?", x + 15, y + 7, r.ranked() ? col : Theme.DIM);
             Theme.text(c.g, c.font, name, x + 30, y + 7, Theme.TEXT);
-            Theme.text(c.g, c.font, Theme.fit(c.font, detail, w - 140), x + 100, y + 7, Theme.DIM);
-            Theme.right(c.g, c.font, score < 0 ? "-" : score + "/100", x + w - 6, y + 7, col);
+            Theme.text(c.g, c.font, Theme.fit(c.font, detail, w - 170), x + 100, y + 7, Theme.DIM);
+            Theme.right(c.g, c.font, r.ranked() ? r.rr + " RR" : r.label(), x + w - 6, y + 7, r.ranked() ? col : Theme.DIM);
         }
 
         @Override public boolean click(Ctx c, int b) {
