@@ -100,7 +100,7 @@ public final class ProfileHud extends HudModule {
     }
 
     private Data data(boolean p) {
-        if (p) return sample();
+        if (p) return SAMPLE_DATA != null ? SAMPLE_DATA : (SAMPLE_DATA = sample());
         // the same numbers as the Profile page: one shared snapshot, redone whenever a fight is saved
         Profile.Snapshot snap = Profile.snapshot(kit());
         if (data != null && snap == dataFrom) return data;
@@ -128,6 +128,8 @@ public final class ProfileHud extends HudModule {
         data = d;
         return d;
     }
+
+    private static Data SAMPLE_DATA;
 
     private static Data sample() {
         Data d = new Data();
@@ -162,10 +164,24 @@ public final class ProfileHud extends HudModule {
 
     private boolean twoColumns() { return twoCols.on() && skills.i() == 0; }
 
+    // width() measures many strings; it is asked several times a frame, so keep it until the numbers or options change
+    private Data wData;
+    private int wKey = Integer.MIN_VALUE, wVal;
+    private long wAt;
+
     @Override public int width(Font f) {
+        Data dd = data(preview());
+        int key = (skills.i() * 31 + (twoCols.on() ? 7 : 0) + (scores.on() ? 13 : 0) + (totals.on() ? 17 : 0)) ^ System.identityHashCode(f);
+        long now = System.currentTimeMillis();
+        if (dd == wData && key == wKey && now - wAt < 1000) return wVal;
+        wVal = measure(f, dd);
+        wData = dd; wKey = key; wAt = now;
+        return wVal;
+    }
+
+    private int measure(Font f, Data dd) {
         int cols = twoColumns() ? 2 : 1;
         int skillsW = PAD * 2 + cols * colW(f) + (cols - 1) * 10;
-        Data dd = data(preview());
         int topW = PAD * 2 + 24 + 6 + Theme.width(f, (dd.kit.equals("All kits") ? "Overall" : dd.kit + " Tier") + " 100/100  ▲ 99");
         int bestW = skills.i() == 1 ? PAD * 2 + Theme.width(f, "Weakest ") + nameW(f) + 6 + Theme.width(f, "HT1") : 0;
         int totalsW = 0;

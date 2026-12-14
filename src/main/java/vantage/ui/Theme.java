@@ -226,10 +226,11 @@ public final class Theme {
     // ------------------------------------------------------------------ smooth shapes at screen resolution
 
     /**
-     * From this many screen pixels per GUI pixel up, rounded shapes are worked out per screen pixel instead
-     * of per GUI pixel. At GUI scale 1 the two are the same, so the GUI pixel path above is kept there.
+     * From this many screen pixels per GUI pixel up, rounded shapes are drawn from cached mask textures.
+     * Every GUI scale uses them (1.3.4-beta.9): the per-row path above cost dozens of draws per box at GUI
+     * scale 1, and the textures look the same there.
      */
-    private static final float SMOOTH_FROM = 1.5f;
+    private static final float SMOOTH_FROM = 1f;
 
     /** How much of a screen pixel a shape covers, given the pixel centre's distance from the shape's edge. */
     private interface Cover { float at(float dist); }
@@ -291,6 +292,17 @@ public final class Theme {
         if (W <= 0 || H <= 0) return;
         // radius in half screen pixels, so pills of odd height and their textures match
         float R = Math.round(2 * Math.max(0f, Math.min(r * p, Math.min(W, H) / 2f))) / 2f;
+        if (bakeSmall && x1 <= x && y1 <= y && x2 >= x + w && y2 >= y + h) {
+            // the whole box as one texture of its exact size: one draw instead of up to nine
+            Exact e = exact(kind, param, p, W, H, R, pad);
+            if (e != null) {
+                g.push();
+                g.scale(1 / p, 1 / p);
+                g.blit(e.id, X - pad, Y - pad, e.w, e.h, 0, 0, e.w, e.h, e.w, e.h, color);
+                g.pop();
+                return;
+            }
+        }
         Mask m = mask(kind, param, p, R, pad);
         g.push();
         g.scale(1 / p, 1 / p);
@@ -380,6 +392,57 @@ public final class Theme {
         m = new Mask(Gfx.texture(name, size, size, argb), size, edge, mid >= 0.999f);
         MASKS.put(k, m);
         return m;
+    }
+
+    /**
+     * While true (the HUD sets it around its own drawing), small rounded boxes are drawn from a texture
+     * of their exact size, one draw each. The HUD redraws the same few panels every frame, so these are
+     * made once and reused; the menu's many sizes keep using the nine-piece masks.
+     */
+    public static boolean bakeSmall;
+
+    private record Exact(net.minecraft.resources.Identifier id, int w, int h) {}
+
+    /** Exact-size masks by kind, parameter, size, radius and pad, the most recently used kept. */
+    private static final java.util.LinkedHashMap<Long, Exact> EXACT = new java.util.LinkedHashMap<>(256, 0.75f, true);
+    private static final int EXACT_MAX = 160, EXACT_PIXELS = 160 * 1024;
+    /** Free texture names, so a mask pushed out of the cache hands its name (and GPU texture) to the next. */
+    private static final java.util.ArrayDeque<String> EXACT_FREE = new java.util.ArrayDeque<>();
+    private static int exactNames, exactMadeAt, exactMadeThisFrame;
+    private static long exactFrame;
+
+    /** The exact-size mask for a box, or null to fall back to the nine-piece mask (too big, or too many new this frame). */
+    private static Exact exact(int kind, int param, float p, int W, int H, float R, int pad) {
+        int w = W + 2 * pad, h = H + 2 * pad;
+        if (w <= 0 || h <= 0 || w * h > EXACT_PIXELS || w > 4095 || h > 4095) return null;
+        long key = ((long) kind << 62) ^ ((long) (param & 0xFFFF) << 46) ^ ((long) w << 34) ^ ((long) h << 22)
+                ^ ((long) Math.round(R * 2) << 8) ^ (pad & 0xFF);
+        Exact e = EXACT.get(key);
+        if (e != null) return e;
+        // never stall a frame making many at once (a window resize changes every size): a few per frame
+        long frame = System.nanoTime() / 16_000_000L;
+        if (frame != exactFrame) { exactFrame = frame; exactMadeThisFrame = 0; }
+        if (++exactMadeThisFrame > 3) return null;
+        String name;
+        if (EXACT.size() >= EXACT_MAX) {
+            var it = EXACT.entrySet().iterator();
+            Exact old = it.next().getValue();
+            it.remove();
+            name = old.id.getPath();
+        } else {
+            name = EXACT_FREE.isEmpty() ? "shape/exact_" + exactNames++ : EXACT_FREE.pop();
+        }
+        Cover f = coverFor(kind, param, p);
+        int box = W, boxH = H;
+        int[] argb = new int[w * h];
+        for (int j = 0; j < h; j++)
+            for (int i = 0; i < w; i++) {
+                float a = clamp01(f.at(sdf(i - pad + 0.5f, j - pad + 0.5f, box, boxH, R)));
+                argb[j * w + i] = (Math.round(a * 255) << 24) | 0xFFFFFF;
+            }
+        e = new Exact(Gfx.texture(name, w, h, argb), w, h);
+        EXACT.put(key, e);
+        return e;
     }
 
     /** Signed distance from the point to the edge of the rounded box (0, 0, W, H) of radius R: negative inside. */

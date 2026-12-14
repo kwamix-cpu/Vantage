@@ -224,8 +224,6 @@ public final class Prefs {
                 "Draw both fighters' hitboxes in the 3D replay (B while watching)", true);
         public static final BoolOption REACH_LINES = new BoolOption("replay.reachLines", "Reach lines",
                 "On each hit, a line from the attacker's eyes to the closest point they could reach, with the distance", true);
-        public static final BoolOption TRAILS = new BoolOption("replay.trails", "Player trails",
-                "A glowing trail behind each fighter in the 3D replay: you in cyan, them in violet", true);
         public static final BoolOption DISTANCE = new BoolOption("replay.distance", "Distance line",
                 "A line between the fighters with how far apart they are (your eyes to their hitbox)", true);
         public static final IntOption SESSION_STORAGE = new IntOption("replay.sessionStorage", "Recording storage",

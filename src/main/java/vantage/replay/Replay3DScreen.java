@@ -26,7 +26,7 @@ import vantage.compat.VScreen;
  * P or K: play/pause - Left/Right: seek 2 s - , and .: step one tick - 1 to 6: camera - T or Tab: next tab
  * WASD, Space, Shift: fly (free camera) - Ctrl: fly faster - drag: look around - scroll: fly speed / orbit
  * distance - Alt+scroll: zoom (Z resets) - F: flip broadcast side - H: hide everything - V: record MP4
- * R: restart - B: hitboxes - N: reach lines - Y: trails and distance - J / L: previous / next coach moment
+ * R: restart - B: hitboxes - N: reach lines - Y: distance line - J / L: previous / next coach moment
  * M: pause on key moments (Coach Insights tab) - Esc: exit
  *
  * Camera path (keyframes): C adds a keyframe where the camera is - X or Delete removes the one at the
@@ -54,7 +54,7 @@ public class Replay3DScreen extends VScreen {
     private long lastNanos = System.nanoTime();
     private boolean hideUi;
     private boolean help;
-    /** Trails and the distance line ("View: Tactical overlays"). */
+    /** The distance line ("View"). */
     private static boolean tactical = true;
     private int tab;
     private boolean scrubbing, scrubWave;
@@ -232,7 +232,7 @@ public class Replay3DScreen extends VScreen {
         r.frame(Minecraft.getInstance(), dt, input());
         hots.clear();
 
-        ReplayOverlay.draw(g, font, r, vw, vh, delta, tactical, tab == T_MOVES);
+        ReplayOverlay.draw(g, font, r, vw, vh, delta, tactical);
         // the coach pauses on key moments only on its own tab, so the plain replay plays straight through
         if (r.coach != null) r.coach.update(r, tab == T_COACH && Prefs.Coach.REPLAY_PAUSE.on());
 
@@ -982,9 +982,9 @@ public class Replay3DScreen extends VScreen {
     private void drawControls(Gfx g, int mx, int my) {
         int x = cx0 + 4, y = ctrlY;
         x += pill(g, mx, my, x, y, "Camera: ", r.mode.label, true, () -> cycleMode(1)) + 4;
-        x += pill(g, mx, my, x, y, "View: ", tactical ? "Tactical overlays" : "Clean", true, () -> {
+        x += pill(g, mx, my, x, y, "View: ", tactical ? "Distance line" : "Clean", true, () -> {
             tactical = !tactical;
-            say(tactical ? "Trails and the distance line are on." : "Trails and the distance line are off.");
+            say(tactical ? "The distance line is on." : "The distance line is off.");
         }) + 4;
         x += pill(g, mx, my, x, y, "Speed: ", Theme.fixed(Replay3D.SPEEDS[r.speedIdx], Replay3D.SPEEDS[r.speedIdx] < 1 ? 2 : 1) + "x", false,
                 () -> r.speedIdx = (r.speedIdx + 1) % Replay3D.SPEEDS.length) + 4;
@@ -1120,7 +1120,7 @@ public class Replay3DScreen extends VScreen {
                 "1-6  camera · WASD Space Shift  fly · drag  look · scroll  speed / orbit · Alt+scroll  zoom",
                 "T or Tab  next tab · H  hide everything · V  record MP4 · F  flip broadcast side",
                 "B  hitboxes " + (Prefs.Replay.HITBOXES.on() ? "on" : "off") + " · N  reach lines " + (Prefs.Replay.REACH_LINES.on() ? "on" : "off")
-                        + " · Y  trails and distance " + (tactical ? "on" : "off"),
+                        + " · Y  distance line " + (tactical ? "on" : "off"),
                 "J / L  previous / next coach moment · M  pause on key moments (Coach tab) " + (Prefs.Coach.REPLAY_PAUSE.on() ? "on" : "off"),
                 "C  camera keyframe · X  delete · [ ]  jump · G  motion · 6  play the path",
                 "I / O  trim start / end · U  untrim · click a round on the left to watch it"};
@@ -1587,7 +1587,7 @@ public class Replay3DScreen extends VScreen {
             case 70 -> r.flipBroadcastSide();                              // F
             case 66 -> Prefs.Replay.HITBOXES.toggle();                     // B: hitboxes
             case 78 -> Prefs.Replay.REACH_LINES.toggle();                  // N: reach lines
-            case 89 -> tactical = !tactical;                               // Y: trails and distance
+            case 89 -> tactical = !tactical;                               // Y: distance line
             case 67 -> addKey();                                           // C: camera keyframe
             case 88 -> { if (shift()) clearKeys(); else deleteKey(-1); }   // X: delete keyframe
             case 261 -> deleteKey(-1);                                     // Delete

@@ -47,7 +47,6 @@ public final class ReplayPage extends Page {
         b.add(Widgets.option(Prefs.Replay.SOUND_STYLE));
         b.add(Widgets.option(Prefs.Replay.HITBOXES));
         b.add(Widgets.option(Prefs.Replay.REACH_LINES));
-        b.add(Widgets.option(Prefs.Replay.TRAILS));
         b.add(Widgets.option(Prefs.Replay.DISTANCE));
         b.end();
 

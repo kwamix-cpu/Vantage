@@ -35,8 +35,22 @@ abstract class InfoLine extends HudModule {
 
     @Override public boolean active() { return true; }
 
+    /** The value shown in game, worked out at most once a tick (most are numbers formatted into text). */
+    private String cached;
+    private long cachedAt;
+
+    private String shown(boolean preview) {
+        if (preview) return value(true);
+        long now = System.nanoTime();
+        if (cached == null || now - cachedAt >= 50_000_000L) {
+            cached = value(false);
+            cachedAt = now;
+        }
+        return cached;
+    }
+
     @Override public void draw(Gfx g, Font f, boolean p) {
-        String l = label(), v = value(p);
+        String l = label(), v = shown(p);
         if (v == null) v = "-";
         int lw = l.isEmpty() ? 0 : Theme.width(f, l) + 4;
         int w = Math.max(width(f), lw + Theme.width(f, v) + 10);

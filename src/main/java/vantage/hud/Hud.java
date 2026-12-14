@@ -8,6 +8,7 @@ import vantage.config.Settings;
 import java.util.List;
 import vantage.compat.Gfx;
 import vantage.compat.Mc;
+import vantage.ui.Theme;
 
 /** All HUD modules, in drawing order, and the in-game drawing of them. */
 public final class Hud {
@@ -55,6 +56,15 @@ public final class Hud {
         if (Mc.screen() instanceof vantage.ui.MenuScreen) return;
         Font font = mc.font;
         int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
+        Theme.bakeSmall = true;
+        try {
+            renderModules(g, font, sw, sh);
+        } finally {
+            Theme.bakeSmall = false;
+        }
+    }
+
+    private static void renderModules(Gfx g, Font font, int sw, int sh) {
         for (HudModule m : MODULES) {
             if (!m.enabled.on() || !m.active()) continue;
             if (m == PANEL && !Prefs.Combat.hud()) continue;

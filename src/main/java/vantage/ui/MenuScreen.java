@@ -21,11 +21,16 @@ import vantage.compat.VScreen;
  * clipped to their area; sub-pages (a module's settings) open with a back button.
  */
 public class MenuScreen extends VScreen {
-    private static final int SIDE_W = 140, HEAD_H = 56, FOOT_H = 18;
+    private static final int SIDE_W = 140, FOOT_H = 18;
+    /**
+     * Like the replay viewer (1.3.4-beta.9): three floating panels, the top bar (TOP_H tall), the sidebar and
+     * the page, GAP apart. The page's title sits at the top of its panel; HEAD_H is where its content starts.
+     */
+    private static final int TOP_H = 32, GAP = 6, PANEL_Y = TOP_H + GAP, HEAD_H = PANEL_Y + 30;
     /** Sidebar layout: where the first entry starts, a section label's height, and an entry's height and step. */
-    private static final int NAV_TOP = 46, LABEL_H = 14, ITEM_H = 18, ITEM_STEP = 20;
+    private static final int NAV_TOP = PANEL_Y + 3, LABEL_H = 14, ITEM_H = 18, ITEM_STEP = 20;
     /** The top bar: search box, player card, connection pill and close button, all this tall. */
-    private static final int BAR_Y = 10, BAR_H = 20;
+    private static final int BAR_Y = 6, BAR_H = 20;
 
     private final List<Page> pages = Pages.main();
     private Page root;                          // the sidebar page that's open
@@ -177,8 +182,8 @@ public class MenuScreen extends VScreen {
         wh = Math.min(Math.max(p.preferredHeight(), NAV_TOP + navNeed(ITEM_STEP, LABEL_H) + NAV_FOOT), vh - 12);
         wx = (vw - ww) / 2;
         wy = (vh - wh) / 2;
-        cx = wx + SIDE_W + 12;
-        cw = ww - SIDE_W - 24;
+        cx = wx + SIDE_W + GAP + 10;
+        cw = ww - SIDE_W - GAP - 20;
         cy = wy + HEAD_H;
         ch = wh - HEAD_H - FOOT_H;
     }
@@ -257,11 +262,11 @@ public class MenuScreen extends VScreen {
         scroll += (scrollTarget - scroll) * (Prefs.Appearance.ANIMATIONS.on() ? Math.min(1, dt * 18) : 1);
         if (Math.abs(scrollTarget - scroll) < 0.5) scroll = scrollTarget;
 
-        // window: dark navy glass with a faint border, the sidebar a shade darker
-        Theme.glass(g, wx, wy, ww, wh, Theme.BG);
-        Theme.boxPart(g, wx, wy, ww, wh, Theme.SIDEBAR, wx, wy, wx + SIDE_W, wy + wh);
-        Theme.frame(g, wx, wy, ww, wh, 0, Theme.BORDER);
-        g.fill(wx + SIDE_W, wy + 1, wx + SIDE_W + 1, wy + wh - 1, Theme.LINE);
+        // three panels, like the replay viewer: the top bar, the sidebar a shade darker, and the page
+        panel(g, wx, wy, ww, TOP_H, Theme.SIDEBAR);
+        Theme.boxPart(g, wx, wy, ww, TOP_H, Theme.alpha(Theme.accent(), 0x90), wx + 8, wy + TOP_H - 1, wx + Math.min(ww / 3, 220), wy + TOP_H);
+        panel(g, wx, wy + PANEL_Y, SIDE_W, wh - PANEL_Y, Theme.SIDEBAR);
+        panel(g, wx + SIDE_W + GAP, wy + PANEL_Y, ww - SIDE_W - GAP, wh - PANEL_Y, Theme.BG);
         drawSidebar(g, mx, my);
         drawHeader(g, mx, my);
 
@@ -306,6 +311,15 @@ public class MenuScreen extends VScreen {
         if (tip != null && popover == null) drawTooltip(g, tip, mx, my);
     }
 
+    /** One of the menu's panels: dark navy with a soft shadow, a faint blue-grey border and a light top edge. */
+    private static void panel(Gfx g, int x, int y, int w, int h, int fill) {
+        Theme.glass(g, x, y, w, h, fill);
+        Theme.frame(g, x, y, w, h, 0, PANEL_BORDER);
+    }
+
+    /** The panels' border: the replay viewer's blue-grey. */
+    private static final int PANEL_BORDER = 0x2E9FB8D0;
+
     /** Room kept under the sidebar entries for the Edit layout and Reset layout buttons. */
     private static final int NAV_FOOT = 50;
 
@@ -318,7 +332,7 @@ public class MenuScreen extends VScreen {
     /** How far the sidebar is scrolled, when its entries don't all fit above the layout buttons. */
     private int navScroll;
 
-    private int navTop() { return wy + NAV_TOP - 4; }
+    private int navTop() { return wy + PANEL_Y + 2; }
 
     private int navBottom() { return wy + wh - NAV_FOOT + 2; }
 
@@ -347,14 +361,12 @@ public class MenuScreen extends VScreen {
     private int navW() { return SIDE_W - 20; }
 
     private void drawSidebar(Gfx g, int mx, int my) {
-        // brand: a badge running from the accent into violet, the name, and the version in the accent
+        // brand in the top bar, like the replay viewer's: the logo, the name, and the version in the accent
         int by = wy + BAR_Y;
-        Theme.pill(g, navX() - 1, by - 1, 22, 22, Theme.alpha(Theme.accent(), 40));
-        Theme.gradientBox(g, navX(), by, 20, 20, Theme.accent(), Theme.accent2());
-        Theme.gloss(g, navX(), by, 20, 20);
-        Theme.centered(g, font, "V", navX() + 10, by + 6, 0xFFFFFFFF);
-        Theme.text(g, font, "VANTAGE", navX() + 26, by + 1, Theme.TEXT);
-        Theme.small(g, font, versionLabel(), navX() + 26, by + 12, Theme.accentSoft());
+        Logo.draw(g, wx + 9, by + 1, 18, 1f);
+        int bx = wx + 9 + Logo.widthFor(18) + 6;
+        Theme.text(g, font, "VANTAGE CLIENT", bx, by + 1, Theme.TEXT);
+        Theme.small(g, font, versionLabel() + "  \u00b7  PVP CLIENT", bx, by + 12, Theme.accentSoft());
 
         int[] ys = navYs();
         boolean scrolls = navMaxScroll() > 0;
@@ -368,12 +380,11 @@ public class MenuScreen extends VScreen {
             int ih = ITEM_H, ty = y + 5;
             boolean hot = navVisible(y) && Theme.inside(mx, my, navX(), y, navW(), ih) && my >= navTop() && my < navBottom();
             if (sel) {
-                // the open page: an accent tint, and a bar on the window's edge like the mockup
-                Theme.box(g, navX(), y, navW(), ih, Theme.alpha(Theme.accent(), 0x2E));
+                // the open page: an accent-edged card, like the replay viewer's selected round
+                Theme.frame(g, navX(), y, navW(), ih, Theme.alpha(Theme.accent(), 0x2E), Theme.alpha(Theme.accent(), 0xB0));
                 Theme.boxPart(g, navX(), y, navW(), ih, Theme.alpha(Theme.accent(), 0x14), navX(), y, navX() + navW(), y + ih / 2);
-                Theme.pill(g, wx + 1, y + 2, 3, ih - 4, Theme.accent());
             } else if (hot) {
-                Theme.box(g, navX(), y, navW(), ih, Theme.ROW_HOVER);
+                Theme.frame(g, navX(), y, navW(), ih, Theme.ROW_HOVER, Theme.BORDER_HOT);
             }
             Theme.icon(g, p.icon(), navX() + 8, ty, sel ? Theme.accentSoft() : hot ? Theme.LABEL : Theme.DIM);
             Theme.text(g, font, Theme.fit(font, p.title(), navW() - 27), navX() + 21, ty, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
@@ -491,19 +502,20 @@ public class MenuScreen extends VScreen {
         setCtx(g, mx, popover == null ? my : -10000, 0);
         search.render(ctx);
 
-        // the page's title, and its hint after it
+        // the page's title in capitals at the top of its panel, like the replay viewer's panels, and its hint after it
         Page p = shownPage != null ? shownPage : current();
-        int ty = wy + 38, x = cx;
+        int ty = wy + PANEL_Y + 11, x = cx;
         if (!stack.isEmpty() && query.isBlank()) {
             boolean hot = Theme.inside(mx, my, cx, ty - 5, 18, 18);
             Theme.card(g, cx, ty - 5, 18, 18, hot ? Theme.ROW_HOVER : Theme.ROW, hot);
             Theme.icon(g, Theme.Icon.BACK, cx + 5, ty, Theme.TEXT);
             x += 24;
         }
-        Theme.text(g, font, p.title(), x, ty, Theme.TEXT);
+        String title = p.title().toUpperCase(java.util.Locale.ROOT);
+        Theme.text(g, font, title, x, ty, Theme.TEXT);
         String sub = p.subtitle();
         if (sub != null) {
-            int sx0 = x + Theme.width(font, p.title()) + 8;
+            int sx0 = x + Theme.width(font, title) + 8;
             g.fill(sx0 - 4, ty, sx0 - 3, ty + 8, Theme.LINE);
             Theme.text(g, font, Theme.fit(font, sub, cx + cw - sx0), sx0 + 1, ty, Theme.DIM);
         }
@@ -562,7 +574,7 @@ public class MenuScreen extends VScreen {
         }
         if (button == 0) {
             if (Theme.inside(mx, my, closeX(), wy + BAR_Y, BAR_H, BAR_H)) { onClose(); return true; }
-            if (!stack.isEmpty() && query.isBlank() && Theme.inside(mx, my, cx, wy + 33, 18, 18)) { Widget.clickSound(); back(); return true; }
+            if (!stack.isEmpty() && query.isBlank() && Theme.inside(mx, my, cx, wy + PANEL_Y + 6, 18, 18)) { Widget.clickSound(); back(); return true; }
             if (Theme.inside(mx, my, search.x, search.y, search.w, search.h)) {
                 setCtx(null, (int) mx, (int) my, 0);
                 search.click(ctx, button);

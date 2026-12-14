@@ -32,38 +32,7 @@ final class ReplayOverlay {
 
     private static final int YOU_BOX = 0xFF7CC4FF, THEM_BOX = 0xFFFFFFFF, THEM_NAME = 0xFFD3A6FF;
 
-    // ------------------------------------------------------------------ trails and distance
-
-    /** How far back a trail reaches, in replay ms (the whole fight on the Movement Tracks tab). */
-    private static final double TRAIL_MS = 2600;
-
-    /**
-     * A glowing ribbon on the ground behind a fighter: where they were over the last few seconds, brightest
-     * near their feet and fading out behind them, in their colour (you cyan, them violet).
-     */
-    private static void trail(Gfx g, View v, Replay3D r, boolean opp, boolean full) {
-        if (r.mode == (opp ? Replay3D.Mode.THEM : Replay3D.Mode.YOU)) return;
-        double now = r.playhead, from = full ? 0 : Math.max(0, now - TRAIL_MS);
-        if (now - from < 60) return;
-        int color = opp ? ReplayData.THEM : ReplayData.YOU;
-        int steps = (int) Math.max(6, Math.min(full ? 220 : 60, (now - from) / 45));
-        double[] prev = null;
-        for (int i = 0; i <= steps; i++) {
-            double t = from + (now - from) * i / steps;
-            double[] p = r.pose(opp, t);
-            if (prev != null) {
-                if (Math.abs(p[0] - prev[0]) + Math.abs(p[2] - prev[2]) > 6) { prev = p; continue; } // a teleport
-                float a = (float) i / steps;
-                float fade = full ? 0.35f + 0.65f * a : a * a;
-                Vec3 a0 = new Vec3(prev[0], prev[1] + 0.08, prev[2]), a1 = new Vec3(p[0], p[1] + 0.08, p[2]);
-                // a soft wide glow under a bright core
-                line3w(g, v, a0, a1, Theme.alpha(color, Math.round(40 * fade)), 9);
-                line3w(g, v, a0, a1, Theme.alpha(color, Math.round(150 * fade)), 5);
-                line3w(g, v, a0, a1, Theme.alpha(Theme.mix(color, 0xFFFFFFFF, 0.45f), Math.round(245 * fade)), 2);
-            }
-            prev = p;
-        }
-    }
+    // ------------------------------------------------------------------ distance
 
     /** A line between the two fighters with how far apart they are (your eyes to their hitbox, like reach). */
     private static void distance(Gfx g, Font font, View v, Replay3D r) {
@@ -123,10 +92,10 @@ final class ReplayOverlay {
 
     private ReplayOverlay() {}
 
-    static void draw(Gfx g, Font font, Replay3D r, int width, int height, float partialTick, boolean tactical, boolean fullTrails) {
+    static void draw(Gfx g, Font font, Replay3D r, int width, int height, float partialTick, boolean tactical) {
         boolean boxes = Prefs.Replay.HITBOXES.on(), lines = Prefs.Replay.REACH_LINES.on(), names = Prefs.Replay.NAMETAGS.on();
-        boolean trails = tactical && Prefs.Replay.TRAILS.on(), dist = tactical && Prefs.Replay.DISTANCE.on();
-        if (!boxes && !lines && !names && !trails && !dist) return;
+        boolean dist = tactical && Prefs.Replay.DISTANCE.on();
+        if (!boxes && !lines && !names && !dist) return;
         Minecraft mc = Minecraft.getInstance();
         GameRenderer gr = mc.gameRenderer;
         if (gr == null || !vantage.compat.Mc.cameraReady()) return;
@@ -142,10 +111,6 @@ final class ReplayOverlay {
         g.push();
         g.scale(1f / K, 1f / K);
         try {
-            if (trails) {
-                trail(g, v, r, false, fullTrails);
-                trail(g, v, r, true, fullTrails);
-            }
             if (dist) distance(g, font, v, r);
             if (boxes) {
                 if (r.mode != Replay3D.Mode.YOU) box(g, v, r.actor(false), partialTick, YOU_BOX, flash(r, false));

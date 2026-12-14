@@ -229,13 +229,13 @@ public final class CoachPage extends Page {
 
         l = c[1];
         l.card("The replay viewer", "one place for your replays");
-        l.add(new Bullet("3D Replay: the fight plays in the world with both players' trails (you cyan, them violet), the distance between you, health, and a timeline with the hits, combos, low health, ghost hits and the kill marked."));
+        l.add(new Bullet("3D Replay: the fight plays in the world with the distance between you, health, and a timeline with the hits, combos, low health, ghost hits and the kill marked."));
         l.add(new Bullet("Left: every round against that player in a row, with the result, hits, health left and a map of how you both moved. Click one to watch it. Under it, a read of the opponent: strafing, aggression, resets, crits and reach."));
         l.add(new Bullet("Right: aim tracking over the fight, clicks per second, hit registration, your reach spread, w-tap timing and jump resets, and what the coach noticed up to that moment."));
         l.add(new Bullet("Tabs along the top: Combat Metrics adds more numbers, Movement Tracks shows the whole path from above with the distance over time, and Coach Insights talks you through every tip, mistake and good play."));
         l.add(new Bullet("On Coach Insights it pauses on key mistakes so you can look around (P carries on). J and L jump between moments, M turns pausing on or off, ? shows every key."));
         l.add(Widgets.option(Prefs.Coach.REPLAY_PAUSE));
-        l.add(new Widgets.ActionRow("Replay settings", "Recording, camera, trails, MP4 videos", "Open", false, () -> s.open(Pages.REPLAY)));
+        l.add(new Widgets.ActionRow("Replay settings", "Recording, camera, distance line, MP4 videos", "Open", false, () -> s.open(Pages.REPLAY)));
         l.end();
         l.card("Fair play");
         l.add(new Widgets.Note(() -> "Everything comes from what your client recorded in the fight: positions, looks, swings, hits and distances. Health is recorded from 1.3.4-beta.8 on; older fights show hits instead."));

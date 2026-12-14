@@ -15,7 +15,7 @@ import java.util.List;
  * All of it comes from what was recorded; nothing is invented. A series the fight has no data for is empty.
  */
 final class ReplayData {
-    /** Your trail colour and theirs, everywhere in the viewer. */
+    /** Your colour and theirs, everywhere in the viewer. */
     static final int YOU = 0xFF38D9F5, THEM = 0xFFB46CFF;
 
     record Marker(long at, String label, int color, int prio) {}
