@@ -69,7 +69,7 @@ public final class FightSummary extends HudModule {
                         "Reg", Theme.pct(r.regOk, r.regOk + r.regFail)}};
     }
 
-    /** "+21 RR" (or "Placement 3/5", "Placed LT3") for the fight's kit, or "". */
+    /** "+21 RR" (or "Placement 3/10", "Placed LT3") for the fight's kit, or "". */
     private static String rrText(FightRecord r, boolean preview) {
         if (preview) return "+21 RR";
         try {

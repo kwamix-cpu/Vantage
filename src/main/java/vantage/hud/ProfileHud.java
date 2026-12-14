@@ -191,7 +191,7 @@ public final class ProfileHud extends HudModule {
     private int measure(Font f, Data dd) {
         int cols = twoColumns() ? 2 : 1;
         int skillsW = PAD * 2 + cols * colW(f) + (cols - 1) * 10;
-        int topW = PAD * 2 + 24 + 6 + Math.max(Theme.width(f, head(dd) + " Placements 5/5  +30"), Theme.width(f, "300 fights · Skill HT1"));
+        int topW = PAD * 2 + 24 + 6 + Math.max(Theme.width(f, head(dd) + " Placements 10/10  +30"), Theme.width(f, "300 fights · Skill HT1"));
         int bestW = skills.i() == 1 ? PAD * 2 + Theme.width(f, "Weakest ") + nameW(f) + 6 + Theme.width(f, "HT1") : 0;
         int totalsW = 0;
         if (totals.on()) {
