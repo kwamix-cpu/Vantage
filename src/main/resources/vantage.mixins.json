@@ -8,6 +8,7 @@
     "HitboxColorMixin",
     "LivingNametagMixin",
     "NametagMixin",
+    "RoleBadgeMixin",
     "OverlayTextureAccessor",
     "ScoreboardMixin",
     "TimeMixin",

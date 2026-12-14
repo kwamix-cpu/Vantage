@@ -1,0 +1,129 @@
+package vantage.badge;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import vantage.Vantage;
+import vantage.config.Prefs;
+
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * The Vantage logo next to a player's nametag, coloured by their role. Roles are handed out by in-game name in
+ * roles.json on the main branch of the Vantage repo, so only whoever controls the repo can give anyone a colour.
+ * You always see your own badge (grey unless you're listed); anyone listed shows their colour to every Vantage user.
+ */
+public final class Roles {
+    private Roles() {}
+
+    /** Every role, highest first. Colours are the text colours the white logo is tinted with. */
+    public enum Role {
+        OWNER("owner", 0xAA0000),     // dark red
+        MANAGER("manager", 0xAA55FF), // purple
+        DEV("dev", 0x55AAFF),         // light blue
+        ADMIN("admin", 0xFF5555),     // light red
+        MOD("mod", 0x55FF55),         // green
+        CREATOR("creator", 0xFFFF55), // yellow: famous players and content creators
+        MEMBER("member", 0xAAAAAA);   // grey: everyone else on Vantage
+
+        public final String key;
+        public final int color;
+
+        Role(String key, int color) {
+            this.key = key;
+            this.color = color;
+        }
+    }
+
+    public static final String URL = "https://raw.githubusercontent.com/kwamix-cpu/vantage/main/roles.json";
+    private static final FontDescription FONT = new FontDescription.Resource(Identifier.fromNamespaceAndPath("vantage", "badge"));
+    private static final String GLYPH = "";
+
+    /** Lower-case in-game name to role. Swapped whole, so the render thread never sees half a list. */
+    private static volatile Map<String, Role> byName = Map.of();
+
+    public static void init() {
+        byName = parse(bundled());
+        ScheduledExecutorService ex = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "Vantage roles");
+            t.setDaemon(true);
+            return t;
+        });
+        ex.scheduleWithFixedDelay(Roles::fetch, 0, 10, TimeUnit.MINUTES);
+    }
+
+    /** The role a player shows, or null for no badge. */
+    public static Role roleOf(Player p) {
+        Role r = byName.get(p.getName().getString().toLowerCase(Locale.ROOT));
+        if (r != null) return r;
+        Minecraft mc = Minecraft.getInstance();
+        return mc.player != null && p.getUUID().equals(mc.player.getUUID()) ? Role.MEMBER : null;
+    }
+
+    /** The nametag with the logo in front, or the nametag as it was. */
+    public static Component decorate(Entity e, Component name) {
+        if (name == null || !(e instanceof Player p) || !Prefs.Tweaks.ROLE_BADGES.on()) return name;
+        Role r = roleOf(p);
+        if (r == null) return name;
+        MutableComponent badge = Component.literal(GLYPH).withStyle(Style.EMPTY.withFont(FONT).withColor(r.color));
+        return Component.empty().append(badge).append(" ").append(name);
+    }
+
+    private static void fetch() {
+        try {
+            HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+            HttpRequest req = HttpRequest.newBuilder(URI.create(URL)).timeout(Duration.ofSeconds(15))
+                    .header("User-Agent", "Vantage").GET().build();
+            HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() == 200) byName = parse(JsonParser.parseString(res.body()));
+        } catch (Throwable t) {
+            Vantage.LOG.debug("couldn't fetch Vantage roles, keeping the last list", t);
+        }
+    }
+
+    private static JsonElement bundled() {
+        try (InputStream in = Roles.class.getResourceAsStream("/assets/vantage/roles.json")) {
+            if (in != null) return JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+        } catch (Throwable t) {
+            Vantage.LOG.debug("couldn't read the bundled roles", t);
+        }
+        return new JsonObject();
+    }
+
+    /** { "owner": ["Name"], "dev": [...], ... }. A name in two lists keeps the higher role. */
+    static Map<String, Role> parse(JsonElement json) {
+        Map<String, Role> out = new HashMap<>();
+        if (json == null || !json.isJsonObject()) return out;
+        JsonObject o = json.getAsJsonObject();
+        Role[] all = Role.values();
+        for (int i = all.length - 1; i >= 0; i--) {
+            JsonElement list = o.get(all[i].key);
+            if (list == null || !list.isJsonArray()) continue;
+            for (JsonElement n : list.getAsJsonArray()) {
+                if (n.isJsonPrimitive()) out.put(n.getAsString().trim().toLowerCase(Locale.ROOT), all[i]);
+            }
+        }
+        return Map.copyOf(out);
+    }
+}
