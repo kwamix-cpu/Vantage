@@ -10,15 +10,22 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.Connection;
 
 /**
- * "Optimizer" (called BetterHitReg before 1.3). Since 1.3.4-beta.5 it is read-only: it never changes the
- * socket to the server (no TCP_NODELAY writes, no IP traffic-class marking) and never touches any packet.
- * It only reads whether Nagle's algorithm is off on the live game connection, as vanilla sets it, and
- * shows that in the menu. Movement and knockback are left entirely to vanilla.
+ * "Optimizer" (called BetterHitReg before 1.3): keeps Nagle's algorithm off (TCP_NODELAY on) on the socket to the server you play on,
+ * so small packets such as attacks leave the moment the game sends them.
+ *
+ * Vanilla already asks for TCP_NODELAY when it opens a connection, but only best effort (a failure is
+ * ignored), and a proxy mod or another network mod can change the socket afterwards. Vantage sets it when
+ * the connection opens and then checks the live game connection once a second, turning it back on if
+ * anything turned it off. The status shown in the menu is read from that live socket, not remembered.
+ *
+ * TCP_NODELAY only affects packets you send (your attacks). Vantage never touches incoming packets, your
+ * movement or knockback; since 1.3.4-beta.6 it also no longer marks packets as low-delay traffic (IP TOS).
  */
 public final class BetterHitReg {
     private static volatile String status = "Not connected";
     private static volatile int color = Theme.DIM;
     private static int ticks;
+    private static int lastPref = -1;
 
     private BetterHitReg() {}
 
@@ -31,43 +38,81 @@ public final class BetterHitReg {
 
     public static int color() { return color; }
 
-    /** Client tick: once a second, read the live game connection's setting. */
-    public static void tick(Minecraft mc) {
-        if (++ticks < 20) return;
-        ticks = 0;
+    /** A connection just opened (game connection, server-list ping, or a LAN guest on your world). */
+    public static void onChannelActive(Channel channel) {
+        if (!Prefs.HitReg.TCP_NODELAY.on()) return;
         try {
-            check(mc);
-        } catch (Throwable t) {
-            set("Check failed: " + t.getClass().getSimpleName(), Theme.BAD);
-            vantage.Vantage.LOG.debug("Optimizer check failed", t);
+            if (channel.config() instanceof SocketChannelConfig socket) {
+                if (!socket.isTcpNoDelay()) socket.setTcpNoDelay(true);
+            }
+        } catch (Exception e) {
+            vantage.Vantage.LOG.warn("Could not set TCP_NODELAY", e);
         }
     }
 
-    private static void check(Minecraft mc) {
+    /** Client tick: once a second (and right after the setting changes), check the live game connection. */
+    public static void tick(Minecraft mc) {
+        int pref = Prefs.HitReg.TCP_NODELAY.on() ? 1 : 0;
+        if (++ticks < 20 && pref == lastPref) return;
+        ticks = 0;
+        lastPref = pref;
+        try {
+            check(mc, pref == 1);
+        } catch (Throwable t) {
+            set("Check failed: " + t.getClass().getSimpleName(), Theme.BAD);
+            vantage.Vantage.LOG.debug("Optimizer failed", t);
+        }
+    }
+
+    private static void check(Minecraft mc, boolean wanted) {
         ClientPacketListener listener = mc.getConnection();
         Connection connection = listener == null ? null : listener.getConnection();
         Channel channel = connection instanceof ChannelHolder h ? h.vantage$channel() : null;
         if (channel == null || !channel.isOpen()) {
-            set("Not connected", Theme.DIM);
+            set(wanted ? "Not connected" : "Off", Theme.DIM);
             return;
         }
         if (!(channel.config() instanceof SocketChannelConfig socket)) {
             set("Not needed in singleplayer", Theme.DIM);
             return;
         }
-        // reading the option is a system call: do it on the connection's own network thread
-        try {
-            channel.eventLoop().execute(() -> {
-                try {
-                    if (!channel.isOpen()) return;
-                    if (socket.isTcpNoDelay()) set("On: vanilla sends hits instantly", Theme.GOOD);
-                    else set("Nagle is on for this connection (another mod or proxy)", Theme.WARN);
-                } catch (Throwable t) {
-                    set("Check failed: " + t.getClass().getSimpleName(), Theme.BAD);
-                }
-            });
-        } catch (java.util.concurrent.RejectedExecutionException closing) {
-            // the connection is shutting down; the next check sees it closed
+        // Reading and setting the option are system calls on the socket: do them on the connection's own
+        // network thread, so the game thread never waits on them. The status is volatile for this reason.
+        if (!channel.eventLoop().inEventLoop()) {
+            try {
+                channel.eventLoop().execute(() -> {
+                    try {
+                        if (channel.isOpen()) checkSocket(socket, wanted);
+                    } catch (Throwable t) {
+                        set("Check failed: " + t.getClass().getSimpleName(), Theme.BAD);
+                        vantage.Vantage.LOG.debug("Optimizer failed", t);
+                    }
+                });
+                return;
+            } catch (java.util.concurrent.RejectedExecutionException closing) {
+                return;   // the connection is shutting down; the next check sees it closed
+            }
+        }
+        checkSocket(socket, wanted);
+    }
+
+    private static void checkSocket(SocketChannelConfig socket, boolean wanted) {
+        boolean noDelay = socket.isTcpNoDelay();
+        boolean fixed = false;
+        if (wanted && !noDelay) {
+            socket.setTcpNoDelay(true);
+            noDelay = socket.isTcpNoDelay();
+            fixed = noDelay;
+            if (fixed) vantage.Vantage.LOG.info("Optimizer: TCP_NODELAY was off on the game connection; turned it back on");
+        }
+
+        if (!noDelay) {
+            set(wanted ? "Could not turn Nagle off on this connection" : "Off: Nagle is on for this connection",
+                    wanted ? Theme.BAD : Theme.WARN);
+        } else if (!wanted) {
+            set("Off (the game still keeps Nagle off)", Theme.DIM);
+        } else {
+            set(fixed ? "On (Vantage turned it back on)" : "On: hits are sent instantly", Theme.GOOD);
         }
     }
 

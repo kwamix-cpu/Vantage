@@ -2,6 +2,7 @@ package vantage.ui.pages;
 
 import vantage.combat.BetterHitReg;
 import vantage.combat.HitReg;
+import vantage.config.Prefs;
 import vantage.data.FightRecord;
 import vantage.data.Store;
 import vantage.ui.Layout;
@@ -10,13 +11,13 @@ import vantage.ui.Page;
 import vantage.ui.Theme;
 import vantage.ui.Widgets;
 
-/** Optimizer (BetterHitReg before 1.3): shows vanilla's TCP_NODELAY status (read-only), and how many of them the server accepted. */
+/** Optimizer (BetterHitReg before 1.3): keeps vanilla's TCP_NODELAY on, and shows how many of them the server accepted. */
 public final class HitRegPage extends Page {
     @Override public String title() { return "Optimizer"; }
 
     @Override public Theme.Icon icon() { return Theme.Icon.BOLT; }
 
-    @Override public String subtitle() { return "Shows your connection status and which hits registered"; }
+    @Override public String subtitle() { return "Keeps vanilla's network setting on, and shows which hits registered"; }
 
     private static String[] session() {
         int judged = HitReg.sOk + HitReg.sFail;
@@ -47,15 +48,17 @@ public final class HitRegPage extends Page {
         Layout[] c = l.columns();
         Layout a = c[0], b = c[1];
         a.card("Connection");
-        a.add(new Widgets.InfoRow("Status", "Whether Nagle is off on your connection (read only)", BetterHitReg::status,
+        a.add(Widgets.option(Prefs.HitReg.TCP_NODELAY));
+        a.add(new Widgets.InfoRow("Status", "Whether it is active on your current connection", BetterHitReg::status,
                 BetterHitReg::color));
         a.add(new Widgets.InfoRow("Hit timing", "How your hits are being confirmed on this server",
                 () -> HitReg.precise() ? "Exact, to the ms" : "By hurt animation",
                 () -> HitReg.precise() ? Theme.GOOD : Theme.LABEL));
         a.add(new Widgets.Note(() -> "What it does: vanilla Minecraft already turns Nagle's algorithm off (TCP_NODELAY) on "
-                + "your connection, so small packets like attacks aren't held back. Vantage only reads that setting and shows it "
-                + "here. It never changes your socket, your packets, your movement or your knockback: velocity from hits is "
-                + "applied by the game exactly as the server sends it."));
+                + "your connection, so small packets like attacks aren't held back to be bundled. It only tries once, though, "
+                + "and a proxy or network mod can turn it back on. The Optimizer looks at your own socket every second and puts "
+                + "vanilla's setting back if it changed. It only affects the packets you send (your hits): incoming "
+                + "packets, your movement and your knockback are left exactly as vanilla handles them."));
         a.end();
 
         a.card("Is it fair? Can it flag an anticheat?");
@@ -69,7 +72,7 @@ public final class HitRegPage extends Page {
         a.add(new Widgets.Note(() -> "The registration stats below only read what the server already sent (its damage "
                 + "events, or the opponent's hurt animation) and never send anything."));
         a.add(new Widgets.Note(() -> "Server rules still come first: some servers ban client mods by name or only allow "
-                + "approved ones. If a server you play on is strict, check its allowed-mods list. The stats "
+                + "approved ones. If a server you play on is strict, check its allowed-mods list, or switch this off. The stats "
                 + "and replays keep working without it."));
         a.end();
 

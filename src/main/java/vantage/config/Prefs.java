@@ -183,7 +183,7 @@ public final class Prefs {
 
     public static final class HitReg {
         public static final BoolOption TCP_NODELAY = new BoolOption("hitreg.tcpNoDelay", "Optimizer",
-                "Unused since 1.3.4-beta.5: the Optimizer only reads the connection and never changes it.", true);
+                "Keeps vanilla's TCP_NODELAY setting on your own connection if something turns it off. Changes nothing the server sees.", true);
     }
 
     public static final class Opponents {
