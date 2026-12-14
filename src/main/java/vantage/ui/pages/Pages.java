@@ -7,13 +7,11 @@ import java.util.List;
 /** The sidebar, top to bottom, in groups. */
 public final class Pages {
     // the HUD
-    /** The HUD elements as cards (the same ones Edit layout moves). */
+    /** The HUD elements, the crosshair and the game tweaks as cards (1.3.4-beta.13). Crosshair opens from its card. */
     public static final Page HUD = new ModsPage();
     public static final Page CROSSHAIR = new CrosshairPage();
     // while you play
-    public static final Page COMBAT = new CombatPage();
     public static final Page COACH = new CoachPage();
-    public static final Page TWEAKS = new TweaksPage();
     // after the fight
     public static final Page OVERVIEW = new OverviewPage();
     public static final Page PROFILE = new ProfilePage();
@@ -24,11 +22,11 @@ public final class Pages {
 
     /** The sidebar section label shown above the page that starts each group. */
     private static final java.util.Map<Page, String> GROUP_LABELS = java.util.Map.of(
-            HUD, "HUD", COMBAT, "PLAY", OVERVIEW, "STATS", SETTINGS, "CLIENT");
+            HUD, "HUD", COACH, "PLAY", OVERVIEW, "STATS", SETTINGS, "CLIENT");
 
     private Pages() {}
 
-    public static List<Page> main() { return List.of(HUD, CROSSHAIR, COMBAT, COACH, TWEAKS, OVERVIEW, PROFILE, FIGHT_LOGS, SETTINGS); }
+    public static List<Page> main() { return List.of(HUD, COACH, OVERVIEW, PROFILE, FIGHT_LOGS, SETTINGS); }
 
     public static boolean startsGroup(Page p) { return GROUP_LABELS.containsKey(p); }
 

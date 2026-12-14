@@ -3,6 +3,7 @@ package vantage.ui.pages;
 import net.minecraft.client.gui.Font;
 import vantage.config.BoolOption;
 import vantage.config.Option;
+import vantage.config.Prefs;
 import vantage.hud.Hud;
 import vantage.hud.HudModule;
 import vantage.ui.Layout;
@@ -45,8 +46,8 @@ public final class ModsPage extends Page {
         }
     }
 
-    static final String COMBAT = "Combat", COACHING = "Coaching", INFO = "Info";
-    static final String[] CATS = {COMBAT, COACHING, INFO};
+    static final String COMBAT = "Combat", COACHING = "Coaching", INFO = "Info", GAME = "Game";
+    static final String[] CATS = {COMBAT, COACHING, INFO, GAME};
 
     private static List<Mod> mods;
 
@@ -57,6 +58,22 @@ public final class ModsPage extends Page {
         List<HudModule> coaching = List.of(Hud.COACH, Hud.HITMAP, Hud.AIMANGLE, Hud.PROFILE);
         List<Mod> m = new ArrayList<>();
         for (HudModule h : Hud.MODULES) m.add(hud(h, combat.contains(h) ? COMBAT : coaching.contains(h) ? COACHING : INFO));
+        // 1.3.4-beta.13: what changes how the game looks, each with its own card (the Tweaks page before)
+        m.add(game("Crosshair", "Your own crosshair, coloured by what you aim at", Theme.Icon.CROSSHAIR, Prefs.Crosshair.ENABLED, () -> Pages.CROSSHAIR));
+        m.add(game("Nametags", "Your own nametag in F5, or hide them all", Theme.Icon.PEOPLE, null,
+                () -> new OptionsPage("Nametags", Theme.Icon.PEOPLE, null, Prefs.Tweaks.OWN_NAMETAG, Prefs.Tweaks.HIDE_NAMETAGS)));
+        m.add(game("Time & Weather", "The time and weather only you see", Theme.Icon.SUN, Prefs.Tweaks.TIME,
+                () -> new OptionsPage("Time & Weather", Theme.Icon.SUN, "only you see it", Prefs.Tweaks.TIME, Prefs.Tweaks.TIME_OF_DAY,
+                        Prefs.Tweaks.REAL_TIME, Prefs.Tweaks.WEATHER, Prefs.Tweaks.WEATHER_STRENGTH)));
+        m.add(game("Hitboxes", "Colours for F3 + B hitboxes", Theme.Icon.HUD, Prefs.Tweaks.HITBOX,
+                () -> new OptionsPage("Hitboxes", Theme.Icon.HUD, "turn them on with F3 + B", Prefs.Tweaks.HITBOX, Prefs.Tweaks.HITBOX_COLOR,
+                        Prefs.Tweaks.HITBOX_TARGET, Prefs.Tweaks.HITBOX_HURT, Prefs.Tweaks.HITBOX_EYES)));
+        m.add(game("Chat", "Repeated messages stack into one line", Theme.Icon.LIST, Prefs.Tweaks.STACK_CHAT,
+                () -> new OptionsPage("Chat", Theme.Icon.LIST, null, Prefs.Tweaks.STACK_CHAT)));
+        m.add(game("Scoreboard", "Hide the red numbers on the sidebar", Theme.Icon.LIST, Prefs.Tweaks.HIDE_SCORES,
+                () -> new OptionsPage("Scoreboard", Theme.Icon.LIST, null, Prefs.Tweaks.HIDE_SCORES)));
+        m.add(game("Damage tint", "The flash when something takes damage", Theme.Icon.POTION, Prefs.Tweaks.TINT,
+                () -> new OptionsPage("Damage tint", Theme.Icon.POTION, null, Prefs.Tweaks.TINT, Prefs.Tweaks.TINT_COLOR, Prefs.Tweaks.TINT_OPACITY)));
         mods = m;
         return m;
     }
@@ -67,9 +84,13 @@ public final class ModsPage extends Page {
         return new Mod(h.name, h.description, cat, h.icon(), h.enabled, h, () -> new ModulePage(h), o, null);
     }
 
+    private static Mod game(String name, String desc, Theme.Icon icon, BoolOption on, Supplier<Page> page) {
+        return new Mod(name, desc, GAME, icon, on, null, page, List.of(), null);
+    }
+
     public static int enabledCount() {
         int n = 0;
-        for (Mod m : mods()) if (m.on.on()) n++;
+        for (Mod m : mods()) if (m.on != null && m.on.on()) n++;
         return n;
     }
 
@@ -104,7 +125,7 @@ public final class ModsPage extends Page {
 
     private static boolean shows(Mod m) {
         if (tab == 0) return true;
-        if (tab == 1) return m.on.on();
+        if (tab == 1) return m.on != null && m.on.on();
         return m.cat.equals(CATS[Math.min(CATS.length - 1, tab - 2)]);
     }
 
@@ -195,7 +216,7 @@ public final class ModsPage extends Page {
             super(58);
             this.m = m;
             this.s = s;
-            this.anim = ANIM.getOrDefault(m, m.on.on() ? 1f : 0f);
+            this.anim = ANIM.getOrDefault(m, m.on != null && m.on.on() ? 1f : 0f);
         }
 
         int switchX() { return x + w - 12 - 24; }
@@ -209,7 +230,7 @@ public final class ModsPage extends Page {
         boolean overOptions(Ctx c) { return Theme.inside(c.mx, c.my, optX(), optY(), 58, 14); }
 
         @Override public void render(Ctx c) {
-            boolean on = m.on.on(), hot = over(c);
+            boolean on = m.on == null || m.on.on(), hot = over(c);
             anim += ((on ? 1 : 0) - anim) * Math.min(1, c.dt * 14);
             ANIM.put(m, anim);
             Theme.frame(c.g, x, y, w, h, hot ? Theme.ROW_HOVER : Theme.ROW, hot ? Theme.BORDER_HOT : Theme.BORDER);
@@ -217,8 +238,8 @@ public final class ModsPage extends Page {
             // icon in a tinted square, the name, the switch; Options under them
             Theme.box(c.g, x + 10, y + 9, 18, 18, on ? Theme.alpha(Theme.accent(), 0x38) : 0x24FFFFFF);
             Theme.icon(c.g, m.icon, x + 15, y + 14, on ? Theme.accentSoft() : Theme.DIM);
-            Theme.text(c.g, c.font, Theme.fit(c.font, m.name, switchX() - 8 - (x + 36)), x + 36, y + 14, on ? Theme.TEXT : Theme.LABEL);
-            Widgets.switchKnob(c.g, switchX(), y + 12, anim, true);
+            Theme.text(c.g, c.font, Theme.fit(c.font, m.name, (m.on != null ? switchX() - 8 : x + w - 10) - (x + 36)), x + 36, y + 14, on ? Theme.TEXT : Theme.LABEL);
+            if (m.on != null) Widgets.switchKnob(c.g, switchX(), y + 12, anim, true);
             boolean oh = overOptions(c);
             Theme.frame(c.g, optX(), optY(), 58, 14, oh ? Theme.ROW_HOVER : Theme.CONTROL, oh ? Theme.BORDER_HOT : Theme.BORDER);
             Theme.icon(c.g, Theme.Icon.GEAR, optX() + 5, optY() + 3, oh ? Theme.accentSoft() : Theme.LABEL);
@@ -228,13 +249,13 @@ public final class ModsPage extends Page {
         @Override public boolean click(Ctx c, int b) {
             if (b != 0) return false;
             clickSound();
-            if (overSwitch(c)) { m.on.toggle(); s.requestRebuild(); return true; }
+            if (m.on != null && overSwitch(c)) { m.on.toggle(); s.requestRebuild(); return true; }
             s.open(m.page.get());
             return true;
         }
 
         @Override public String tooltip(Ctx c) {
-            if (overSwitch(c)) return (m.on.on() ? "Click to turn off " : "Click to turn on ") + m.name.toLowerCase();
+            if (m.on != null && overSwitch(c)) return (m.on.on() ? "Click to turn off " : "Click to turn on ") + m.name.toLowerCase();
             return m.desc;
         }
     }
