@@ -28,7 +28,7 @@ abstract class InfoLine extends HudModule {
 
     @Override public int width(Font f) {
         String l = label();
-        return (l.isEmpty() ? 0 : Theme.width(f, l) + 4) + Theme.width(f, template()) + 10;
+        return (l.isEmpty() ? 0 : Theme.width(f, l.toUpperCase(java.util.Locale.ROOT)) + 5) + Theme.width(f, template()) + 12;
     }
 
     @Override public int height(Font f) { return 14; }
@@ -50,12 +50,12 @@ abstract class InfoLine extends HudModule {
     }
 
     @Override public void draw(Gfx g, Font f, boolean p) {
-        String l = label(), v = shown(p);
+        String l = label().toUpperCase(java.util.Locale.ROOT), v = shown(p);
         if (v == null) v = "-";
-        int lw = l.isEmpty() ? 0 : Theme.width(f, l) + 4;
-        int w = Math.max(width(f), lw + Theme.width(f, v) + 10);
+        int lw = l.isEmpty() ? 0 : Theme.width(f, l) + 5;
+        int w = Math.max(width(f), lw + Theme.width(f, v) + 12);
         panel(g, w, 14, false);
-        if (!l.isEmpty()) text(g, f, l, 5, 3, Theme.LABEL);
-        text(g, f, v, 5 + lw, 3, highlight());
+        if (!l.isEmpty()) text(g, f, l, 7, 3, Theme.DIM);
+        text(g, f, v, 7 + lw, 3, highlight());
     }
 }

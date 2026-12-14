@@ -207,7 +207,7 @@ public final class CoachPage extends Page {
 
     /**
      * Fight Logs' Replays tab: every fight with a 3D recording, newest first, each opening the replay viewer
-     * (the fight in 3D with your metrics, the rounds against that player and the coach's insights).
+     * (the fight in 3D, your stats and the coach's insights).
      */
     static void replays(MenuScreen s, Layout root) {
         Layout[] c = cols(root, 2);
@@ -229,11 +229,9 @@ public final class CoachPage extends Page {
 
         l = c[1];
         l.card("The replay viewer", "one place for your replays");
-        l.add(new Bullet("3D Replay: the fight plays in the world with the distance between you, health, and a timeline with the hits, combos, low health, ghost hits and the kill marked."));
-        l.add(new Bullet("Left: every round against that player in a row, with the result, hits, health left and a map of how you both moved. Click one to watch it. Under it, a read of the opponent: strafing, aggression, resets, crits and reach."));
-        l.add(new Bullet("Right: aim tracking over the fight, clicks per second, hit registration, your reach spread, w-tap timing and jump resets, and what the coach noticed up to that moment."));
-        l.add(new Bullet("Tabs along the top: Combat Metrics adds more numbers, Movement Tracks shows the whole path from above with the distance over time, and Coach Insights talks you through every tip, mistake and good play."));
-        l.add(new Bullet("On Coach Insights it pauses on key mistakes so you can look around (P carries on). J and L jump between moments, M turns pausing on or off, ? shows every key."));
+        l.add(new Bullet("Replay: just the fight in 3D, with both players' health, the distance between you and a timeline with your hits and the coach's key moments marked."));
+        l.add(new Bullet("Stats: aim tracking, clicks per second, hit registration, your reach spread, w-tap timing and jump resets, in a panel on the right."));
+        l.add(new Bullet("Coach: talks you through every tip, mistake and good play, and pauses on key mistakes so you can look around (P carries on). J and L jump between moments, M turns pausing on or off, ? shows every key."));
         l.add(Widgets.option(Prefs.Coach.REPLAY_PAUSE));
         l.add(new Widgets.ActionRow("Replay settings", "Recording, camera, distance line, MP4 videos", "Open", false, () -> s.open(Pages.REPLAY)));
         l.end();

@@ -275,12 +275,19 @@ final class ReplayOverlay {
     private static void reachLines(Gfx g, Font font, View v, Replay3D r) {
         FightRecord rec = r.rec;
         if (rec.et == null || rec.ek == null) return;
+        // only the newest hit each way, so the fight never fills up with old lines and numbers (1.3.4-beta.10)
+        int lastYou = -1, lastThem = -1;
         for (int i = 0; i < rec.et.length; i++) {
             double age = r.playhead - rec.et[i];
             if (age < 0) break;
             if (age > LINE_MS) continue;
+            if (rec.ek[i] == 0) lastYou = i;
+            else if (rec.ek[i] == 1) lastThem = i;
+        }
+        for (int i : new int[]{lastYou, lastThem}) {
+            if (i < 0) continue;
+            double age = r.playhead - rec.et[i];
             int k = rec.ek[i];
-            if (k != 0 && k != 1) continue;
             boolean youHit = k == 0;
             int bits = rec.eq != null ? rec.eq[i] : 0;
             double reach = rec.er != null ? rec.er[i] : 0;

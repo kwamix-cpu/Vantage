@@ -70,6 +70,7 @@ public class HudEditorScreen extends VScreen {
             if (guideY >= 0) g.fill(0, guideY, width, guideY + 1, Theme.fade(Theme.accent(), 0.7f));
         }
 
+        Hud.stack(font, width, height, true);
         HudModule hover = moduleAt(mx, my);
         for (HudModule m : Hud.MODULES) {
             HudModule.Box b = box(m);

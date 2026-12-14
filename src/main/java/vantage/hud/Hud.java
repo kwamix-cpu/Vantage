@@ -65,10 +65,33 @@ public final class Hud {
     }
 
     private static void renderModules(Gfx g, Font font, int sw, int sh) {
+        stack(font, sw, sh, false);
         for (HudModule m : MODULES) {
             if (!m.enabled.on() || !m.active()) continue;
             if (m == PANEL && !Prefs.Combat.hud()) continue;
             m.render(g, font, sw, sh, false);
+        }
+    }
+
+    /** The gap between elements stacked in a corner. */
+    private static final int STACK_GAP = 3;
+
+    /**
+     * Stacks every element still in its starting corner into a tidy column there, top corners downward and
+     * bottom corners upward, in a fixed order (the watermark first). editor: lay out every shown element,
+     * not only those active right now, so the editor shows where each will go.
+     */
+    public static void stack(Font f, int sw, int sh, boolean editor) {
+        int[] run = {6, 0, 6, 0, 0, 0, -6, 0, -6};
+        for (int i = -1; i < MODULES.size(); i++) {
+            HudModule m = i < 0 ? WATERMARK : MODULES.get(i);
+            if (i >= 0 && m == WATERMARK) continue;
+            m.stackY = Integer.MIN_VALUE;
+            if (!m.enabled.on() || !m.autoPlaced()) continue;
+            if (!editor && (!m.active() || (m == PANEL && !Prefs.Combat.hud()))) continue;
+            int a = m.anchor.i(), h = Math.max(1, Math.round(m.height(f) * m.scaleF()));
+            if (a < 3) { m.stackY = run[a]; run[a] += h + STACK_GAP; }
+            else { m.stackY = run[a]; run[a] -= h + STACK_GAP; }
         }
     }
 

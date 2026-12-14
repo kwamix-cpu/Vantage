@@ -17,20 +17,16 @@ import vantage.compat.Mc;
 import vantage.compat.VScreen;
 
 /**
- * Vantage's menu: a sidebar of pages on the left, the open page on the right. Pages scroll and are
- * clipped to their area; sub-pages (a module's settings) open with a back button.
+ * Vantage's menu (1.3.4-beta.10): a header with the name, search and you; under it a rail of every page
+ * as an icon tab; then the open page; and a slim footer with the HUD layout buttons. Pages scroll and
+ * are clipped to their area; sub-pages (a module's settings) open with a back button.
  */
 public class MenuScreen extends VScreen {
-    private static final int SIDE_W = 140, FOOT_H = 18;
-    /**
-     * Like the replay viewer (1.3.4-beta.9): three floating panels, the top bar (TOP_H tall), the sidebar and
-     * the page, GAP apart. The page's title sits at the top of its panel; HEAD_H is where its content starts.
-     */
-    private static final int TOP_H = 32, GAP = 6, PANEL_Y = TOP_H + GAP, HEAD_H = PANEL_Y + 30;
-    /** Sidebar layout: where the first entry starts, a section label's height, and an entry's height and step. */
-    private static final int NAV_TOP = PANEL_Y + 3, LABEL_H = 14, ITEM_H = 18, ITEM_STEP = 20;
-    /** The top bar: search box, player card, connection pill and close button, all this tall. */
-    private static final int BAR_Y = 6, BAR_H = 20;
+    /** Header bar, then GAP, then the page rail, then GAP, then the page panel; FOOT_H is the footer under it. */
+    private static final int TOP_H = 30, GAP = 4, RAIL_Y = TOP_H + GAP, RAIL_H = 36, PANEL_Y = RAIL_Y + RAIL_H + GAP,
+            HEAD_H = PANEL_Y + 28, FOOT_H = 26;
+    /** The header's controls: search box, player card, connection pill and close button, all this tall. */
+    private static final int BAR_Y = 5, BAR_H = 20;
 
     private final List<Page> pages = Pages.main();
     private Page root;                          // the sidebar page that's open
@@ -178,14 +174,13 @@ public class MenuScreen extends VScreen {
     private void fitWindow() {
         Page p = current();
         ww = Math.min(p.preferredWidth(), vw - 12);
-        // tall enough for every sidebar entry above the layout buttons, when the screen has the room
-        wh = Math.min(Math.max(p.preferredHeight(), NAV_TOP + navNeed(ITEM_STEP, LABEL_H) + NAV_FOOT), vh - 12);
+        wh = Math.min(p.preferredHeight() + 40, vh - 12);
         wx = (vw - ww) / 2;
         wy = (vh - wh) / 2;
-        cx = wx + SIDE_W + GAP + 10;
-        cw = ww - SIDE_W - GAP - 20;
+        cx = wx + 10;
+        cw = ww - 20;
         cy = wy + HEAD_H;
-        ch = wh - HEAD_H - FOOT_H;
+        ch = wh - HEAD_H - FOOT_H - 4;
     }
 
     private void rebuild() {
@@ -262,13 +257,14 @@ public class MenuScreen extends VScreen {
         scroll += (scrollTarget - scroll) * (Prefs.Appearance.ANIMATIONS.on() ? Math.min(1, dt * 18) : 1);
         if (Math.abs(scrollTarget - scroll) < 0.5) scroll = scrollTarget;
 
-        // three panels, like the replay viewer: the top bar, the sidebar a shade darker, and the page
+        // four stacked panels: header, page rail, page, footer
         panel(g, wx, wy, ww, TOP_H, Theme.SIDEBAR);
-        Theme.boxPart(g, wx, wy, ww, TOP_H, Theme.alpha(Theme.accent(), 0x90), wx + 8, wy + TOP_H - 1, wx + Math.min(ww / 3, 220), wy + TOP_H);
-        panel(g, wx, wy + PANEL_Y, SIDE_W, wh - PANEL_Y, Theme.SIDEBAR);
-        panel(g, wx + SIDE_W + GAP, wy + PANEL_Y, ww - SIDE_W - GAP, wh - PANEL_Y, Theme.BG);
-        drawSidebar(g, mx, my);
+        panel(g, wx, wy + RAIL_Y, ww, RAIL_H, Theme.SIDEBAR);
+        panel(g, wx, wy + PANEL_Y, ww, wh - PANEL_Y - FOOT_H, Theme.BG);
+        panel(g, wx, wy + wh - FOOT_H + GAP, ww, FOOT_H - GAP, Theme.SIDEBAR);
+        drawRail(g, mx, my);
         drawHeader(g, mx, my);
+        drawFooter(g, mx, my);
 
         // page, clipped to its area and scrolled
         int off = (int) Math.round(scroll);
@@ -294,20 +290,12 @@ public class MenuScreen extends VScreen {
             Theme.pill(g, cx + cw - 3, barY, 3, barH, Theme.accent());
         }
 
-        // footer
-        String hint = "by KwamiX \u00b7 Insert or /vantage";
-        Theme.right(g, font, hint, wx + ww - 12, wy + wh - 13, Theme.DIM);
-        if (toast != null && System.currentTimeMillis() - toastAt < 5000) {
-            String t = Theme.fit(font, toast, ww - SIDE_W - 120);
-            Theme.box(g, cx - 2, wy + wh - 16, Theme.width(font, t) + 10, 13, Theme.ROW);
-            Theme.text(g, font, t, cx + 3, wy + wh - 13, Theme.WARN);
-        }
-
         // popover and tooltip on top
         if (popover != null) {
             setCtx(g, mx, my, dt);
             popover.render(ctx);
         }
+        if (tip == null) tip = railTip;
         if (tip != null && popover == null) drawTooltip(g, tip, mx, my);
     }
 
@@ -320,93 +308,100 @@ public class MenuScreen extends VScreen {
     /** The panels' border: the replay viewer's blue-grey. */
     private static final int PANEL_BORDER = 0x2E9FB8D0;
 
-    /** Room kept under the sidebar entries for the Edit layout and Reset layout buttons. */
-    private static final int NAV_FOOT = 50;
+    // ------------------------------------------------------------------ page rail
 
-    private int navNeed(int step, int label) {
-        int labels = 0;
-        for (Page p : pages) if (Pages.groupLabel(p) != null) labels++;
-        return pages.size() * step + labels * label;
-    }
+    /** Each page's tab on the rail: x and width, worked out for the window's width. */
+    private int[] railX = new int[0], railW = new int[0];
+    private boolean railIcons;   // too narrow for labels: icons only, the name as a tooltip
 
-    /** How far the sidebar is scrolled, when its entries don't all fit above the layout buttons. */
-    private int navScroll;
-
-    private int navTop() { return wy + PANEL_Y + 2; }
-
-    private int navBottom() { return wy + wh - NAV_FOOT + 2; }
-
-    private int navMaxScroll() { return Math.max(0, NAV_TOP + navNeed(ITEM_STEP, LABEL_H) - (wh - NAV_FOOT)); }
-
-    private int[] navYs = new int[0];
-
-    /** The y of each sidebar entry, in page order, with room for the section labels. */
-    private int[] navYs() {
-        navScroll = Math.max(0, Math.min(navMaxScroll(), navScroll));
-        int[] ys = navYs.length == pages.size() ? navYs : (navYs = new int[pages.size()]);
-        int y = wy + NAV_TOP - navScroll;
-        for (int i = 0; i < pages.size(); i++) {
-            if (Pages.groupLabel(pages.get(i)) != null) y += LABEL_H;
-            ys[i] = y;
-            y += ITEM_STEP;
+    private void layoutRail() {
+        int n = pages.size(), groups = 0;
+        for (Page p : pages) if (Pages.groupLabel(p) != null) groups++;
+        int sep = 9, avail = ww - 12 - Math.max(0, groups - 1) * sep;
+        int need = 0;
+        for (Page p : pages) need += Theme.width(font, railName(p)) + 16;
+        railIcons = need > avail;
+        if (railX.length != n) { railX = new int[n]; railW = new int[n]; }
+        // tabs share the room by their label's width, so short names aren't padded out to the longest
+        float k2 = railIcons ? 1 : avail / (float) need;
+        int x = wx + 6;
+        for (int i = 0; i < n; i++) {
+            Page p = pages.get(i);
+            if (i > 0 && Pages.groupLabel(p) != null) x += sep;
+            int w = railIcons ? Math.max(18, avail / n) : Math.round((Theme.width(font, railName(p)) + 16) * k2);
+            railX[i] = x;
+            railW[i] = w;
+            x += w;
         }
-        return ys;
     }
 
-    /** Is this sidebar entry at least partly in the visible part of the list? */
-    private boolean navVisible(int y) { return y + ITEM_H > navTop() && y < navBottom(); }
+    /** The name on a page's tab: the page title, shortened where it's long. */
+    private static String railName(Page p) {
+        String t = p.title();
+        return switch (t) {
+            case "Replay Settings" -> "Replays";
+            case "Tier Ranking" -> "Ranking";
+            case "Appearance" -> "Look";
+            default -> t;
+        };
+    }
 
-    private int navX() { return wx + 10; }
-
-    private int navW() { return SIDE_W - 20; }
-
-    private void drawSidebar(Gfx g, int mx, int my) {
-        // brand in the top bar, like the replay viewer's: the logo, the name, and the version in the accent
-        int by = wy + BAR_Y;
-        Logo.draw(g, wx + 9, by + 1, 18, 1f);
-        int bx = wx + 9 + Logo.widthFor(18) + 6;
-        Theme.text(g, font, "VANTAGE CLIENT", bx, by + 1, Theme.TEXT);
-        Theme.small(g, font, versionLabel() + "  \u00b7  PVP CLIENT", bx, by + 12, Theme.accentSoft());
-
-        int[] ys = navYs();
-        boolean scrolls = navMaxScroll() > 0;
-        if (scrolls) g.enableScissor(wx, navTop(), wx + SIDE_W, navBottom());
+    private void drawRail(Gfx g, int mx, int my) {
+        layoutRail();
+        int y = wy + RAIL_Y + 3, h = RAIL_H - 6;
+        String tip = null;
         for (int i = 0; i < pages.size(); i++) {
             Page p = pages.get(i);
-            int y = ys[i];
-            String label = Pages.groupLabel(p);
-            if (label != null) Theme.small(g, font, label, navX() + 4, y - 9, Theme.DIM);
-            boolean sel = p == root;
-            int ih = ITEM_H, ty = y + 5;
-            boolean hot = navVisible(y) && Theme.inside(mx, my, navX(), y, navW(), ih) && my >= navTop() && my < navBottom();
+            int x = railX[i], w = railW[i];
+            if (i > 0 && Pages.groupLabel(p) != null) g.fill(x - 5, y + 6, x - 4, y + h - 6, Theme.LINE);
+            boolean sel = p == root, hot = Theme.inside(mx, my, x, y, w, h) && popover == null;
             if (sel) {
-                // the open page: an accent-edged card, like the replay viewer's selected round
-                Theme.frame(g, navX(), y, navW(), ih, Theme.alpha(Theme.accent(), 0x2E), Theme.alpha(Theme.accent(), 0xB0));
-                Theme.boxPart(g, navX(), y, navW(), ih, Theme.alpha(Theme.accent(), 0x14), navX(), y, navX() + navW(), y + ih / 2);
+                // the open page: a soft accent glow rising from a bright bar along the bottom
+                Theme.box(g, x + 1, y + 1, w - 2, h - 2, Theme.alpha(Theme.accent(), 0x1C));
+                g.fillGradient(x + 3, y + h / 2, x + w - 3, y + h - 2, Theme.alpha(Theme.accent(), 0x00), Theme.alpha(Theme.accent(), 0x38));
+                Theme.pill(g, x + 6, y + h - 2, w - 12, 2, Theme.accent());
             } else if (hot) {
-                Theme.frame(g, navX(), y, navW(), ih, Theme.ROW_HOVER, Theme.BORDER_HOT);
+                Theme.box(g, x + 1, y + 1, w - 2, h - 2, Theme.ROW_HOVER);
             }
-            Theme.icon(g, p.icon(), navX() + 8, ty, sel ? Theme.accentSoft() : hot ? Theme.LABEL : Theme.DIM);
-            Theme.text(g, font, Theme.fit(font, p.title(), navW() - 27), navX() + 21, ty, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
+            int ic = sel ? Theme.accentSoft() : hot ? Theme.TEXT : Theme.DIM;
+            if (railIcons) {
+                Theme.icon(g, p.icon(), x + w / 2 - 4, y + h / 2 - 5, ic);
+                if (hot) tip = p.title();
+            } else {
+                Theme.icon(g, p.icon(), x + w / 2 - 4, y + 3, ic);
+                String name = railName(p);
+                Theme.centered(g, font, name, x + w / 2, y + 15, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
+            }
         }
-        if (scrolls) {
-            g.disableScissor();
-            // a thin bar on the sidebar's edge: where you are in the list
-            int top = navTop(), h = navBottom() - top, total = h + navMaxScroll();
-            int barH = Math.max(12, h * h / total), barY = top + (h - barH) * navScroll / Math.max(1, navMaxScroll());
-            g.fill(wx + SIDE_W - 6, barY, wx + SIDE_W - 4, barY + barH, Theme.fade(0xFFFFFFFF, 0.25f));
-        }
-
-        // HUD layout, at the bottom: always one click away, whatever page is open
-        Widgets.button(g, font, navX(), editLayoutY(), navW(), 16, "Edit layout", Theme.Icon.MOVE, true,
-                Theme.inside(mx, my, navX(), editLayoutY(), navW(), 16), true);
-        Widgets.button(g, font, navX(), resetLayoutY(), navW(), 16, "Reset layout", Theme.Icon.RESET, false,
-                Theme.inside(mx, my, navX(), resetLayoutY(), navW(), 16), true);
+        if (tip != null) railTip = tip;
+        else railTip = null;
     }
 
-    private int editLayoutY() { return wy + wh - 44; }
+    private String railTip;
 
-    private int resetLayoutY() { return wy + wh - 25; }
+    // ------------------------------------------------------------------ footer
+
+    private int editX() { return wx + 6; }
+
+    private int resetX() { return wx + 6 + 86; }
+
+    private int footY() { return wy + wh - FOOT_H + GAP + 3; }
+
+    private void drawFooter(Gfx g, int mx, int my) {
+        // HUD layout: always one click away, whatever page is open
+        int fy = footY();
+        Widgets.button(g, font, editX(), fy, 82, 16, "Edit layout", Theme.Icon.MOVE, true,
+                Theme.inside(mx, my, editX(), fy, 82, 16), true);
+        Widgets.button(g, font, resetX(), fy, 82, 16, "Reset layout", Theme.Icon.RESET, false,
+                Theme.inside(mx, my, resetX(), fy, 82, 16), true);
+        String hint = "by KwamiX \u00b7 Insert or /vantage";
+        Theme.small(g, font, hint, wx + ww - 10 - Math.round(Theme.width(font, hint) * Theme.smallScale(g)), fy + 5, Theme.DIM);
+        if (toast != null && System.currentTimeMillis() - toastAt < 5000) {
+            int tx = resetX() + 92;
+            String t = Theme.fit(font, toast, wx + ww - 150 - tx);
+            Theme.text(g, font, t, tx, fy + 4, Theme.WARN);
+        }
+    }
 
     private static String playerName() {
         Minecraft mc = Minecraft.getInstance();
@@ -428,7 +423,9 @@ public class MenuScreen extends VScreen {
     // the top bar, right to left: close button, connection pill, player card; the search box on the left
     private int closeX() { return wx + ww - 10 - BAR_H; }
 
-    private int searchW() { return Math.min(200, Math.max(110, cw / 3)); }
+    private int searchX() { return wx + 130; }
+
+    private int searchW() { return Math.min(200, Math.max(100, ww / 4)); }
 
     /** Ping and frame rate, re-read a few times a second rather than every frame. */
     private String statLine = "", statusText = "";
@@ -486,7 +483,7 @@ public class MenuScreen extends VScreen {
         if (name.isEmpty()) name = "Player";
         int nw = Math.max(Theme.width(font, name), Math.round(Theme.width(font, statLine) * 0.75f));
         int pw = nw + 30, px = sx - 6 - pw;
-        if (px > cx + searchW() + 8) {
+        if (px > searchX() + searchW() + 8) {
             Theme.card(g, px, y - 2, pw, BAR_H + 4, Theme.ROW, false);
             Theme.gradientBox(g, px + 4, y + 2, 16, 16, Theme.mix(Theme.accent(), 0xFF0F1620, 0.25f), Theme.mix(Theme.accent2(), 0xFF0F1620, 0.25f));
             Theme.centered(g, font, name.substring(0, 1).toUpperCase(), px + 12, y + 6, 0xFFFFFFFF);
@@ -494,8 +491,14 @@ public class MenuScreen extends VScreen {
             Theme.small(g, font, statLine, px + 24, y + 11, Theme.DIM);
         }
 
+        // brand: the logo and the name, the version under it
+        Logo.draw(g, wx + 9, y + 1, 18, 1f);
+        int bx = wx + 9 + Logo.widthFor(18) + 6;
+        Theme.text(g, font, "VANTAGE", bx, y + 1, Theme.TEXT);
+        Theme.small(g, font, versionLabel(), bx, y + 12, Theme.accentSoft());
+
         // search
-        search.x = cx;
+        search.x = searchX();
         search.y = y;
         search.w = searchW();
         search.h = BAR_H;
@@ -504,7 +507,7 @@ public class MenuScreen extends VScreen {
 
         // the page's title in capitals at the top of its panel, like the replay viewer's panels, and its hint after it
         Page p = shownPage != null ? shownPage : current();
-        int ty = wy + PANEL_Y + 11, x = cx;
+        int ty = wy + PANEL_Y + 10, x = cx;
         if (!stack.isEmpty() && query.isBlank()) {
             boolean hot = Theme.inside(mx, my, cx, ty - 5, 18, 18);
             Theme.card(g, cx, ty - 5, 18, 18, hot ? Theme.ROW_HOVER : Theme.ROW, hot);
@@ -580,21 +583,20 @@ public class MenuScreen extends VScreen {
                 search.click(ctx, button);
                 return true;
             }
-            if (Theme.inside(mx, my, navX(), editLayoutY(), navW(), 16)) {
+            if (Theme.inside(mx, my, editX(), footY(), 82, 16)) {
                 Widget.clickSound();
                 Mc.setScreen(new vantage.hud.HudEditorScreen(this));
                 return true;
             }
-            if (Theme.inside(mx, my, navX(), resetLayoutY(), navW(), 16)) {
+            if (Theme.inside(mx, my, resetX(), footY(), 82, 16)) {
                 Widget.clickSound();
                 vantage.hud.Hud.resetAllLayouts();
                 toast("Every module is back in its starting place.");
                 return true;
             }
-            int[] ys = navYs();
-            for (int i = 0; i < pages.size(); i++) {
+            for (int i = 0; i < Math.min(pages.size(), railX.length); i++) {
                 Page p = pages.get(i);
-                if (navVisible(ys[i]) && my >= navTop() && my < navBottom() && Theme.inside(mx, my, navX(), ys[i], navW(), ITEM_H)) {
+                if (Theme.inside(mx, my, railX[i], wy + RAIL_Y + 3, railW[i], RAIL_H - 6)) {
                     if (p != root || !stack.isEmpty() || !query.isBlank()) { Widget.clickSound(); open(p); }
                     return true;
                 }
@@ -650,10 +652,6 @@ public class MenuScreen extends VScreen {
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         if (popover != null) return true;
-        if (navMaxScroll() > 0 && Theme.inside(mx / k, my / k, wx, navTop(), SIDE_W, navBottom() - navTop())) {
-            navScroll = Math.max(0, Math.min(navMaxScroll(), navScroll - (int) Math.round(scrollY * 20)));
-            return true;
-        }
         if (maxScroll() > 0 && Theme.inside(mx / k, my / k, cx - 2, cy, cw + 4, ch)) {
             scrollTarget = Math.max(0, Math.min(maxScroll(), scrollTarget - scrollY * 28));
             return true;

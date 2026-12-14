@@ -39,7 +39,7 @@ public final class FightsPage extends Page {
         if (why != null) s.toast(why);
     }
 
-    /** The replay opened on its Coach Insights tab, the coach talking you through it. */
+    /** The replay opened on its Coach tab, the coach talking you through it. */
     static void watchCoached(MenuScreen s, FightRecord f) {
         String why = Replay3D.openCoached(f, s);
         if (why != null) s.toast(why);
@@ -370,7 +370,7 @@ public final class FightsPage extends Page {
             int by = y + 9, BW = bw();
             if (Theme.inside(c.mx, c.my, x + 6, y + 5, 40, 12)) return "Click to correct the result (ended, win, loss)";
             if (Theme.inside(c.mx, c.my, bx(0), by, BW, 16))
-                return f.has3d() ? "Watch the replay: the fight in 3D with your metrics, the rounds against this player and the coach's insights" : "This fight was recorded before 3D replays existed";
+                return f.has3d() ? "Watch the replay: the fight in 3D with your stats and the coach's insights" : "This fight was recorded before 3D replays existed";
             if (Theme.inside(c.mx, c.my, bx(1), by, BW, 16)) return "Copy a link to this fight's stats page to send to friends";
             if (note(f) != null && c.my >= y + 30) {
                 String t = "";
