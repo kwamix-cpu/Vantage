@@ -62,6 +62,8 @@ public final class FightPanel extends HudModule {
 
     @Override public Theme.Icon icon() { return Theme.Icon.LIST; }
 
+    private String lastName = "-";
+
     @Override public boolean active() {
         long now = System.currentTimeMillis();
         if (FightTracker.active()) lastActive = now;
@@ -214,7 +216,10 @@ public final class FightPanel extends HudModule {
         panel(g, w, h, true);
         int y = 4;
         if (header.on()) {
-            String name = p ? "Opponent" : FightTracker.opponent.name;
+            // Shown "always" or for 5 s after a fight there may be no opponent: keep the last name (1.3.4-beta.3)
+            var opp = FightTracker.opponent;
+            if (opp != null && opp.name != null) lastName = opp.name;
+            String name = p ? "Opponent" : lastName;
             text(g, f, "vs", 6, 5, Theme.DIM);
             text(g, f, Theme.fit(f, name, w - 60), 6 + Theme.width(f, "vs "), 5, Theme.TEXT);
             if (clock.on() && (p || FightTracker.active())) {
