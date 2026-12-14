@@ -24,9 +24,12 @@ public final class Combat {
         try {
             if (mc.player == null || Mc.screen() != null) return;
             FightTracker.noteSwing();
+            KitStats.onSwing(mc.player);
             HudEvents.click();
             HitResult hr = mc.hitResult;
             if (hr != null && hr.getType() == HitResult.Type.ENTITY) return;
+            Player aimAt = AimTrack.target(mc);
+            if (aimAt != null && aimAt.distanceTo(mc.player) <= 6) AimTrack.swing(mc.player, aimAt, false);
             Entity target = FightTracker.target();
             double reach = target != null && !target.isRemoved()
                     ? Math.sqrt(target.getBoundingBox().distanceToSqr(mc.player.getEyePosition())) : -1;
@@ -38,7 +41,14 @@ public final class Combat {
 
     /** You attacked an entity (Fabric AttackEntityCallback, before vanilla resets the attack charge). */
     public static void onAttack(Player self, Entity target) {
-        if (!(target instanceof LivingEntity)) return;
+        if (!(target instanceof LivingEntity)) {
+            try {
+                KitStats.onAttack(self, target);   // end crystals
+            } catch (Throwable t) {
+                vantage.Vantage.LOG.debug("kit attack read failed", t);
+            }
+            return;
+        }
         float charge = self.getAttackStrengthScale(0.5f);
         boolean charged = charge > 0.9f;
         boolean sprinting = self.isSprinting();
@@ -57,8 +67,20 @@ public final class Combat {
 
         HudEvents.hit(q, reach);
         HitSounds.play(q);
-        if (target instanceof Player p && p != self) {
+        if (target instanceof Player p && p != self && FightTracker.isRealPlayer(p)) {
             FightTracker.onHit(p, q, reach, zone);
+            FightTracker.addDamage(DamageEstimate.hit(self, p, charge, crit), charge);
+            // a sweep: a charged sword hit from the ground, not sprinting and not a crit (the weakest knockback)
+            if (charged && !sprinting && !crit && self.onGround() && DamageEstimate.holdingSword(self)) FightTracker.addSweep();
+            FightTracker.noteHit(lastCell, reach);
+            try {
+                KitStats.onAttack(self, p);
+            } catch (Throwable t) {
+                vantage.Vantage.LOG.debug("kit attack read failed", t);
+            }
+            AimTrack.swing(self, p, true);
+            vantage.coach.Coach.onMyHit(p, q);
+            vantage.coach.ShieldCoach.onAttack(self, p, crit, charged && sprinting);
             perHitChat(q, reach);
         }
     }
@@ -67,7 +89,11 @@ public final class Combat {
      * Where your crosshair ray meets the target's hitbox: 0 center, 1 edge, 2 high, 3 low.
      * Computed from positions and rotations only (slab test against the box built from the entity's size).
      */
+    /** Heatmap cell of the last aimZone call. */
+    static int lastCell = -1;
+
     public static int aimZone(Player self, Entity target) {
+        lastCell = -1;
         double yaw = Math.toRadians(self.getYRot()), pitch = Math.toRadians(self.getXRot());
         double dx = -Math.sin(yaw) * Math.cos(pitch), dy = -Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
         double ox = self.getX(), oy = self.getEyeY(), oz = self.getZ();
@@ -98,6 +124,12 @@ public final class Combat {
         }
         double px = ox + dx * t, py = oy + dy * t, pz = oz + dz * t;
         double fy = (py - minY) / Math.max(1e-6, h);
+        // heatmap cell: row 0 is the top of their head, column 0 is your left
+        double rx = -Math.cos(yaw), rz = -Math.sin(yaw);
+        double u = ((px - target.getX()) * rx + (pz - target.getZ()) * rz) / Math.max(1e-6, hw);
+        int col = (int) Math.floor((Math.max(-1, Math.min(0.999, u)) + 1) / 2 * 5);
+        int row = (int) Math.floor((1 - Math.max(0, Math.min(0.999, fy))) * 8);
+        lastCell = Math.max(0, Math.min(7, row)) * 5 + Math.max(0, Math.min(4, col));
         double side = Math.hypot(px - target.getX(), pz - target.getZ()) / Math.max(1e-6, hw);
         if (fy > 0.8) return 2;
         if (fy < 0.35) return 3;

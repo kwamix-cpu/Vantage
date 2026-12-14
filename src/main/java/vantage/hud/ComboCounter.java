@@ -18,7 +18,7 @@ public final class ComboCounter extends HudModule {
 
     @Override public Theme.Icon icon() { return Theme.Icon.BOLT; }
 
-    @Override public int width(Font f) { return Math.max(f.width("COMBO"), f.width("99")) + 4; }
+    @Override public int width(Font f) { return Math.max(Theme.width(f, "COMBO"), Theme.width(f, "99")) + 4; }
 
     @Override public int height(Font f) { return label.on() ? 20 : 11; }
 

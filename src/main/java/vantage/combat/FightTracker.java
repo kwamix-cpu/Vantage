@@ -37,6 +37,10 @@ public final class FightTracker {
     public static int hits, swings, misses, crits, sprints, threeBlock, taken;
     public static int resetsOk, resetsTried, overReach;
     public static final int[] aim = new int[4];
+    public static final int[] heat = new int[40], reachHist = new int[5];
+    public static final int[] angleHits = new int[3], angleSwings = new int[3];
+    private static final short[] DOTS = new short[600];
+    private static int dotN;
     public static double missReachSum, missReachMax;
     public static int missReachN;
     public static long intervalSum;
@@ -44,6 +48,13 @@ public final class FightTracker {
     private static long prevHitForInterval;
     public static int combo, bestCombo, streak, bestStreak;
     public static double reachSum, reachMax, damageTaken;
+    /** Estimated damage you dealt (DamageEstimate), the hits it was worked out for, and their attack charge (% summed). */
+    public static double damageDealt;
+    public static int dmgHits, chargeSum;
+    /** Sweep hits: charged sword hits from the ground without sprinting or a crit (1.3.3-beta.18). */
+    public static int sweeps;
+    /** Crosshair tracking (1.3.4-beta.4): ticks you were squared up to them in range, and how many of those your crosshair was on their hitbox. */
+    public static int trackTicks, trackOn;
     // the opponent's reach on hits they landed on you (OppReach)
     public static int oppReachN, oppLongHits, oppReachSkipped;
     public static double oppReachSum, oppReachMax;
@@ -82,6 +93,44 @@ public final class FightTracker {
 
     private FightTracker() {}
 
+    // who hurt you last, from the server's damage packet (see LivingEntityMixin)
+    private static volatile long hurtSignalAt;
+    private static volatile Object hurtBy;           // the entity, or null for fall, fire, poison...
+    private static volatile boolean hurtHookWorks;
+
+    /** The server says you were hurt, by this entity (a projectile's shooter counts as them), or null. */
+    public static void onHurtBy(net.minecraft.world.entity.Entity by) {
+        hurtBy = by;
+        hurtSignalAt = System.currentTimeMillis();
+        hurtHookWorks = true;
+    }
+
+    /**
+     * A real player you can fight: not you, not a mob, not a replay actor, not a spectator, and not a server
+     * NPC (NPC plugins use version 2 UUIDs, or leave them off the player list).
+     */
+    public static boolean isRealPlayer(net.minecraft.world.entity.Entity e) {
+        if (!(e instanceof Player p)) return false;
+        Minecraft mc = Minecraft.getInstance();
+        if (p == mc.player || p instanceof ReplayActor || p.isSpectator()) return false;
+        java.util.UUID id = p.getUUID();
+        if (id == null || id.version() == 2) return false;
+        var conn = mc.getConnection();
+        return conn == null || conn.getPlayerInfo(id) != null;
+    }
+
+    /**
+     * Whether the health you just lost came from the player you're fighting. With the damage packet's source:
+     * only them. Without it (older hook missing): only when they're within 6 blocks.
+     */
+    private static boolean hurtByOpponent(Player opp, Minecraft mc, long now) {
+        if (hurtHookWorks && now - hurtSignalAt <= 1000) {
+            Object by = hurtBy;
+            return by != null && (by == opp || (opp != null && by instanceof Player p && p.getUUID().equals(opp.getUUID())));
+        }
+        return opp != null && opp.distanceTo(mc.player) <= 6.0F;
+    }
+
     public static boolean active() { return opponent != null; }
 
     public static long elapsed() { return opponent == null ? 0 : System.currentTimeMillis() - start; }
@@ -108,6 +157,7 @@ public final class FightTracker {
 
     /** You hit another player. */
     public static void onHit(Player target, HitQuality q, double reach, int zone) {
+        if (!isRealPlayer(target)) return;
         long now = System.currentTimeMillis();
         Opponent o = Store.opponentFor(target);
 
@@ -122,6 +172,7 @@ public final class FightTracker {
         if (q.crit()) crits++;
         if (q.sprint()) sprints++;
         if (q.threeBlock()) threeBlock++;
+        Taps.onHit();
         if (zone >= 0 && zone < 4) aim[zone]++;
         if (prevHitForInterval > 0) {
             long gap = now - prevHitForInterval;
@@ -144,6 +195,57 @@ public final class FightTracker {
         // fight, if it has ended by then) so the replay can show ghost hits
         HitReg.onHit(target, tr == null ? null : result -> tr.setReg(ev, result));
         Store.touch();
+    }
+
+    /** The hit just counted by {@link #onHit} was a sweep hit. */
+    public static void addSweep() { if (opponent != null) sweeps++; }
+
+    /** The estimated damage of the hit just counted by {@link #onHit}, and how charged it was. */
+    public static void addDamage(double dmg, float charge) {
+        if (opponent == null || dmg < 0) return;
+        damageDealt += dmg;
+        dmgHits++;
+        chargeSum += Math.round(Math.max(0, Math.min(1, charge)) * 100);
+    }
+
+    /**
+     * A player you hurt without a melee hit (a crystal or anchor you set off, your arrow or rod, a spear jab): starts
+     * a fight with them like a first hit does, or keeps the current one going. Returns whether you're now fighting them.
+     */
+    public static boolean engage(Player target) {
+        if (!isRealPlayer(target)) return false;
+        long now = System.currentTimeMillis();
+        Opponent o = Store.opponentFor(target);
+        if (opponent != null && opponent != o) {
+            if (now - lastActivity <= idleEndMs()) return false;   // busy with someone else
+            end(FightRecord.ENDED);
+        }
+        if (opponent != null && now - lastActivity > idleEndMs()) end(FightRecord.ENDED);
+        if (opponent == null) begin(o, target, now);
+        targetEntity = target;
+        lastActivity = now;
+        o.lastSeen = now;
+        return true;
+    }
+
+    /** A swing at the player you're fighting: its spot on their silhouette, and the angle you saw their box at. */
+    public static void noteDot(net.minecraft.world.entity.Entity target, float u, float v, boolean hit, float viewAngle) {
+        if (opponent == null || target != targetEntity) return;
+        int b = viewAngle < 12 ? 0 : viewAngle < 30 ? 1 : 2;
+        angleSwings[b]++;
+        if (hit) angleHits[b]++;
+        if (dotN + 3 <= DOTS.length) {
+            DOTS[dotN++] = (short) Math.max(-500, Math.min(500, Math.round(u * 100)));
+            DOTS[dotN++] = (short) Math.max(-300, Math.min(400, Math.round(v * 100)));
+            DOTS[dotN++] = (short) (hit ? 1 : 0);
+        }
+    }
+
+    /** Where a hit landed on their hitbox (cell 0..39, or -1) and its distance, for the heatmap and spread. */
+    public static void noteHit(int cell, double reach) {
+        if (opponent == null) return;
+        if (cell >= 0 && cell < heat.length) heat[cell]++;
+        reachHist[reach < 2.0 ? 0 : reach < 2.5 ? 1 : reach < 2.8 ? 2 : reach < 3.0 ? 3 : 4]++;
     }
 
     /** An Attack click that hit nothing, during a fight. */
@@ -212,10 +314,16 @@ public final class FightTracker {
     /** Called every client tick. */
     public static void tick(Minecraft mc) {
         HitReg.tick(mc);
+        try {
+            KitStats.tick(mc);
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("kit stats failed", t);
+        }
         if (disconnectPending) { disconnectPending = false; end(FightRecord.ENDED); }
         if (mc.player == null) { lastHealth = -1; JumpResets.tick(null); return; }
         long now = System.currentTimeMillis();
-        float health = mc.player.getHealth();
+        // absorption hearts count too: a hit that only takes your gap hearts is still damage taken (1.3.3-beta.17)
+        float health = mc.player.getHealth() + mc.player.getAbsorptionAmount();
         Player opp = targetEntity != null && !targetEntity.isRemoved() ? targetEntity : null;
 
         if (opponent != null) {
@@ -226,11 +334,13 @@ public final class FightTracker {
             }
         }
 
-        if (opponent != null && lastHealth >= 0 && health < lastHealth) {
+        // only health the opponent took counts: mobs, fall, fire and poison during a fight are left out
+        if (opponent != null && lastHealth >= 0 && health < lastHealth && hurtByOpponent(opp, mc, now)) {
             lastHurtAt = now;
             damageTaken += lastHealth - health;
             taken++;
             combo = 0;
+            Taps.onTaken();
             lastActivity = now;
             if (track != null) {
                 // was it them, in melee range? Then note how they hit, and measure their reach
@@ -262,6 +372,8 @@ public final class FightTracker {
         if (opponent == null) return;
 
         updateDirection(mc);
+        Taps.tick(mc, opp);
+        trackAim(mc, opp);
         sample(mc, now);
 
         int verdict = verdict(mc, now);
@@ -388,12 +500,18 @@ public final class FightTracker {
         start = now;
         hits = swings = misses = crits = sprints = threeBlock = taken = 0;
         resetsOk = resetsTried = overReach = 0;
+        trackTicks = trackOn = 0;
         HitReg.resetFight();
         prevYouX = Double.NaN;
         prevOppX = Double.NaN;
         pendingChat = null;
         lastHurtAt = 0;
         java.util.Arrays.fill(aim, 0);
+        java.util.Arrays.fill(heat, 0);
+        java.util.Arrays.fill(angleHits, 0);
+        java.util.Arrays.fill(angleSwings, 0);
+        dotN = 0;
+        java.util.Arrays.fill(reachHist, 0);
         missReachSum = missReachMax = 0;
         missReachN = 0;
         intervalSum = 0;
@@ -401,9 +519,12 @@ public final class FightTracker {
         prevHitForInterval = 0;
         resetN = 0;
         lastReset = null;
+        KitStats.reset();
+        Taps.reset();
 
         combo = bestCombo = streak = bestStreak = 0;
-        reachSum = reachMax = damageTaken = 0;
+        reachSum = reachMax = damageTaken = damageDealt = 0;
+        dmgHits = chargeSum = sweeps = 0;
         oppReachN = oppLongHits = oppReachSkipped = 0;
         oppReachSum = oppReachMax = 0;
         prevOppY = Double.NaN;
@@ -413,6 +534,11 @@ public final class FightTracker {
         direction = Direction.IDLE;
         targetEntity = target;
         beginTrack(target);
+        try {
+            vantage.coach.Coach.onFightStart(target);
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("coach fight start failed", t);
+        }
         remind(o);
         vantage.session.SessionRecorder.marker(vantage.session.SessionInfo.M_FIGHT, "Fight vs " + o.name);
     }
@@ -469,6 +595,34 @@ public final class FightTracker {
         tape.around(0, mc.player.getX(), mc.player.getY(), mc.player.getZ());
         tape.around(1, target.getX(), target.getY(), target.getZ());
         sample(mc, start);
+    }
+
+    /** Furthest they can be (eyes to their box) for a tick to count toward tracking: a step or two past reach. */
+    private static final double TRACK_RANGE = 6.0;
+    /** How far your crosshair can be from their centre before you're counted as doing something else (running, potting, placing). */
+    private static final float TRACK_FACING = 60f;
+
+    /**
+     * Once a tick in a fight: is your crosshair on their hitbox? Only ticks where you're actually fighting them
+     * count: they're within 6 blocks and visible, no menu is open, you aren't eating, drinking, blocking or
+     * drawing a bow, and you're roughly facing them (not turned away to run, pot or place blocks).
+     */
+    private static void trackAim(Minecraft mc, Player opp) {
+        if (opp == null || opp.isRemoved() || opp.isInvisible() || !opp.isAlive() || Mc.screen() != null) return;
+        Player me = mc.player;
+        if (me == null || !me.isAlive() || me.isSpectator() || me.isUsingItem()) return;
+        try {
+            if (Math.sqrt(opp.getBoundingBox().distanceToSqr(me.getEyePosition())) > TRACK_RANGE) return;
+            boolean on = AimTrack.onBox(me, opp);
+            if (!on) {
+                AimTrack.Aim a = AimTrack.aim(me, opp);
+                if (a == null || a.u() > 8 || Math.hypot(a.yawOff(), a.pitchOff()) > TRACK_FACING) return;
+            }
+            trackTicks++;
+            if (on) trackOn++;
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("aim tracking failed", t);
+        }
     }
 
     private static Track.Snap snap(Player p) {
@@ -585,6 +739,20 @@ public final class FightTracker {
         r.reachAvg = Math.round(reachAvg() * 100.0) / 100.0;
         r.reachMax = Math.round(reachMax * 100.0) / 100.0;
         r.damageTaken = damageTaken;
+        r.damageDealt = Math.round(damageDealt * 10) / 10.0;
+        r.dmgHits = dmgHits;
+        r.chargeSum = chargeSum;
+        r.sweeps = sweeps;
+        r.trackTicks = trackTicks;
+        r.trackOn = trackOn;
+        Taps.flush();
+        r.tapHits = Taps.windows;
+        r.taps = Taps.taps;
+        r.wTaps = Taps.wTaps;
+        r.sTaps = Taps.sTaps;
+        r.tapsOnTime = Taps.onTime;
+        r.tapsKept = Taps.kept;
+        r.crowded = Taps.crowded;
         r.resetsOk = resetsOk;
         r.regOk = HitReg.ok;
         r.regFail = HitReg.fail;
@@ -593,10 +761,17 @@ public final class FightTracker {
         r.resetsTried = resetsTried;
         r.resetMs = java.util.Arrays.copyOf(resetMs, resetN);
         r.intervalAvg = intervalAvg();
+        r.heat = heat.clone();
+        r.dots = java.util.Arrays.copyOf(DOTS, dotN);
+        r.angleHits = angleHits.clone();
+        r.angleSwings = angleSwings.clone();
+        r.reachHist = reachHist.clone();
+        r.mode = vantage.coach.CoachMode.current().name();
         r.aim = aim.clone();
         r.missReachAvg = Math.round(missReachAvg() * 100.0) / 100.0;
         r.missReachMax = Math.round(missReachMax * 100.0) / 100.0;
         r.overReach = overReach;
+        KitStats.writeTo(r);
         try {
             OppReach.flush(FightTracker::oppReachDone);
         } catch (Throwable t) {
@@ -620,10 +795,18 @@ public final class FightTracker {
         }
         r.opponentUuid = opponent.uuid != null && !opponent.uuid.startsWith("name:") ? opponent.uuid : null;
         ReplayActor.rememberSkin(r.opponentUuid);
+        String why = null;
+        try {
+            why = vantage.coach.Coach.onFightEnd(r);
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("coach review failed", t);
+        }
         Store.addFight(r);
+        final String coachWhy = why;
         vantage.session.SessionRecorder.marker(result == FightRecord.WIN ? vantage.session.SessionInfo.M_WIN
                 : result == FightRecord.LOSS ? vantage.session.SessionInfo.M_LOSS : vantage.session.SessionInfo.M_FIGHT_END,
-                (result == FightRecord.WIN ? "Won vs " : result == FightRecord.LOSS ? "Lost vs " : "Fight ended vs ") + r.opponent);
+                (result == FightRecord.WIN ? "Won vs " : result == FightRecord.LOSS ? "Lost vs " : "Fight ended vs ") + r.opponent
+                + (coachWhy != null ? " \u00b7 " + coachWhy : ""));
 
         opponent.fights++;
         lastFiled = r;
@@ -669,15 +852,29 @@ public final class FightTracker {
         if (mc.player == null) return;
         String color = r.result == FightRecord.WIN ? "\u00a7a" : r.result == FightRecord.LOSS ? "\u00a7c" : "\u00a77";
         int acc = r.accuracy();
+        // kits without sword fighting (Crystal) skip the sword numbers and show their own
+        boolean sword = vantage.coach.Profile.swordNumbers(vantage.coach.Profile.kitOf(r));
         String line = color + "\u00a7l" + r.resultText() + " \u00a77vs \u00a7f" + r.opponent
-                + " \u00a78\u00b7 \u00a7f" + (acc < 0 ? "-" : acc + "%") + " \u00a77acc"
+                + (sword ? swordPart(r, acc) : "")
+                + kitPart(r)
+                + (r.dmgHits > 0 ? String.format(" \u00a78\u00b7 \u00a77dmg \u00a7f%.1f\u00a77/\u00a7c%.1f \u2764", r.damageDealt / 2.0, r.damageTaken / 2.0) : "")
+                + " \u00a78\u00b7 \u00a77" + Theme.clock(r.durationMs);
+        Mc.chat(Component.literal(line));
+    }
+
+    private static String swordPart(FightRecord r, int acc) {
+        return " \u00a78\u00b7 \u00a7f" + (acc < 0 ? "-" : acc + "%") + " \u00a77acc"
                 + " \u00a78\u00b7 \u00a7f" + String.format("%.2f", r.reachAvg) + " \u00a77reach"
                 + " \u00a78\u00b7 \u00a77combo \u00a7f" + r.bestCombo
                 + " \u00a78\u00b7 \u00a77resets \u00a7f" + r.resetsOk + "/" + r.resetsTried
                 + " \u00a78\u00b7 \u00a77crits \u00a7f" + r.crits
-                + " \u00a78\u00b7 \u00a77registered \u00a7f" + r.regOk + "/" + (r.regOk + r.regFail)
-                + " \u00a78\u00b7 \u00a77" + Theme.clock(r.durationMs);
-        Mc.chat(Component.literal(line));
+                + " \u00a78\u00b7 \u00a77registered \u00a7f" + r.regOk + "/" + (r.regOk + r.regFail);
+    }
+
+    /** The kit's own numbers for this fight (pots, crystals, smashes...), or "" for sword fights. */
+    private static String kitPart(FightRecord r) {
+        String k = vantage.coach.Profile.kitChat(r);
+        return k.isEmpty() ? "" : " \u00a78\u00b7 \u00a77" + k;
     }
 
     private static void remind(Opponent o) {

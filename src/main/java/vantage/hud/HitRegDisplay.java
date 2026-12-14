@@ -13,12 +13,12 @@ public final class HitRegDisplay extends HudModule {
     final BoolOption delay = own(new BoolOption("hud.hitreg.delay", "Show delay", "Average time for the server to confirm a hit", true));
 
     HitRegDisplay() {
-        super("hitreg", "Hit registration", "Share of your hits the server accepted (Connection check page)", false, 0, 6, 156, true, 0);
+        super("hitreg", "Hit registration", "Share of your hits the server accepted (Optimizer page)", false, 0, 6, 156, true, 0);
     }
 
     @Override public Theme.Icon icon() { return Theme.Icon.BOLT; }
 
-    @Override public int width(Font f) { return f.width("Reg") + 8 + f.width("100% · 999ms") + 8; }
+    @Override public int width(Font f) { return Theme.width(f, "Reg") + 8 + Theme.width(f, "100% · 999ms") + 8; }
 
     @Override public int height(Font f) { return 14; }
 

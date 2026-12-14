@@ -39,6 +39,12 @@ public abstract class Widget {
 
     public void release(Ctx c) {}
 
+    /** A typed character, for a focused text box. True when it was used. */
+    public boolean typed(Ctx c, int codepoint) { return false; }
+
+    /** A key press (GLFW key code), for a focused text box. True when it was used. */
+    public boolean key(Ctx c, int key) { return false; }
+
     /** Text shown in a tooltip while hovered, or null. */
     public String tooltip(Ctx c) { return null; }
 

@@ -17,13 +17,29 @@ public final class Prefs {
         Opponents.REMINDERS.get();
         Replay.CAPTURE_CHUNKS.get();
         Share.PAGE_URL.get();
+        Coach.FOCUS.get();
+        Tweaks.TOGGLE_SPRINT.get();
     }
 
     private static String pct(int v) { return v + "%"; }
 
     public static final class Appearance {
         public static final ColorOption ACCENT = new ColorOption("app.accent", "Accent colour",
-                "The highlight colour used across the menu and HUD", 0xFF405DFF, false);
+                "The highlight colour used across the menu and HUD", 0xFF22C3E6, false);
+        /** The blue accent every version before 1.3.3-beta.20 started with. */
+        static final int OLD_ACCENT = 0xFF405DFF;
+        /** Set once the accent has been moved to the new cyan, so a blue picked on purpose later is kept. Not shown anywhere. */
+        static final BoolOption ACCENT_MOVED = new BoolOption("app.accentMovedV20", "", "", false);
+
+        /**
+         * 1.3.3-beta.20 changed the starting accent from blue to cyan. Settings files save every value, so
+         * an accent that was never changed is still the old blue there: move it once, keep any other colour.
+         */
+        public static void migrate() {
+            if (ACCENT_MOVED.on()) return;
+            if (ACCENT.get() == OLD_ACCENT) ACCENT.reset();
+            ACCENT_MOVED.set(true);
+        }
         public static final BoolOption BLUR = new BoolOption("app.blur", "Blur behind menus",
                 "Blur the game behind Vantage's menu (off: just darken it)", true);
         public static final IntOption DIM = new IntOption("app.dim", "Background dim",
@@ -65,7 +81,7 @@ public final class Prefs {
                 "A jump from 0 to this many ms after being hit counts as a jump reset. Later is too late.",
                 300, 0, 300, 5, v -> v + " ms");
         public static final BoolOption RESET_CHAT = new BoolOption("combat.resetChat", "Jump reset timings in chat",
-                "A chat line with the ms timing of every jump reset attempt (only you see it)", true);
+                "A chat line with the ms timing of every jump reset attempt (only you see it)", false);
         public static final BoolOption HIT_SOUNDS = new BoolOption("combat.hitSounds", "Hit sounds",
                 "Play each hit tier's sound when you land a hit", true);
 
@@ -166,7 +182,7 @@ public final class Prefs {
     }
 
     public static final class HitReg {
-        public static final BoolOption TCP_NODELAY = new BoolOption("hitreg.tcpNoDelay", "Connection check",
+        public static final BoolOption TCP_NODELAY = new BoolOption("hitreg.tcpNoDelay", "Optimizer",
                 "Keeps vanilla's TCP_NODELAY setting on your own connection if something turns it off. Changes nothing the server sees.", true);
     }
 
@@ -223,5 +239,110 @@ public final class Prefs {
     public static final class Share {
         public static final TextOption PAGE_URL = new TextOption("share.pageUrl", "Stats page address",
                 "Where shared links open. Empty: Vantage's own stats page. Set with /vantage site <address>.", "");
+    }
+
+    /** Live coaching (Coach page). Only reads what you could see or hear yourself. */
+    public static final class Coach {
+        public static final String[] FOCUS_NAMES = {"Everything", "Count their heals", "Never fight on an edge",
+                "Only favoured fights", "Watch for third players", "Disengage early", "Sword mechanics"};
+        public static final ChoiceOption MODE = new ChoiceOption("coach.mode", "Gamemode",
+                "What you're playing. Picks which reads and tips the coach gives (heals, totems, pearls, mace drops...)",
+                0, vantage.coach.CoachMode.labels());
+        public static final BoolOption AUTO_MODE = new BoolOption("coach.autoMode", "Switch with what I play",
+                "Picks the gamemode for the Coach and Tier Ranking from your kit (armour, weapons, pots, crystals...) and the server's sidebar. Never mid-fight. A mode you pick yourself stays until your kit changes", true);
+        public static final ChoiceOption FOCUS = new ChoiceOption("coach.focus", "Focus this session",
+                "Train one habit at a time: only that kind of prompt shows, with a tally for the session", 0, FOCUS_NAMES);
+        public static final BoolOption READS = new BoolOption("coach.reads", "Opponent reads",
+                "Prompts when you see the opponent eat, drink, splash a potion or throw a pearl, with a running count", true);
+        public static final BoolOption ENGAGE = new BoolOption("coach.engage", "Check before fighting",
+                "Warns when a player comes at you while your health or armour is low, or they hold the high ground", true);
+        public static final BoolOption EDGES = new BoolOption("coach.edges", "Edges, void and lava",
+                "Warns when a fight drifts next to a big drop, the void or lava", true);
+        public static final BoolOption THIRD = new BoolOption("coach.third", "Third players",
+                "Warns when another player you can see or hear comes toward your fight", true);
+        public static final BoolOption DISENGAGE = new BoolOption("coach.disengage", "Back off early",
+                "Tells you to reset while it's still possible: losing the trade at low health, or chasing too far", true);
+        public static final BoolOption CHAT = new BoolOption("coach.chat", "Coach messages in chat",
+                "Also post the coach's after-fight lines (work on, why you lost, the breakdown, your tier) and gamemode switches in chat. Off: they stay on the Coach panel, the Coach page and replays", false);
+        public static final BoolOption REVIEW = new BoolOption("coach.review", "Review after a loss",
+                "After a lost fight, names the decision that most likely led to it, on the panel and in Fight Logs", true);
+        public static final IntOption LOW_HEALTH = new IntOption("coach.lowHealth", "Low health",
+                "Below this much health a fight is not in your favour", 12, 4, 18, 1, v -> String.format("%.1f \u2764", v / 2.0));
+        public static final IntOption LOW_ARMOR = new IntOption("coach.lowArmor", "Worn armour",
+                "A piece of your armour below this durability counts as worn", 15, 5, 50, 5, v -> v + "%");
+        public static final IntOption THIRD_RANGE = new IntOption("coach.thirdRange", "Third player range",
+                "How close another player must be to count as joining your fight", 20, 8, 40, 2, v -> v + " blocks");
+        public static final ChoiceOption AMOUNT = new ChoiceOption("coach.amount", "Tip amount",
+                "How often live tips show in a fight. Few: only what needs an answer now. Normal: more kinds of tips. Lots: a tip whenever there's something to say, and advice in quiet moments",
+                2, "Few", "Normal", "Lots");
+        public static final BoolOption ADAPT = new BoolOption("coach.adapt", "Adapt to me",
+                "Learns which tips you follow and which help: tips you've got show less, ones you skip and ones for your weakest skills show sooner", true);
+        public static final BoolOption REPLAY_PAUSE = new BoolOption("coach.replayPause", "Pause on key moments",
+                "The coach replay stops on big mistakes (getting comboed, crit out, swinging out of range, late jump resets) so you can look", true);
+        public static final BoolOption SOUND = new BoolOption("coach.sound", "Warning sound",
+                "A short sound with red warnings (edge, void, third player, back off)", true);
+    }
+
+    /**
+     * Small game tweaks (1.3.3-beta.22): toggle sprint and sneak, the time and weather you see, the damage tint,
+     * nametags, hitbox colours, chat and the scoreboard. Ideas from Polyfrost's mods, written fresh for Vantage.
+     */
+    public static final class Tweaks {
+        // movement
+        public static final BoolOption TOGGLE_SPRINT = new BoolOption("tweaks.toggleSprint", "Toggle sprint",
+                "Sprint stays on without holding the key. The Toggle sprint key in Controls flips it", false);
+        /** Toggle sneak's on/off, kept across restarts like toggle sprint. Flipped with its key. */
+        public static final BoolOption TOGGLE_SNEAK = new BoolOption("tweaks.toggleSneak", "Toggle sneak",
+                "Sneak stays on without holding the key. The Toggle sneak key in Controls flips it", false);
+        public static final BoolOption SNEAK_OFF_FLYING = new BoolOption("tweaks.sneakOffFlying", "Stop sneaking to fly",
+                "Toggle sneak turns itself off when you start flying, so you don't sink", true);
+
+        // world look
+        public static final BoolOption TIME = new BoolOption("tweaks.time", "Change the time",
+                "Show a time of day you pick. Only what you see changes; the server's time stays the same", false);
+        public static final IntOption TIME_OF_DAY = new IntOption("tweaks.timeOfDay", "Time of day",
+                "The time you see. 6:00 is sunrise, 18:00 sunset", 720, 0, 1435, 15, Tweaks::clock);
+        public static final BoolOption REAL_TIME = new BoolOption("tweaks.realTime", "Use my real time",
+                "Follow your computer's clock instead of the slider", false);
+        public static final ChoiceOption WEATHER = new ChoiceOption("tweaks.weather", "Weather",
+                "The weather you see. Only you see it; the server's weather stays the same", 0,
+                "Server's", "Clear", "Rain", "Thunder");
+        public static final IntOption WEATHER_STRENGTH = new IntOption("tweaks.weatherStrength", "Weather strength",
+                "How heavy the rain or storm you picked is", 100, 10, 100, 5, Prefs::pct);
+
+        // damage tint
+        public static final BoolOption TINT = new BoolOption("tweaks.tint", "Custom damage tint",
+                "Change the red flash players and mobs get when they're hurt", false);
+        public static final ColorOption TINT_COLOR = new ColorOption("tweaks.tintColor", "Tint colour",
+                "The colour of the hurt flash", 0xFFFF0000, false);
+        public static final IntOption TINT_OPACITY = new IntOption("tweaks.tintOpacity", "Tint strength",
+                "How strong the hurt flash is. The game's own is 70%", 70, 0, 100, 5, Prefs::pct);
+
+        // nametags
+        public static final BoolOption OWN_NAMETAG = new BoolOption("tweaks.ownNametag", "Your own nametag",
+                "Show your nametag above you in third person (F5)", false);
+        public static final BoolOption HIDE_NAMETAGS = new BoolOption("tweaks.hideNametags", "Hide all nametags",
+                "Hide the names above players and mobs", false);
+
+        // hitboxes (shown with F3 + B)
+        public static final BoolOption HITBOX = new BoolOption("tweaks.hitbox", "Custom hitbox colours",
+                "Recolour the hitboxes you turn on with F3 + B", false);
+        public static final ColorOption HITBOX_COLOR = new ColorOption("tweaks.hitboxColor", "Hitbox",
+                "The outline of every hitbox", 0xFFFFFFFF, true);
+        public static final ColorOption HITBOX_TARGET = new ColorOption("tweaks.hitboxTarget", "Looked at",
+                "The hitbox of whatever is under your crosshair", 0xFF55FF55, false);
+        public static final ColorOption HITBOX_HURT = new ColorOption("tweaks.hitboxHurt", "Can't be hit yet",
+                "While a player or mob is still in its hurt time after a hit (i-frames)", 0xFFFF5555, false);
+        public static final ColorOption HITBOX_EYES = new ColorOption("tweaks.hitboxEyes", "Eye line",
+                "The thin line at eye height", 0xFFFF0000, false);
+
+        // chat and scoreboard
+        public static final BoolOption STACK_CHAT = new BoolOption("tweaks.stackChat", "Stack repeated messages",
+                "The same message twice in a row shows once with a count, like \"Hello (x3)\"", true);
+        public static final BoolOption HIDE_SCORES = new BoolOption("tweaks.hideScores", "Hide scoreboard numbers",
+                "Hide the red numbers on the right of the sidebar scoreboard", false);
+
+        /** 0..1439 minutes as "06:30". */
+        static String clock(int minutes) { return String.format("%02d:%02d", minutes / 60, minutes % 60); }
     }
 }

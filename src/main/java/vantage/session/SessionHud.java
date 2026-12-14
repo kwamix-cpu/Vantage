@@ -12,10 +12,19 @@ import java.util.List;
 public final class SessionHud {
     private SessionHud() {}
 
+    private static final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<String> TIMES = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+
+    /** "m:ss" or "h:mm:ss". Remembered per second, as the timeline draws its times every frame. */
     public static String time(long ms) {
         long s = Math.max(0, ms / 1000);
-        long h = s / 3600, m = s / 60 % 60, sec = s % 60;
-        return h > 0 ? String.format("%d:%02d:%02d", h, m, sec) : String.format("%d:%02d", m, sec);
+        String t = TIMES.get(s);
+        if (t == null) {
+            if (TIMES.size() > 512) TIMES.clear();
+            long h = s / 3600, m = s / 60 % 60, sec = s % 60;
+            t = h > 0 ? String.format("%d:%02d:%02d", h, m, sec) : String.format("%d:%02d", m, sec);
+            TIMES.put(s, t);
+        }
+        return t;
     }
 
     public static int markerColor(int kind) {
@@ -39,7 +48,7 @@ public final class SessionHud {
         if (SessionRecorder.recording() && Prefs.Replay.SESSION_BADGE.on() && mc.level != null) {
             boolean blink = (System.currentTimeMillis() / 600) % 2 == 0;
             String t = "REC " + time(SessionRecorder.elapsedMs());
-            int w = font.width(t) + 16, x = sw - w - 4, y = 4;
+            int w = Theme.width(font, t) + 16, x = sw - w - 4, y = 4;
             Theme.box(g, x, y, w, 13, Theme.floating(0xC0101318));
             if (blink) Theme.dot(g, x + 6, y + 6, 2, Theme.BAD);
             g.text(font, t, x + 12, y + 3, Theme.TEXT, true);

@@ -20,6 +20,13 @@ public final class FightRecord {
     public int hitsDealt, swings, misses, crits, sprints, threeBlock, taken;
     public int bestCombo, bestStreak;
     public double reachAvg, reachMax, damageTaken;
+    public double damageDealt;           // estimated damage you dealt, in half-hearts (1.3.3-beta.17 on)
+    public int dmgHits, chargeSum;       // hits the estimate covers, and their attack charge in % summed
+    public int sweeps;                   // sweep hits: charged sword hits from the ground, no sprint, no crit (1.3.3-beta.18 on)
+    // 1.3.4-beta.1: W-taps and S-taps after your hits (Taps); 0 in older fights (tapHits 0 = not tracked)
+    public int tapHits, taps, wTaps, sTaps, tapsOnTime, tapsKept, crowded;
+    // 1.3.4-beta.4: ticks you were fighting them in range, and ticks your crosshair was on their hitbox (0 = not tracked)
+    public int trackTicks, trackOn;
     public double missReachAvg, missReachMax;
     public int overReach;
     // the opponent's reach on hits they landed on you, ping-corrected (OppReach); 0 in fights before 1.3
@@ -30,7 +37,7 @@ public final class FightRecord {
     public int intervalAvg;
     public int[] aim = new int[4];       // center, edge, high, low
 
-    // hit registration (Connection check page)
+    // hit registration (Optimizer page)
     public int regOk, regFail, regCooldown, regDelay;
 
     // Where the fight happened. Local only: removed from shared pages.
@@ -52,7 +59,40 @@ public final class FightRecord {
     public byte[] ek;                    // 0 hit, 1 taken, 2 miss, 3 jump reset ok, 4 jump reset failed
     public byte[] eq;                    // hit tier (HitQuality) for hits
     public float[] er;                   // reach for hits
+    public String review;
+    // 1.3.2-beta.8: kit, hit heatmap, distance spread and coach reads, for the skill profile
+    public String mode;                  // CoachMode name picked when the fight ended (null on older fights)
+    public int[] heat;                   // your hits on their hitbox: 8 rows (head to feet) x 5 columns (your left to right)
+    public int[] reachHist;              // your hits by distance: <2, 2-2.5, 2.5-2.8, 2.8-3, 3+
+    public int firstWon, firstTotal, deflects, oppCrits, oppJumpResets, oppResetChances, autopilot;
+    public int[] tipT, tipColor;          // live coach tips during the fight: ms from the start, colour (1.3.2-beta.24 on)
+    public String[] tipText;
+    public int[] tipKind;                // per tip: coach topic (low 4 bits) + Coach.K_* flags (1.3.2-beta.28 on)
+    public String[] tipFam;              // per tip: its family, e.g. "reset:late" (1.3.2-beta.28 on)
+    public String breakdown, profileLine; // the after-fight breakdown and profile lines from chat (1.3.2-beta.28 on)
+    public int tipsFollowed, tipsIgnored;   // coach tips settled this fight (1.3.2-beta.22 on)
+    public float minHp = -1;
+    // 1.3.2-beta.9: every swing's spot on their hitbox silhouette, and accuracy by the angle you saw their box at
+    public short[] dots;                 // u*100, v*100, hit (1/0) per swing; u -1..1 across, v 0..1 feet to head
+    public int[] angleHits, angleSwings; // flat (<12 deg), angled, corner (30-45 deg)
+    public String workOn;                // live coaching: what to practise after this fight (wins and losses)                // live coaching: the decision that most likely lost this fight (losses only)
+    // 1.3.3-beta.8: shield, utility and heals (ShieldCoach), 0 in older fights
+    public int disables, disableChances, swordIntoShield, disableFollow, swapMs, swapN, delayPunish, shieldLost;
+    public int utilPlaced, utilLanded, utilPunished, stunWebs, drains, badWater;
+    public int heals, healsHit, healsWasted, healsInFace, preGap, preGapChances;
     public byte[] eg;                    // your hits: did the server register them? 0 unknown, 1 yes, 2 ghost hit, 3 their hit cooldown (HitReg.REG_*)
+
+    // 1.3.3-beta.9: kit numbers for the Profile's kit skills (KitStats); 0 on older fights
+    public int potsThrown, potsLanded, potsWasted, potMs, potMsN;          // healing pots; potMs: swap-to-throw time, summed
+    public int shieldBlocks, shieldTicks, fightTicks;                      // hits your shield blocked, ticks it was up, fight ticks
+    public int armourLow = -1, armourBroke, armourRepaired, xpBottles;     // lowest armour durability %, pieces broken, % mended
+    public int crystalsPlaced, crystalsBroken, crystalMs, crystalMsN, dTaps; // crystalMs: place-to-break, summed
+    public int anchors, anchorCharges, anchorMs, anchorMsN;                // anchorMs: place-to-charge, summed
+    public int popsDealt, popsTaken, retotemMs, retotemN;                  // totem pops; retotemMs: pop to totem back in hand, summed
+    public int maceHits, smashHits, smashTries, fallSum, fallMax, breachHits, stunSlams, stunChances, windCharges; // fall in tenths of a block
+    public int spearSwings, spearHits, lunges, lungeHits;
+    public int projShots, projHits;                                        // your arrows and rod casts, and the ones that hit
+    public int pearls;
 
     public transient volatile Arena arenaLive;
     /** The arena being built and written on the IO thread right after the fight; null once done or released. */

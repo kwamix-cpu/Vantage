@@ -25,7 +25,11 @@ public abstract class SessionConnectionMixin {
 
     @Inject(method = "channelRead0(Lio/netty/channel/ChannelHandlerContext;Lnet/minecraft/network/protocol/Packet;)V", at = @At("HEAD"), require = 0)
     private void vantage$packet(ChannelHandlerContext ctx, Packet<?> packet, CallbackInfo ci) {
-        SessionRecorder.onPacket((Connection) (Object) this, packet);
+        try {
+            SessionRecorder.onPacket((Connection) (Object) this, packet);
+        } catch (Throwable t) {
+            vantage.Vantage.LOG.debug("session recorder packet hook failed", t);
+        }
     }
 
     @Inject(method = "handleDisconnection", at = @At("HEAD"), require = 0)

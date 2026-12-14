@@ -69,6 +69,8 @@ java {
 }
 
 jar {
+    // Mod Menu's API is compiled against stand-ins in src/main; the real one comes from Mod Menu itself
+    exclude('com/terraformersmc/**')
     from('LICENSE') { rename { "LICENSE_${project.archives_base_name}" } }
     from('THIRD_PARTY_NOTICES.md')
 }

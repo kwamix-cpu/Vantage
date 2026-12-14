@@ -26,7 +26,7 @@ public final class DirectionLight extends HudModule {
 
     @Override public Theme.Icon icon() { return Theme.Icon.MOVE; }
 
-    @Override public int width(Font f) { return style.i() == 0 ? 22 : Math.max(22, f.width("BACKING OFF") + 4); }
+    @Override public int width(Font f) { return style.i() == 0 ? 22 : Math.max(22, Theme.width(f, "BACKING OFF") + 4); }
 
     @Override public int height(Font f) { return style.i() == 0 ? 8 : style.i() == 1 ? 10 : 19; }
 

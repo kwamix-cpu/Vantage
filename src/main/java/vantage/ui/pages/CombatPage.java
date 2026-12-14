@@ -17,30 +17,33 @@ public final class CombatPage extends Page {
 
     @Override public Theme.Icon icon() { return Theme.Icon.SWORD; }
 
-    @Override public String subtitle() { return "Fight tracking, jump resets, stats output and hit tiers"; }
+    @Override public String subtitle() { return "Fight tracking, jump resets and where your stats show up"; }
 
     @Override public void build(MenuScreen s, Layout l) {
-        l.card("Fights", "when they end and how hits count");
-        l.add(Widgets.option(Prefs.Combat.FIGHT_END));
-        l.add(Widgets.option(Prefs.Combat.COMBO_TIMEOUT));
-        l.add(Widgets.option(Prefs.Combat.THREE_BLOCK));
-        l.end();
+        // two columns: fights and jump resets on the left, where stats show up on the right
+        Layout[] c = l.columns();
+        Layout a = c[0], b = c[1];
+        a.card("Fights", "when they end and how hits count");
+        a.add(Widgets.option(Prefs.Combat.FIGHT_END));
+        a.add(Widgets.option(Prefs.Combat.COMBO_TIMEOUT));
+        a.add(Widgets.option(Prefs.Combat.THREE_BLOCK));
+        a.end();
 
-        l.card("Jump resets");
-        l.add(Widgets.option(Prefs.Combat.RESET_WINDOW_MS));
-        l.add(Widgets.option(Prefs.Combat.RESET_CHAT));
-        l.end();
+        a.card("Jump resets");
+        a.add(Widgets.option(Prefs.Combat.RESET_WINDOW_MS));
+        a.add(Widgets.option(Prefs.Combat.RESET_CHAT));
+        a.end();
 
-        l.card("Stats output", "where your numbers show up");
-        l.add(Widgets.option(Prefs.Combat.DISPLAY));
-        l.add(Widgets.option(Prefs.Combat.CHAT_SUMMARY));
-        l.add(Widgets.option(Prefs.Combat.CHAT_PER_HIT));
-        l.end();
+        b.card("Stats output", "where your numbers show up");
+        b.add(Widgets.option(Prefs.Combat.DISPLAY));
+        b.add(Widgets.option(Prefs.Combat.CHAT_SUMMARY));
+        b.add(Widgets.option(Prefs.Combat.CHAT_PER_HIT));
+        b.end();
 
-        l.card("Hit tiers", "click a colour or sound to change it");
-        l.add(Widgets.option(Prefs.Combat.HIT_SOUNDS));
-        for (HitQuality q : HitQuality.values()) l.add(new TierRow(q));
-        l.end();
+        b.card("Hit colours and sounds", "now on the Crosshair page");
+        b.add(new Widgets.ActionRow("Hit tier colours and sounds", "The colour and sound of each hit tier", "Open", false,
+                () -> s.open(Pages.CROSSHAIR)));
+        l.join(a, b);
     }
 
     /** One tier: name in its colour, colour swatch, sound, and a test button. */
@@ -57,7 +60,7 @@ public final class CombatPage extends Page {
         int testX() { return x + w - 52; }
 
         @Override public void render(Ctx c) {
-            Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
+            Theme.card(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER), hover > 0.5f);
             Theme.leftEdge(c.g, x, y, w, h, 2, q.color());
             Theme.text(c.g, c.font, q.label, x + 8, y + 5, q.color());
             Theme.text(c.g, c.font, q.threeBlock() ? "Perfect hit" : q == HitQuality.WEAK ? "Uncharged swing" : "Charged hit",

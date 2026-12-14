@@ -88,12 +88,24 @@ public final class SessionPlayer {
     }
 
     /** The camera while watching a session: always a spectator (read by the game-mode mixin). */
-    public static boolean cameraIsSpectator() { return active != null; }
+    public static boolean cameraIsSpectator() {
+        SessionPlayer p = active;
+        return p != null && p.inReplayWorld();
+    }
+
+    /**
+     * Whether the world on screen is this replay's. A replay that never finished closing must not reach into a
+     * real world you joined afterwards (you'd move like a spectator there, and other players would freeze).
+     */
+    private boolean inReplayWorld() {
+        var game = Minecraft.getInstance().getConnection();
+        return game != null && game.getConnection() == conn;
+    }
 
     /** Paused (or at the end): recorded players hold still too (read by the remote player mixin). */
     public static boolean frozen() {
         SessionPlayer p = active;
-        return p != null && p.paused && p.target < 0 && p.loggedIn;
+        return p != null && p.paused && p.target < 0 && p.loggedIn && p.inReplayWorld();
     }
 
     /** Opens a recording. Returns why it can't, or null. Leaves the current world first if you're in one. */
@@ -168,7 +180,9 @@ public final class SessionPlayer {
     public static void tick(Minecraft mc) {
         SessionPlayer p = active;
         if (p != null) {
-            if (p.seenLevel && mc.level == null || !p.conn.isConnected()) {
+            var game = mc.getConnection();
+            boolean otherWorld = game != null && game.getConnection() != p.conn;   // a real server or world took over
+            if (p.seenLevel && mc.level == null || !p.conn.isConnected() || otherWorld && p.seenLevel) {
                 p.finish();
             } else {
                 p.step(mc);

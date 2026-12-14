@@ -10,7 +10,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.Connection;
 
 /**
- * "Connection check" (called BetterHitReg before 1.3): keeps Nagle's algorithm off (TCP_NODELAY on) on the socket to the server you play on,
+ * "Optimizer" (called BetterHitReg before 1.3): keeps Nagle's algorithm off (TCP_NODELAY on) on the socket to the server you play on,
  * so small packets such as attacks leave the moment the game sends them.
  *
  * Vanilla already asks for TCP_NODELAY when it opens a connection, but only best effort (a failure is
@@ -39,8 +39,9 @@ public final class BetterHitReg {
     public static void onChannelActive(Channel channel) {
         if (!Prefs.HitReg.TCP_NODELAY.on()) return;
         try {
-            if (channel.config() instanceof SocketChannelConfig socket && !socket.isTcpNoDelay()) {
-                socket.setTcpNoDelay(true);
+            if (channel.config() instanceof SocketChannelConfig socket) {
+                if (!socket.isTcpNoDelay()) socket.setTcpNoDelay(true);
+                lowDelay(socket);
             }
         } catch (Exception e) {
             vantage.Vantage.LOG.warn("Could not set TCP_NODELAY", e);
@@ -57,7 +58,7 @@ public final class BetterHitReg {
             check(mc, pref == 1);
         } catch (Throwable t) {
             set("Check failed: " + t.getClass().getSimpleName(), Theme.BAD);
-            vantage.Vantage.LOG.debug("Connection check failed", t);
+            vantage.Vantage.LOG.debug("Optimizer failed", t);
         }
     }
 
@@ -73,14 +74,52 @@ public final class BetterHitReg {
             set("Not needed in singleplayer", Theme.DIM);
             return;
         }
+        // Reading and setting the option are system calls on the socket: do them on the connection's own
+        // network thread, so the game thread never waits on them. The status is volatile for this reason.
+        if (!channel.eventLoop().inEventLoop()) {
+            try {
+                channel.eventLoop().execute(() -> {
+                    try {
+                        if (channel.isOpen()) checkSocket(socket, wanted);
+                    } catch (Throwable t) {
+                        set("Check failed: " + t.getClass().getSimpleName(), Theme.BAD);
+                        vantage.Vantage.LOG.debug("Optimizer failed", t);
+                    }
+                });
+                return;
+            } catch (java.util.concurrent.RejectedExecutionException closing) {
+                return;   // the connection is shutting down; the next check sees it closed
+            }
+        }
+        checkSocket(socket, wanted);
+    }
 
+    /** IP "low delay" type of service, the value ssh and game clients use (IPTOS_LOWDELAY). */
+    private static final int LOW_DELAY = 0x10;
+
+    /**
+     * Marks the connection's packets as low-delay traffic (new in 1.3.3). Routers and network adapters that
+     * honour it (many home routers with QoS, some Wi-Fi) let them skip ahead of downloads and streams on the
+     * same line; ones that don't just ignore it. Only the label on your own outgoing packets changes: their
+     * content and timing are the same, and the server never sees a difference.
+     */
+    private static void lowDelay(SocketChannelConfig socket) {
+        try {
+            if (socket.getTrafficClass() != LOW_DELAY) socket.setTrafficClass(LOW_DELAY);
+        } catch (Throwable ignored) {
+            // some systems don't allow it (Windows without a QoS policy): nothing lost
+        }
+    }
+
+    private static void checkSocket(SocketChannelConfig socket, boolean wanted) {
+        if (wanted) lowDelay(socket);
         boolean noDelay = socket.isTcpNoDelay();
         boolean fixed = false;
         if (wanted && !noDelay) {
             socket.setTcpNoDelay(true);
             noDelay = socket.isTcpNoDelay();
             fixed = noDelay;
-            if (fixed) vantage.Vantage.LOG.info("Connection check: TCP_NODELAY was off on the game connection; turned it back on");
+            if (fixed) vantage.Vantage.LOG.info("Optimizer: TCP_NODELAY was off on the game connection; turned it back on");
         }
 
         if (!noDelay) {

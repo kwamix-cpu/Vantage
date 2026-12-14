@@ -134,20 +134,20 @@ public final class SessionReplayScreen extends VScreen {
         String st = p.status();
         String n = st != null ? st : notice != null && System.currentTimeMillis() - noticeAt < 6000 ? notice : null;
         if (n != null) {
-            int nw = Math.min(vw - 16, font.width(n) + 12);
+            int nw = Math.min(vw - 16, Theme.width(font, n) + 12);
             int ny = hideUi ? 10 : hintY + 20;
             Theme.box(g, vw / 2 - nw / 2, ny, nw, 14, Theme.floating(0xE0101318));
-            g.text(font, n, vw / 2 - font.width(n) / 2, ny + 3, Theme.accentSoft(), true);
+            g.text(font, n, vw / 2 - Theme.width(font, n) / 2, ny + 3, Theme.accentSoft(), true);
         }
         if (p.skipping()) {
             String b = p.target() >= 0 ? "Skipping to " + SessionHud.time(p.target()) + "..." : "Loading...";
-            int bw = font.width(b) + 16;
+            int bw = Theme.width(font, b) + 16;
             Theme.box(g, vw / 2 - bw / 2, vh / 2 - 8, bw, 16, Theme.floating(0xE0101318));
-            g.text(font, b, vw / 2 - font.width(b) / 2, vh / 2 - 4, Theme.WARN, true);
+            g.text(font, b, vw / 2 - Theme.width(font, b) / 2, vh / 2 - 4, Theme.WARN, true);
         }
         if (hideUi) {
             String h = "H shows the controls";
-            g.text(font, h, vw - 8 - font.width(h), vh - 14, 0x80FFFFFF, true);
+            g.text(font, h, vw - 8 - Theme.width(font, h), vh - 14, 0x80FFFFFF, true);
             return;
         }
         drawBar(g, mx, my);
@@ -157,12 +157,12 @@ public final class SessionReplayScreen extends VScreen {
         String where = p.info.title();
         String when = new java.text.SimpleDateFormat("d MMM, HH:mm").format(new java.util.Date(p.info.started));
         String tag = "RECORDING";
-        int w = font.width(where + "  " + when) + font.width("   " + tag) + 22;
+        int w = Theme.width(font, where + "  " + when) + Theme.width(font, "   " + tag) + 22;
         Theme.glass(g, 8, 8, w, 20, Theme.BG);
         Theme.topEdge(g, 8, 8, w, 20, 1, Theme.accent());
         g.text(font, where, 16, 14, Theme.TEXT, true);
-        g.text(font, when, 16 + font.width(where + "  "), 14, Theme.LABEL, true);
-        g.text(font, tag, 8 + w - 8 - font.width(tag), 14, Theme.accentSoft(), true);
+        g.text(font, when, 16 + Theme.width(font, where + "  "), 14, Theme.LABEL, true);
+        g.text(font, tag, 8 + w - 8 - Theme.width(font, tag), 14, Theme.accentSoft(), true);
 
         boolean xHov = Theme.inside(mx, my, vw - 24, 8, 16, 16);
         Theme.box(g, vw - 24, 8, 16, 16, xHov ? Theme.BAD : Theme.BUTTON);
@@ -177,11 +177,11 @@ public final class SessionReplayScreen extends VScreen {
             case FREE -> "WASD fly · Space/Shift up/down · Ctrl faster · drag to look · scroll: speed " + Prefs.Replay.FLY_SPEED.i();
         };
         hint = Theme.fit(font, hint, vw - 28);
-        int hw = font.width(hint) + 12;
+        int hw = Theme.width(font, hint) + 12;
         // beside the title when there's room, under it otherwise
         hintY = vw / 2 - hw / 2 > 8 + w + 4 && vw / 2 + hw / 2 < recX() - 4 ? 10 : 32;
         Theme.box(g, vw / 2 - hw / 2, hintY, hw, 14, Theme.floating(0xC0101318));
-        g.text(font, hint, vw / 2 - font.width(hint) / 2, hintY + 3, Theme.LABEL, true);
+        g.text(font, hint, vw / 2 - Theme.width(font, hint) / 2, hintY + 3, Theme.LABEL, true);
     }
 
     private int recX() { return vw - 24 - 6 - 96; }
@@ -193,11 +193,11 @@ public final class SessionReplayScreen extends VScreen {
             boolean blink = (System.currentTimeMillis() / 500) % 2 == 0;
             Theme.box(g, x, y, w, 16, hov ? Theme.lighten(Theme.BAD) : Theme.BAD);
             String t = (blink ? "● " : "  ") + "Stop " + Theme.clock(recorder.elapsedMs());
-            g.text(font, t, x + w / 2 - font.width(t) / 2, y + 4, Theme.TEXT, true);
+            g.text(font, t, x + w / 2 - Theme.width(font, t) / 2, y + 4, Theme.TEXT, true);
         } else if (!hideUi) {
             Theme.box(g, x, y, w, 16, hov ? Theme.BUTTON_HOVER : Theme.BUTTON);
             g.text(font, "●", x + 8, y + 4, Theme.BAD, true);
-            g.text(font, "Record MP4", x + 8 + font.width("● "), y + 4, Theme.TEXT, true);
+            g.text(font, "Record MP4", x + 8 + Theme.width(font, "● "), y + 4, Theme.TEXT, true);
         }
     }
 
@@ -238,13 +238,13 @@ public final class SessionReplayScreen extends VScreen {
         g.fill(tlX + prog - 1, tlY - 3, tlX + prog + 1, tlY + 9, Theme.TEXT);
         if (hov != null) {
             String t = SessionHud.time(hov.t) + "  " + hov.text;
-            int w = font.width(t) + 10, x = Math.max(barX, Math.min(barX + barW - w, tx(hov.t, dur) - w / 2));
+            int w = Theme.width(font, t) + 10, x = Math.max(barX, Math.min(barX + barW - w, tx(hov.t, dur) - w / 2));
             Theme.box(g, x, tlY - 18, w, 13, Theme.floating(0xE0101318));
             g.text(font, t, x + 5, tlY - 15, SessionHud.markerColor(hov.kind), true);
         } else if (Theme.inside(mx, my, tlX, tlY - 4, tlW, 14)) {
             long t = (long) ((mx - tlX) / (double) tlW * dur);
             String s = SessionHud.time(t);
-            g.text(font, s, mx - font.width(s) / 2, tlY - 14, Theme.TEXT, true);
+            g.text(font, s, mx - Theme.width(font, s) / 2, tlY - 14, Theme.TEXT, true);
         }
 
         // row 1: play, speeds, time
@@ -256,19 +256,19 @@ public final class SessionReplayScreen extends VScreen {
             x += 34;
         }
         String time = SessionHud.time(at) + " / " + SessionHud.time(dur);
-        g.text(font, time, barX + barW - 10 - font.width(time), row1 + 5, Theme.LABEL, true);
+        g.text(font, time, barX + barW - 10 - Theme.width(font, time), row1 + 5, Theme.LABEL, true);
 
         // row 2: cameras, next player, moments
         x = barX + 10;
         for (SessionCamera.Mode m : SessionCamera.Mode.values()) {
-            int w = font.width(m.label) + 8;
+            int w = Theme.width(font, m.label) + 8;
             button(g, x, row2, w, m.label, m == SessionCamera.mode, mx, my);
             x += w + 2;
         }
         x += 6;
         String who = SessionCamera.targetName();
         String nextL = "Next player";
-        int nw = font.width(nextL) + 8;
+        int nw = Theme.width(font, nextL) + 8;
         button(g, x, row2, nw, nextL, false, mx, my);
         x += nw + 6;
         if (who != null) g.text(font, Theme.fit(font, who, barX + barW - 80 - x), x, row2 + 4, Theme.LABEL, true);
@@ -280,7 +280,7 @@ public final class SessionReplayScreen extends VScreen {
     private void button(Gfx g, int x, int y, int w, String text, boolean on, int mx, int my) {
         boolean hov = Theme.inside(mx, my, x, y, w, 16);
         Theme.box(g, x, y, w, 16, on ? (hov ? Theme.lighten(Theme.accent()) : Theme.accent()) : (hov ? Theme.ROW_HOVER : Theme.CONTROL));
-        g.text(font, text, x + w / 2 - font.width(text) / 2, y + 4, Theme.TEXT, true);
+        g.text(font, text, x + w / 2 - Theme.width(font, text) / 2, y + 4, Theme.TEXT, true);
     }
 
     // ------------------------------------------------------------------ input
@@ -317,12 +317,12 @@ public final class SessionReplayScreen extends VScreen {
             }
             x = barX + 10;
             for (SessionCamera.Mode m : SessionCamera.Mode.values()) {
-                int w = font.width(m.label) + 8;
+                int w = Theme.width(font, m.label) + 8;
                 if (Theme.inside(mx, my, x, row2, w, 16)) { SessionCamera.setMode(m); return true; }
                 x += w + 2;
             }
             x += 6;
-            int nw = font.width("Next player") + 8;
+            int nw = Theme.width(font, "Next player") + 8;
             if (Theme.inside(mx, my, x, row2, nw, 16)) { SessionCamera.nextTarget(); return true; }
             if (Theme.inside(mx, my, barX + barW - 10 - 64, row2, 64, 16)) { Mc.setScreen(new SessionScreen(p)); return true; }
             if (Theme.inside(mx, my, barX, barY, barW, barH)) return true;

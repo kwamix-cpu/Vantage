@@ -32,10 +32,12 @@ import vantage.replay.ReplayRecorder;
 import vantage.ui.MenuScreen;
 import vantage.compat.Mc;
 
-/** Vantage 1.1 by KwamiX: fight tracking, HUD, connection check and replays. */
+/** Vantage 1.1 by KwamiX: fight tracking, HUD, optimizer and replays. */
 public class Vantage implements ModInitializer {
     public static final String ID = "vantage";
-    public static final String VERSION = "1.3.1";
+    /** The version in the jar's fabric.mod.json, so the General page never shows an old number. */
+    public static final String VERSION = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("vantage")
+            .map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("1.3.3");
     public static final Logger LOG = LoggerFactory.getLogger(ID);
 
     private static KeyMapping openKey;
@@ -48,6 +50,7 @@ public class Vantage implements ModInitializer {
     private static Pending pending = Pending.NONE;
     private static int pendingTicks;
     private static FightRecord pendingReplay;
+    private static boolean pendingCoached;
 
     private static FightRecord worldReplay;
     private static int worldReplayWait;
@@ -57,13 +60,28 @@ public class Vantage implements ModInitializer {
         Prefs.init();
         Hud.init();
         Settings.load();
+        Prefs.Appearance.migrate();
         Store.load();
 
         openKey = Hooks.key("Open Vantage", 260); // Insert
         crosshairKey = Hooks.key("Toggle custom crosshair", -1); // unbound until you pick a key
         recordKey = Hooks.key("Start / stop recording", 298); // F9
+        vantage.tweaks.Tweaks.init();
 
         ClientTickEvents.END_CLIENT_TICK.register(Vantage::tick);
+        // Before your player reads its input: a movement key you're holding stays held
+        ClientTickEvents.START_CLIENT_TICK.register(mc -> {
+            try {
+                MoveKeys.tick(mc);
+            } catch (Throwable t) {
+                LOG.debug("movement key check failed", t);
+            }
+            try {
+                vantage.tweaks.Tweaks.startTick(mc);
+            } catch (Throwable t) {
+                LOG.debug("toggle sprint / sneak failed", t);
+            }
+        });
         // Before the world ticks, so the replay fighters move in step with real entities
         ClientTickEvents.START_CLIENT_TICK.register(Replay3D::tickActive);
         // Whole-session replays: feed the replay world before it ticks; your own movement after the tick
@@ -85,6 +103,17 @@ public class Vantage implements ModInitializer {
                     LOG.debug("attack capture failed", t);
                 }
             }
+            return InteractionResult.PASS;
+        });
+
+        // UHC coaching: which webs, blocks and buckets you place (read only; the click always goes through unchanged)
+        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (player == Minecraft.getInstance().player) vantage.coach.ShieldCoach.onUseBlock(player, hand, hit);
+            return InteractionResult.PASS;
+        });
+        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, level, hand) -> {
+            if (player == Minecraft.getInstance().player) vantage.coach.ShieldCoach.onUseItem(player, hand);
+            if (player == Minecraft.getInstance().player) vantage.coach.GuideCoach.onUseItem(player, hand);
             return InteractionResult.PASS;
         });
 
@@ -143,8 +172,12 @@ public class Vantage implements ModInitializer {
     public static void requestEditor() { schedule(Pending.EDITOR); }
 
     /** Opens the 3D replay a few ticks from now (after chat closes, when run from a command). */
-    public static void requestReplay(FightRecord r) {
+    public static void requestReplay(FightRecord r) { requestReplay(r, false); }
+
+    /** Opens the 3D replay, coached or not, a few ticks from now. */
+    public static void requestReplay(FightRecord r, boolean coached) {
         pendingReplay = r;
+        pendingCoached = coached;
         schedule(Pending.REPLAY);
     }
 
@@ -187,7 +220,22 @@ public class Vantage implements ModInitializer {
             }
         }
         FightTracker.tick(mc);
+        try {
+            vantage.coach.ModeDetect.tick(mc);
+        } catch (Throwable t) {
+            LOG.debug("gamemode detect failed", t);
+        }
+        try {
+            vantage.coach.Coach.tick(mc);
+        } catch (Throwable t) {
+            LOG.debug("coach tick failed", t);
+        }
         BetterHitReg.tick(mc);
+        try {
+            vantage.tweaks.Tweaks.endTick(mc);
+        } catch (Throwable t) {
+            LOG.debug("tweaks tick failed", t);
+        }
         Settings.saveIfDirty();
         if (pending != Pending.NONE && --pendingTicks <= 0 && Mc.screen() == null) openPending(mc);
         while (crosshairKey.consumeClick()) Prefs.Crosshair.ENABLED.toggle();
@@ -209,7 +257,7 @@ public class Vantage implements ModInitializer {
             case REPLAY -> {
                 FightRecord r = pendingReplay;
                 pendingReplay = null;
-                String why = Replay3D.open(r, null);
+                String why = pendingCoached ? Replay3D.openCoached(r, null) : Replay3D.open(r, null);
                 if (why != null) say(mc, why);
             }
             default -> {}

@@ -32,6 +32,10 @@ public final class Store {
     private static final Map<String, Opponent> OPPONENTS = new LinkedHashMap<>();
     private static final List<FightRecord> FIGHTS = new ArrayList<>();
     private static boolean dirty;
+    private static int fightsRev;
+
+    /** Bumps whenever the saved fights change (a fight added, removed or cleared, or the file loaded). */
+    public static int fightsRevision() { return fightsRev; }
 
     private Store() {}
 
@@ -49,6 +53,7 @@ public final class Store {
             if (s == null) return;
             if (s.opponents != null) for (Opponent o : s.opponents) if (o != null && o.uuid != null) OPPONENTS.put(o.uuid, o);
             if (s.fights != null) for (FightRecord r : s.fights) if (r != null) FIGHTS.add(r);
+            fightsRev++;
         } catch (Exception e) {
             Vantage.LOG.warn("Could not read saved fights", e);
         }
@@ -125,6 +130,7 @@ public final class Store {
 
     public static void addFight(FightRecord r) {
         FIGHTS.add(0, r);
+        fightsRev++;
         while (FIGHTS.size() > MAX_FIGHTS) removeFight(FIGHTS.size() - 1);
         for (int i = Prefs.Replay.KEPT.i(); i < FIGHTS.size(); i++) {
             if (FIGHTS.get(i).hasReplay()) FIGHTS.get(i).dropReplay();
@@ -148,6 +154,7 @@ public final class Store {
 
     public static void removeFight(int index) {
         FightRecord r = FIGHTS.remove(index);
+        fightsRev++;
         Arena.delete(r.arena);
         touch();
     }
@@ -155,6 +162,7 @@ public final class Store {
     public static void clearFights() {
         for (FightRecord r : FIGHTS) Arena.delete(r.arena);
         FIGHTS.clear();
+        fightsRev++;
         touch();
     }
 

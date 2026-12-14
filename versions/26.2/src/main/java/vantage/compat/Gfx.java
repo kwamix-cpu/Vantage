@@ -57,4 +57,7 @@ public final class Gfx {
     }
 
     public void pop() { raw.pose().popMatrix(); }
+
+    /** An item's icon, 16 x 16, at (x, y). */
+    public void item(net.minecraft.world.item.ItemStack stack, int x, int y) { raw.item(stack, x, y); }
 }

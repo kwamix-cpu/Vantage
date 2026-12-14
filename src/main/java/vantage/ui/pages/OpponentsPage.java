@@ -28,10 +28,13 @@ public final class OpponentsPage extends Page {
         List<Opponent> list = Store.opponentsByRecent();
         l.card(list.size() + " in your notebook", "click a tag to change it");
         if (list.isEmpty()) l.add(new Widgets.Note(() -> "Nobody yet. Everyone you fight is added here."));
-        int n = 0;
-        for (Opponent o : list) {
-            if (n++ >= 150) break;
-            l.add(new Row(o, s));
+        int max = Math.min(150, list.size());
+        if (l.fullWidth() >= 600) {
+            // wide page: two to a row
+            for (int i = 0; i < max; i += 2)
+                l.row(new Row(list.get(i), s), i + 1 < max ? new Row(list.get(i + 1), s) : new vantage.ui.Layout.Spacer(26));
+        } else {
+            for (int i = 0; i < max; i++) l.add(new Row(list.get(i), s));
         }
         l.end();
     }
@@ -51,13 +54,13 @@ public final class OpponentsPage extends Page {
         int forgetX() { return x + w - 54; }
 
         @Override public void render(Ctx c) {
-            Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
+            Theme.card(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER), hover > 0.5f);
             Theme.leftEdge(c.g, x, y, w, h, 2, o.tagColor());
             int[] r = Store.recordAgainst(o);
             Theme.text(c.g, c.font, Theme.fit(c.font, o.name, tagX() - x - 140), x + 8, y + 5, Theme.TEXT);
             String rec = r[0] + "W " + r[1] + "L";
             Theme.text(c.g, c.font, rec, x + 8, y + 15, r[0] > r[1] ? Theme.GOOD : r[1] > r[0] ? Theme.BAD : Theme.LABEL);
-            Theme.text(c.g, c.font, o.fights + " fights · " + Theme.ago(o.lastSeen), x + 14 + c.font.width(rec), y + 15, Theme.DIM);
+            Theme.text(c.g, c.font, o.fights + " fights · " + Theme.ago(o.lastSeen), x + 14 + Theme.width(c.font, rec), y + 15, Theme.DIM);
             if (o.note != null && !o.note.isEmpty())
                 Theme.text(c.g, c.font, Theme.fit(c.font, "“" + o.note + "”", w - 16), x + 8, y + 25, Theme.PINK);
             boolean th = Theme.inside(c.mx, c.my, tagX(), y + 5, 60, 14);

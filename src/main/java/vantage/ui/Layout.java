@@ -96,6 +96,12 @@ public final class Layout {
 
     public int fullWidth() { return w0; }
 
+    /** True when there's room for two columns of cards side by side (the full menu size). */
+    public boolean wide() { return w0 >= 600; }
+
+    /** Two equal columns when wide, else this layout twice (one column, top to bottom). Call {@link #join} after. */
+    public Layout[] columns() { return wide() ? split(0.5f) : new Layout[]{this, this}; }
+
     public void card(String title) { card(title, null); }
 
     public void card(String title, String right) {

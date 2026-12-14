@@ -16,7 +16,7 @@ public final class CpsCounter extends HudModule {
 
     @Override public Theme.Icon icon() { return Theme.Icon.BOLT; }
 
-    @Override public int width(Font f) { return f.width("CPS") + 8 + f.width("20") + 8; }
+    @Override public int width(Font f) { return Theme.width(f, "CPS") + 8 + Theme.width(f, "20") + 8; }
 
     @Override public int height(Font f) { return 14; }
 

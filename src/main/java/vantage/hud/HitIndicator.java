@@ -20,14 +20,17 @@ public final class HitIndicator extends HudModule {
 
     @Override public Theme.Icon icon() { return Theme.Icon.SWORD; }
 
+    private final vantage.ui.Fmt fmt = new vantage.ui.Fmt(), sampleFmt = new vantage.ui.Fmt();
+
     private String label(HitQuality q, double reach) {
-        String r = String.format("%.2f", reach);
+        // the sample (for the width) and the live hit each keep their own, so neither pushes the other out
+        String r = (q == HitQuality.THREE_BLOCK_SPRINT && reach == 2.97 ? sampleFmt : fmt).of("%.2f", reach);
         boolean sr = showReach.on() || !showTier.on();
         if (sr && showTier.on()) return r + "  " + q.label;
         return sr ? r : q.label;
     }
 
-    @Override public int width(Font f) { return f.width(label(HitQuality.THREE_BLOCK_SPRINT, 2.97)) + 12; }
+    @Override public int width(Font f) { return Theme.width(f, label(HitQuality.THREE_BLOCK_SPRINT, 2.97)) + 12; }
 
     @Override public int height(Font f) { return 13; }
 
@@ -47,7 +50,7 @@ public final class HitIndicator extends HudModule {
             if (a <= 0.02f) return;
         }
         String s = label(q, reach);
-        int w = width(f), tw = f.width(s) + 12, x = (w - tw) / 2;
+        int w = width(f), tw = Theme.width(f, s) + 12, x = (w - tw) / 2;
         if (background.on()) {
             Theme.box(g, x, 0, tw, 13, Theme.fade(Theme.alpha(0x101318, Math.round(opacity.i() * 2.55f)), a));
             shine(g, x, 0, tw, 13, a * opacity.i() / 100f);

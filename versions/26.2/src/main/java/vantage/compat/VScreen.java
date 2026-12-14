@@ -27,6 +27,9 @@ public abstract class VScreen extends Screen {
 
     protected boolean onKeyUp(int key) { return false; }
 
+    /** A typed character (a Unicode code point), for text boxes. */
+    protected boolean onChar(int codepoint) { return false; }
+
     protected final void drawVanilla(Gfx g, int mx, int my, float delta) { super.extractRenderState(g.raw, mx, my, delta); }
 
     protected final void drawVanillaBackground(Gfx g, int mx, int my, float delta) { super.extractBackground(g.raw, mx, my, delta); }
@@ -54,6 +57,9 @@ public abstract class VScreen extends Screen {
 
     @Override
     public final boolean keyPressed(net.minecraft.client.input.KeyEvent e) { return onKey(e.key()) || super.keyPressed(e); }
+
+    @Override
+    public final boolean charTyped(net.minecraft.client.input.CharacterEvent e) { return onChar(e.codepoint()) || super.charTyped(e); }
 
     @Override
     public final boolean keyReleased(net.minecraft.client.input.KeyEvent e) { return onKeyUp(e.key()) || super.keyReleased(e); }

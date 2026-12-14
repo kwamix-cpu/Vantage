@@ -70,6 +70,14 @@ final class Commands {
                     .then(lit("session").executes(ctx ->
                             ShareLinks.share(ShareLinks.stats(true), "Session stats") ? 1 : 0)));
 
+            root.then(lit("coach").executes(ctx -> {
+                FightRecord last = null;
+                for (FightRecord f : Store.fights()) if (f.has3d() && (last == null || f.start > last.start)) last = f;
+                if (last == null) { say(ctx, "No 3D replays yet. Fight someone first."); return 0; }
+                Vantage.requestReplay(last, true);
+                return 1;
+            }));
+
             root.then(lit("replay").executes(ctx -> {
                 FightRecord last = null;
                 for (FightRecord f : Store.fights()) if (f.has3d()) { last = f; break; }

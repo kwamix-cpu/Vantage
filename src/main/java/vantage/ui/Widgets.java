@@ -24,18 +24,24 @@ public final class Widgets {
     public static void switchKnob(Gfx g, int x, int y, float anim, boolean enabled) {
         int track = Theme.mix(Theme.OFF, Theme.accent(), anim);
         if (!enabled) track = Theme.CONTROL;
+        if (anim > 0.02f) Theme.pill(g, x - 1, y - 1, 26, 14, Theme.alpha(Theme.accent(), Math.round(50 * anim)));  // a soft glow when on
         Theme.pill(g, x, y, 24, 12, track);
+        if (anim < 0.98f) Theme.pill(g, x, y, 24, 12, Theme.alpha(0xFFFFFF, Math.round(14 * (1 - anim))));
         int kx = x + 2 + Math.round(anim * 12);
-        Theme.pill(g, kx, y + 2, 8, 8, enabled ? Theme.TEXT : Theme.DIM);
+        Theme.pill(g, kx, y + 2, 8, 8, enabled ? (anim > 0.5f ? 0xFFFFFFFF : Theme.LABEL) : Theme.DIM);
     }
 
     static void button(Gfx g, Font f, int x, int y, int w, int h, String text, Theme.Icon icon,
                        boolean primary, boolean hot, boolean enabled) {
-        int bg = !enabled ? Theme.CONTROL : primary ? (hot ? Theme.lighten(Theme.accent()) : Theme.accent())
-                : (hot ? Theme.ROW_HOVER : Theme.CONTROL);
-        Theme.box(g, x, y, w, h, bg);
-        if (enabled) Theme.gloss(g, x, y, w, h);
-        int tw = f.width(text) + (icon != null ? 11 : 0);
+        if (enabled && primary) {
+            // the accent fading into its violet partner, like the mockup's highlighted buttons
+            int a = hot ? Theme.lighten(Theme.accent()) : Theme.accent(), b = hot ? Theme.lighten(Theme.accent2()) : Theme.accent2();
+            Theme.gradientBox(g, x, y, w, h, a, Theme.mix(a, b, 0.55f));
+            Theme.gloss(g, x, y, w, h);
+        } else {
+            Theme.card(g, x, y, w, h, enabled && hot ? Theme.ROW_HOVER : Theme.CONTROL, enabled && hot);
+        }
+        int tw = Theme.width(f, text) + (icon != null ? 11 : 0);
         int tx = x + (w - tw) / 2;
         int col = enabled ? Theme.TEXT : Theme.DIM;
         if (icon != null) {
@@ -44,6 +50,23 @@ public final class Widgets {
         }
         Theme.text(g, f, text, tx, y + (h - 8) / 2, col);
     }
+
+    private static final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<String> HEX = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+
+    /** "#RRGGBB" for a colour, remembered: colour rows show the same few every frame. */
+    static String hex(int argb) {
+        int rgb = argb & 0xFFFFFF;
+        String s = HEX.get(rgb);
+        if (s == null) {
+            if (HEX.size() > 256) HEX.clear();   // dragging in the picker makes many
+            s = String.format("#%06X", rgb);
+            HEX.put(rgb, s);
+        }
+        return s;
+    }
+
+    /** Live text on menu pages is re-read this often instead of every frame (5 times a second). */
+    static final long REFRESH_MS = 200;
 
     // ------------------------------------------------------------------ option rows
 
@@ -107,7 +130,7 @@ public final class Widgets {
         }
 
         void drawFrame(Ctx c) {
-            Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
+            Theme.card(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER), hover > 0.5f);
             Theme.text(c.g, c.font, Theme.fit(c.font, label, textW()), x + PAD, y + (lines.isEmpty() ? (h - 8) / 2 : 6), Theme.TEXT);
             for (int i = 0; i < lines.size(); i++) Theme.text(c.g, c.font, lines.get(i), x + PAD, y + 17 + i * 10, Theme.DIM);
             if (option != null && !option.isDefault()) {
@@ -183,20 +206,24 @@ public final class Widgets {
         }
 
         @Override public void render(Ctx c) {
-            Theme.box(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER));
+            Theme.card(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER), hover > 0.5f || dragging);
             String v = o.text();
-            lastValueW = c.font.width(v);
+            lastValueW = Theme.width(c.font, v);
             Theme.text(c.g, c.font, label, x + PAD, y + 6, Theme.TEXT);
             for (int i = 0; i < lines.size(); i++) Theme.text(c.g, c.font, lines.get(i), x + PAD, y + 17 + i * 10, Theme.DIM);
-            Theme.right(c.g, c.font, v, x + w - PAD, y + 6, Theme.accentSoft());
+            Theme.right(c.g, c.font, v, x + w - PAD, y + 6, Theme.TEXT);
             if (!o.isDefault()) Theme.icon(c.g, Theme.Icon.RESET, resetX() + 2, y + 6, overReset(c) ? Theme.TEXT : Theme.DIM);
             int ty = y + trackY0();
             Theme.pill(c.g, trackX(), ty, trackW(), 4, Theme.OFF);
             float f = (o.i() - o.min) / (float) Math.max(1, o.max - o.min);
             int fill = Math.round(f * trackW());
-            if (fill > 0) Theme.pill(c.g, trackX(), ty, Math.max(4, fill), 4, Theme.accent());
+            // the filled part runs from the accent into violet, ending in a white knob with an accent ring
+            if (fill > 0) Theme.gradientPill(c.g, trackX(), ty, Math.max(4, fill), 4, Theme.accent(), Theme.mix(Theme.accent(), Theme.accent2(), f));
             int kx = trackX() + fill;
-            Theme.pill(c.g, kx - 4, ty - 2, 8, 8, dragging || over(c) ? Theme.TEXT : Theme.LABEL);
+            boolean hot = dragging || over(c);
+            if (hot) Theme.pill(c.g, kx - 6, ty - 4, 12, 12, Theme.alpha(Theme.accent(), 60));
+            Theme.pill(c.g, kx - 4, ty - 2, 8, 8, Theme.mix(Theme.accent(), Theme.accent2(), f));
+            Theme.pill(c.g, kx - 3, ty - 1, 6, 6, hot ? 0xFFFFFFFF : 0xFFE6ECF5);
         }
 
         @Override public boolean click(Ctx c, int button) {
@@ -233,7 +260,7 @@ public final class Widgets {
 
         @Override void sizeControl(Font f) {
             int longest = 0;
-            for (String n : o.names) longest = Math.max(longest, f.width(n));
+            for (String n : o.names) longest = Math.max(longest, Theme.width(f, n));
             controlW = Math.min(w / 2, longest + 30);
         }
 
@@ -241,9 +268,9 @@ public final class Widgets {
             drawFrame(c);
             int bx = x + w - PAD - controlW, by = y + (h - 16) / 2;
             boolean hot = Theme.inside(c.mx, c.my, bx, by, controlW, 16);
-            Theme.box(c.g, bx, by, controlW, 16, hot ? Theme.ROW_HOVER : Theme.CONTROL);
-            Theme.text(c.g, c.font, "‹", bx + 5, by + 4, Theme.DIM);
-            Theme.text(c.g, c.font, "›", bx + controlW - 9, by + 4, Theme.DIM);
+            Theme.card(c.g, bx, by, controlW, 16, hot ? Theme.ROW_HOVER : Theme.CONTROL, hot);
+            Theme.text(c.g, c.font, "‹", bx + 5, by + 4, hot ? Theme.LABEL : Theme.DIM);
+            Theme.text(c.g, c.font, "›", bx + controlW - 9, by + 4, hot ? Theme.LABEL : Theme.DIM);
             Theme.centered(c.g, c.font, Theme.fit(c.font, o.text(), controlW - 24), bx + controlW / 2, by + 4, Theme.TEXT);
         }
 
@@ -271,9 +298,9 @@ public final class Widgets {
             drawFrame(c);
             int bx = x + w - PAD - controlW, by = y + (h - 16) / 2;
             boolean hot = Theme.inside(c.mx, c.my, bx, by, controlW, 16);
-            Theme.box(c.g, bx, by, controlW, 16, hot ? Theme.ROW_HOVER : Theme.CONTROL);
+            Theme.card(c.g, bx, by, controlW, 16, hot ? Theme.ROW_HOVER : Theme.CONTROL, hot);
             Theme.box(c.g, bx + 3, by + 3, 10, 10, o.argb());
-            String name = o.get() == ColorOption.ACCENT ? "Accent" : String.format("#%06X", o.argb() & 0xFFFFFF);
+            String name = o.get() == ColorOption.ACCENT ? "Accent" : hex(o.argb());
             Theme.text(c.g, c.font, name, bx + 17, by + 4, Theme.LABEL);
         }
 
@@ -361,7 +388,7 @@ public final class Widgets {
             // the picked colour and its hex code
             int by = hy + HUE_H + 4;
             Theme.box(c.g, sx, by, 12, 12, o.argb());
-            Theme.text(c.g, c.font, String.format("#%06X", o.argb() & 0xFFFFFF), sx + 16, by + 2, Theme.LABEL);
+            Theme.text(c.g, c.font, hex(o.argb()), sx + 16, by + 2, Theme.LABEL);
         }
 
         @Override public boolean click(Ctx c, int button) {
@@ -448,7 +475,7 @@ public final class Widgets {
         }
 
         @Override void sizeControl(Font f) {
-            controlW = Math.min(w / 2, Math.max(60, f.width(value.get()) + 4));
+            controlW = Math.min(w / 2, Math.max(60, Theme.width(f, value.get()) + 4));
         }
 
         @Override public void render(Ctx c) {
@@ -470,7 +497,7 @@ public final class Widgets {
             this.primary = primary;
         }
 
-        int bw(Font f) { return Math.max(56, f.width(button) + 16); }
+        int bw(Font f) { return Math.max(56, Theme.width(f, button) + 16); }
 
         @Override void sizeControl(Font f) { controlW = bw(f); }
 
@@ -535,7 +562,9 @@ public final class Widgets {
         }
 
         @Override public void render(Ctx c) {
-            Theme.text(c.g, c.font, text, x + 1, y + 5, Theme.TEXT);
+            // a short accent-to-violet marker before the title, like the mockup's section headers
+            Theme.gradientPill(c.g, x + 1, y + 5, 3, 8, Theme.accent(), Theme.accent2());
+            Theme.text(c.g, c.font, text, x + 8, y + 5, Theme.TEXT);
             if (right != null) Theme.right(c.g, c.font, right, x + w - 1, y + 5, Theme.DIM);
         }
     }
@@ -553,8 +582,17 @@ public final class Widgets {
             h = Math.max(1, Theme.wrap(f, text.get(), w - 4).size()) * 10 + 4;
         }
 
+        /** The text, asked for again at most every REFRESH_MS: some notes are worked out from every saved fight. */
+        private String shown;
+        private long shownAt;
+
         @Override public void render(Ctx c) {
-            java.util.List<String> lines = Theme.wrap(c.font, text.get(), w - 4);
+            long now = System.currentTimeMillis();
+            if (shown == null || now - shownAt >= REFRESH_MS || now < shownAt) {
+                shown = text.get();
+                shownAt = now;
+            }
+            java.util.List<String> lines = Theme.wrap(c.font, shown, w - 4);
             for (int i = 0; i < lines.size() && i * 10 < h; i++) Theme.text(c.g, c.font, lines.get(i), x + 2, y + 2 + i * 10, Theme.DIM);
         }
     }
@@ -574,6 +612,13 @@ public final class Widgets {
         final String title;
         final Supplier<String[]> cells;   // label, value, label, value, ...
         final int[] colors;
+        private int cols = 3;
+        /** The cells, asked for again at most every REFRESH_MS: some grids add up every saved fight. */
+        private String[] shown;
+        private long shownAt;
+
+        /** Cells per row (3 unless set): wide pages use more so long grids take fewer rows. */
+        public StatGrid cols(int n) { cols = Math.max(1, n); return this; }
 
         public StatGrid(String title, Supplier<String[]> cells, int... colors) {
             super(70);
@@ -582,13 +627,25 @@ public final class Widgets {
             this.colors = colors;
         }
 
-        @Override public void render(Ctx c) {
-            Theme.box(c.g, x, y, w, h, Theme.ROW);
-            Theme.topEdge(c.g, x, y, w, h, 2, Theme.accent());
-            Theme.text(c.g, c.font, title, x + PAD, y + 7, Theme.accentSoft());
-            Theme.hline(c.g, x + 1, x + w - 1, y + 19, Theme.LINE);
+        /** Tall enough for every row of cells: 3 per row, 22 high, under the title. */
+        @Override public void measure(Font f) {
             String[] cl = cells.get();
-            int cols = 3, colW = (w - 8) / cols;
+            int rows = Math.max(1, (cl.length / 2 + cols - 1) / cols);
+            h = 25 + rows * 22 + 2;
+        }
+
+        @Override public void render(Ctx c) {
+            Theme.card(c.g, x, y, w, h, Theme.ROW, false);
+            Theme.gradientPill(c.g, x + PAD, y + 7, 3, 8, Theme.accent(), Theme.accent2());
+            Theme.text(c.g, c.font, title, x + PAD + 7, y + 7, Theme.TEXT);
+            Theme.hline(c.g, x + 1, x + w - 1, y + 19, Theme.LINE);
+            long now = System.currentTimeMillis();
+            if (shown == null || now - shownAt >= REFRESH_MS || now < shownAt) {
+                shown = cells.get();
+                shownAt = now;
+            }
+            String[] cl = shown;
+            int colW = (w - 8) / cols;
             for (int i = 0; i * 2 + 1 < cl.length; i++) {
                 int col = i % cols, row = i / cols;
                 int cx0 = x + 4 + col * colW, yy = y + 25 + row * 22;
@@ -614,23 +671,29 @@ public final class Widgets {
 
         int chipX(Font f, int i) {
             int xx = x;
-            for (int k = 0; k < i; k++) xx += f.width(names[k]) + 16;
+            for (int k = 0; k < i; k++) xx += Theme.width(f, names[k]) + 16;
             return xx;
         }
 
         @Override public void render(Ctx c) {
             for (int i = 0; i < names.length; i++) {
-                int cx = chipX(c.font, i), cw = c.font.width(names[i]) + 12;
+                int cx = chipX(c.font, i), cw = Theme.width(c.font, names[i]) + 12;
                 boolean sel = selected.getAsInt() == i, hot = Theme.inside(c.mx, c.my, cx, y, cw, h);
-                Theme.pill(c.g, cx, y, cw, h, sel ? Theme.accent() : hot ? Theme.ROW_HOVER : Theme.ROW);
-                if (sel) Theme.gloss(c.g, cx, y, cw, h);
-                Theme.text(c.g, c.font, names[i], cx + 6, y + 4, sel ? Theme.TEXT : Theme.LABEL);
+                if (sel) {
+                    // selected: an accent tint with an accent border, like the mockup's tabs
+                    Theme.pill(c.g, cx, y, cw, h, Theme.alpha(Theme.accent(), 0x99));
+                    Theme.pill(c.g, cx + 1, y + 1, cw - 2, h - 2, Theme.mix(0xFF0F1620, Theme.accent(), 0.32f));
+                } else {
+                    Theme.pill(c.g, cx, y, cw, h, hot ? Theme.BORDER_HOT : Theme.BORDER);
+                    Theme.pill(c.g, cx + 1, y + 1, cw - 2, h - 2, hot ? Theme.ROW_HOVER : Theme.ROW);
+                }
+                Theme.text(c.g, c.font, names[i], cx + 6, y + 4, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
             }
         }
 
         @Override public boolean click(Ctx c, int b) {
             for (int i = 0; i < names.length; i++) {
-                int cx = chipX(c.font, i), cw = c.font.width(names[i]) + 12;
+                int cx = chipX(c.font, i), cw = Theme.width(c.font, names[i]) + 12;
                 if (Theme.inside(c.mx, c.my, cx, y, cw, h)) {
                     choose.accept(i);
                     clickSound();
@@ -639,5 +702,64 @@ public final class Widgets {
             }
             return false;
         }
+    }
+
+    /** A one-line text box (a search field). Click to type; Esc or a click elsewhere stops typing. */
+    public static final class TextBox extends Widget {
+        /** The id of the text box being typed in, or null. Kept across rebuilds. */
+        public static String focused;
+        final String id, placeholder;
+        final java.util.function.Supplier<String> get;
+        final java.util.function.Consumer<String> set;
+
+        public TextBox(String id, String placeholder, java.util.function.Supplier<String> get, java.util.function.Consumer<String> set) {
+            super(18);
+            this.id = id;
+            this.placeholder = placeholder;
+            this.get = get;
+            this.set = set;
+        }
+
+        boolean on() { return id.equals(focused); }
+
+        @Override public void render(Ctx c) {
+            boolean on = on();
+            int fill = on ? Theme.ROW_HOVER : hoverColor(c, Theme.ROW, Theme.ROW_HOVER);
+            Theme.frame(c.g, x, y, w, h, fill, on ? Theme.alpha(Theme.accent(), 0xB0) : hover > 0.5f ? Theme.BORDER_HOT : Theme.BORDER);
+            String t = get.get();
+            Theme.icon(c.g, Theme.Icon.SEARCH, x + 6, y + (h - 8) / 2, on ? Theme.accentSoft() : Theme.LABEL);
+            int ty = y + (h - 8) / 2;
+            if (t.isEmpty() && !on) {
+                Theme.text(c.g, c.font, Theme.fit(c.font, placeholder, w - 24), x + 18, ty, Theme.DIM);
+            } else {
+                String shown = Theme.fitLeft(c.font, t, w - 28);
+                Theme.text(c.g, c.font, shown, x + 18, ty, Theme.TEXT);
+                if (on && (System.currentTimeMillis() / 500) % 2 == 0)
+                    c.g.fill(x + 18 + Theme.width(c.font, shown) + 1, ty - 1, x + 18 + Theme.width(c.font, shown) + 2, ty + 9, Theme.TEXT);
+            }
+            if (!t.isEmpty()) Theme.text(c.g, c.font, "\u00d7", x + w - 10, ty, Theme.LABEL);
+        }
+
+        @Override public boolean click(Ctx c, int b) {
+            if (b == 0 && !get.get().isEmpty() && c.mx >= x + w - 14) { set.accept(""); clickSound(); return true; }
+            focused = id;
+            return true;
+        }
+
+        @Override public boolean typed(Ctx c, int cp) {
+            if (!on() || cp < 32 || cp == 127) return false;
+            String t = get.get();
+            if (t.length() < 24) set.accept(t + new String(Character.toChars(cp)));
+            return true;
+        }
+
+        @Override public boolean key(Ctx c, int key) {
+            if (!on()) return false;
+            if (key == 259) { String t = get.get(); if (!t.isEmpty()) set.accept(t.substring(0, t.length() - 1)); return true; }  // Backspace
+            if (key == 256 || key == 257 || key == 335) { focused = null; return true; }  // Esc, Enter
+            return key >= 32 && key <= 96;   // letters and numbers type here, not as keybinds
+        }
+
+        @Override public String tooltip(Ctx c) { return on() ? null : "Click to search"; }
     }
 }

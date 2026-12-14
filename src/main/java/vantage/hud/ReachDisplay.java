@@ -18,13 +18,24 @@ public final class ReachDisplay extends HudModule {
 
     @Override public Theme.Icon icon() { return Theme.Icon.MOVE; }
 
+    private static final String[] PATTERNS = {"%.0f", "%.1f", "%.2f", "%.3f"};
+    private final vantage.ui.Fmt fmt = new vantage.ui.Fmt(), sampleFmt = new vantage.ui.Fmt();
+    private String lastValue, lastWithSuffix;
+
     private String value(boolean p) {
         double r = p ? 2.97 : HudEvents.lastReach;
-        String s = HudEvents.lastTier == null && !p ? "-" : String.format("%." + decimals.i() + "f", r);
-        return s + (suffix.on() ? " blocks" : "");
+        int d = decimals.i();
+        String pattern = d >= 0 && d < PATTERNS.length ? PATTERNS[d] : "%." + d + "f";
+        String s = HudEvents.lastTier == null && !p ? "-" : (p ? sampleFmt : fmt).of(pattern, r);
+        if (!suffix.on()) return s;
+        if (s != lastValue) {
+            lastValue = s;
+            lastWithSuffix = s + " blocks";
+        }
+        return lastWithSuffix;
     }
 
-    @Override public int width(Font f) { return f.width("Reach") + 8 + f.width("3.000 blocks") + 8; }
+    @Override public int width(Font f) { return Theme.width(f, "Reach") + 8 + Theme.width(f, "3.000 blocks") + 8; }
 
     @Override public int height(Font f) { return 14; }
 
