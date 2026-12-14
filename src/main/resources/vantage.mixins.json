@@ -9,6 +9,8 @@
     "LivingNametagMixin",
     "NametagMixin",
     "RoleBadgeMixin",
+    "NickTextMixin",
+    "NickSkinMixin",
     "OverlayTextureAccessor",
     "PovHandAccessor",
     "PovHandMixin",
