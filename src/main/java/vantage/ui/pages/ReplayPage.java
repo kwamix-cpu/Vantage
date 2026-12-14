@@ -22,10 +22,6 @@ public final class ReplayPage extends Page {
         // two columns: replays, recording settings, recordings and folders on the left; the 3D replay and videos on the right
         Layout[] c = l.columns();
         Layout a = c[0], b = c[1];
-        a.card("Replays", "in Fight Logs");
-        a.add(new Widgets.ActionRow("Watch your replays", "Every recorded fight, with your metrics, the rounds and the coach's insights", "Open", true, () -> FightLogsPage.open(s, FightLogsPage.REPLAYS)));
-        a.end();
-
         a.card("Recording", "blocks and players around each fight");
         a.add(Widgets.option(Prefs.Replay.CAPTURE_CHUNKS));
         a.add(Widgets.option(Prefs.Replay.CAPTURE_BELOW));
@@ -51,12 +47,9 @@ public final class ReplayPage extends Page {
         b.end();
 
         a.card("Recordings", "record your gameplay, start to stop");
-        a.add(new Widgets.Note(() -> "Press F9 (or Record in the pause menu) to start recording everything you see, and again to stop. "
-                + "Recordings are saved in Fight Logs \u2192 Recordings."));
+        a.add(new Widgets.Note(() -> "F9 starts and stops recording. They show in the Recordings tab."));
         a.add(Widgets.option(Prefs.Replay.SESSION_STORAGE));
         a.add(Widgets.option(Prefs.Replay.SESSION_BADGE));
-        a.add(new Widgets.ActionRow("See recordings", "Watch or delete them in Fight Logs", "Open", false,
-                () -> FightLogsPage.open(s, FightLogsPage.RECORDINGS)));
         a.end();
 
         b.card("MP4 videos", "record button in the 3D replay");

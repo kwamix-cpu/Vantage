@@ -116,7 +116,7 @@ public final class CoachPage extends Page {
                 if (why != null) s.toast(why);
             }));
         }
-        l.add(new Widgets.ActionRow("All replays", "Every recorded fight, in Fight Logs", "Open", false, () -> FightLogsPage.open(s, FightLogsPage.REPLAYS)));
+        l.add(new Widgets.ActionRow("All replays", "Every recorded fight", "Open", false, () -> FightLogsPage.open(s, FightLogsPage.REPLAYS)));
         l.end();
 
         // what's live for this mode, and how much there is to read
@@ -216,8 +216,8 @@ public final class CoachPage extends Page {
         for (vantage.data.FightRecord f : vantage.data.Store.fights()) if (f.has3d()) list.add(f);
         list.sort((a, b) -> Long.compare(b.start, a.start));
         int max = Math.min(40, list.size());
-        l.card(list.isEmpty() ? "No replays yet" : list.size() + (list.size() == 1 ? " replay" : " replays"), "newest first");
-        if (list.isEmpty()) l.add(new Widgets.Note(() -> "Fights record for the replay as you play. Have a fight and it shows up here."));
+        l.card(list.isEmpty() ? "No replays yet" : list.size() + (list.size() == 1 ? " replay" : " replays"), null);
+        if (list.isEmpty()) l.add(new Widgets.Note(() -> "Have a fight and it shows up here."));
         for (int i = 0; i < max; i++) {
             vantage.data.FightRecord f = list.get(i);
             String kit = FightsPage.kitLabel(f);
@@ -228,15 +228,9 @@ public final class CoachPage extends Page {
         l.end();
 
         l = c[1];
-        l.card("The replay viewer", "one place for your replays");
-        l.add(new Bullet("Replay: just the fight in 3D, with both players' health, the distance between you and a timeline with your hits and the coach's key moments marked."));
-        l.add(new Bullet("Stats: aim tracking, clicks per second, hit registration, your reach spread, w-tap timing and jump resets, in a panel on the right."));
-        l.add(new Bullet("Coach: talks you through every tip, mistake and good play, and pauses on key mistakes so you can look around (P carries on). J and L jump between moments, M turns pausing on or off, ? shows every key."));
+        l.card("Watching");
         l.add(Widgets.option(Prefs.Coach.REPLAY_PAUSE));
-        l.add(new Widgets.ActionRow("Replay settings", "Recording, camera, distance line, MP4 videos", "Open", false, () -> s.open(Pages.REPLAY)));
-        l.end();
-        l.card("Fair play");
-        l.add(new Widgets.Note(() -> "Everything comes from what your client recorded in the fight: positions, looks, swings, hits and distances. Health is recorded from 1.3.4-beta.8 on; older fights show hits instead."));
+        l.add(new Widgets.Note(() -> "In a replay: J and L jump between moments, P carries on, ? shows every key."));
         l.end();
         joinCols(root, c);
     }

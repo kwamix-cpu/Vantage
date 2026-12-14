@@ -59,8 +59,6 @@ public final class Prefs {
                 "Round the corners of menus, buttons and HUD panels", true);
         public static final BoolOption TITLE_MENU = new BoolOption("app.titleMenu", "Custom main menu",
                 "Replace Minecraft's title screen with Vantage's menu. Its Vanilla menu button still opens the normal one.", true);
-        /** Servers starred in the main menu's server list, one address per line. Not shown as a setting. */
-        public static final TextOption FAV_SERVERS = new TextOption("app.favServers", "", "", "");
         public static final IntOption RADIUS = new IntOption("app.radius", "Corner radius",
                 "How round the corners are when Rounded corners is on", 6, 2, 8, 1, v -> v + " px");
     }
@@ -271,7 +269,7 @@ public final class Prefs {
         public static final BoolOption CHAT = new BoolOption("coach.chat", "Coach messages in chat",
                 "Also post the coach's after-fight lines (work on, why you lost, the breakdown, your tier) and gamemode switches in chat. Off: they stay on the Coach panel, the Coach page and replays", false);
         public static final BoolOption REVIEW = new BoolOption("coach.review", "Review after a loss",
-                "After a lost fight, names the decision that most likely led to it, on the panel and in Fight Logs", true);
+                "After a lost fight, names the decision that most likely led to it, on the panel and in Replays", true);
         public static final IntOption LOW_HEALTH = new IntOption("coach.lowHealth", "Low health",
                 "Below this much health a fight is not in your favour", 12, 4, 18, 1, v -> String.format("%.1f \u2764", v / 2.0));
         public static final IntOption LOW_ARMOR = new IntOption("coach.lowArmor", "Worn armour",

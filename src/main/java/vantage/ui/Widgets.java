@@ -82,6 +82,13 @@ public final class Widgets {
 
     /** A row for any option: label, description, its control, and a reset button when changed. */
     public static Widget option(Option<?> o) {
+        // 1.3.4-beta.12: every setting row is the short kind; what it does shows when you point at it
+        Widget w = row(o);
+        if (w instanceof LabelRow r) r.compact = true;
+        return w;
+    }
+
+    private static Widget row(Option<?> o) {
         if (o instanceof BoolOption b) return new BoolRow(b);
         if (o instanceof IntOption i) return new SliderRow(i);
         if (o instanceof ChoiceOption ch) return new ChoiceRow(ch);

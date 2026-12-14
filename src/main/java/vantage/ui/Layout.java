@@ -9,9 +9,9 @@ import java.util.List;
  * behind everything added in between.
  */
 public final class Layout {
-    public static final int GAP = 4, CARD_PAD = 6, CARD_GAP = 8;
+    public static final int GAP = 6, CARD_PAD = 9, CARD_GAP = 12;
     /** Sections are cards (1.3.4-beta.9), so their rows sit this far inside the card's edges. */
-    private static final int SIDE_PAD = 6;
+    private static final int SIDE_PAD = 9;
 
     private final List<Widget> out;
     private final Font font;
