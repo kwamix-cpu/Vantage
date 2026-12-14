@@ -118,8 +118,8 @@ public final class ProfilePage extends Page {
                 + Profile.tierTable() + "); arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them, "
                 + "and scores from only a few fights are pulled toward the middle until there's enough to go on."));
         sl.add(Widgets.option(vantage.hud.Hud.PROFILE.enabled));
-        sl.add(new Widgets.ActionRow("Start ranking over", confirmReset ? "Sure? Your saved rank points go, and your saved fights are ranked again from placements"
-                : "Rank your saved fights again from scratch, starting with placements", confirmReset ? "Sure?" : "Reset", false, () -> {
+        sl.add(new Widgets.ActionRow("Start ranking over", confirmReset ? "Sure? Every rank goes back to placements, and only fights from now on count"
+                : "A fresh start: every rank goes back to placements on your next fights", confirmReset ? "Sure?" : "Reset", false, () -> {
             if (!confirmReset) { confirmReset = true; s.requestRebuild(); return; }
             confirmReset = false;
             Rank.reset();

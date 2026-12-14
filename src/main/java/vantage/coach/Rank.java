@@ -53,9 +53,18 @@ public final class Rank {
     }
 
     private static final class SaveFile {
-        int version = 1;
+        int version = 2;
+        /** Fights before this time don't count (a fresh start, 1.3.5-beta.7). 0 on older files. */
+        long season;
         List<Entry> fights = new ArrayList<>();
     }
+
+    /**
+     * The season start: fights before it are kept in the ledger but don't count, so everyone starts from placements
+     * when ranks are reset. beta.7 starts one for everyone, because ranking every old fight put good players
+     * straight into HT1 with their placements hundreds of fights back.
+     */
+    private static long season;
 
     /** One rank change, for the history bars. */
     public static final class Change {
@@ -129,7 +138,7 @@ public final class Rank {
     private static final Gson GSON = new GsonBuilder().create();
     private static final List<Entry> LEDGER = new ArrayList<>();
     private static final Map<Long, Entry> BY_START = new HashMap<>();
-    private static boolean loaded;
+    private static boolean loaded, needSave;
     private static int syncedRev = Integer.MIN_VALUE;
     private static long syncedAt;
     private static Ladder overall = new Ladder();
@@ -153,12 +162,18 @@ public final class Rank {
                     for (Entry e : s.fights) if (e != null && !BY_START.containsKey(e.start)) { LEDGER.add(e); BY_START.put(e.start, e); }
                     fresh = false;
                 }
+                season = s != null && s.version >= 2 ? s.season : 0;
             }
         } catch (Exception e) {
             Vantage.LOG.warn("Could not read ranks", e);
         }
-        // No ledger yet: the first sync fills it from every saved fight, so your rank starts where your fights put you
-        if (fresh) Vantage.LOG.info("No rank file yet: ranking your saved fights");
+        // No season yet (a new install, or a file from before beta.7): start one now, so your rank begins with
+        // placements on your next fights instead of every old fight
+        if (season == 0) {
+            season = System.currentTimeMillis();
+            Vantage.LOG.info(fresh ? "No rank file yet: ranks start with placements" : "Ranks reset: placements start now");
+            needSave = true;
+        }
     }
 
     /**
@@ -175,7 +190,7 @@ public final class Rank {
         boolean changed = false;
         for (FightRecord f : Store.fights()) changed |= put(f);
         if (changed || revision == 0) rebuildLadders();
-        if (changed) save();
+        if (changed || needSave) { needSave = false; save(); }
     }
 
     /** Adds or updates one fight's entry; true if anything changed. */
@@ -219,18 +234,17 @@ public final class Rank {
         if (put(f)) { rebuildLadders(); save(); }
     }
 
-    /** Throws away the saved points and ranks your saved fights again from scratch (placements first). */
+    /** Starts a new season: every rank goes back to placements, and only fights from now on count. */
     public static void reset() {
         load();
-        LEDGER.clear();
-        BY_START.clear();
-        for (FightRecord f : Store.fights()) put(f);
+        season = System.currentTimeMillis();
         rebuildLadders();
         save();
     }
 
     private static void save() {
         SaveFile s = new SaveFile();
+        s.season = season;
         for (Entry e : LEDGER) {
             Entry c = new Entry();
             c.start = e.start; c.mode = e.mode; c.result = e.result; c.score = e.score; c.free = e.free; c.close = e.close;
@@ -256,7 +270,7 @@ public final class Rank {
         Map<CoachMode, Ladder> by = new EnumMap<>(CoachMode.class);
         for (Entry e : LEDGER) {
             // only wins and losses count; fights with no result and free hits don't use a placement or move RR
-            if (e.result != FightRecord.WIN && e.result != FightRecord.LOSS || e.free) continue;
+            if (e.result != FightRecord.WIN && e.result != FightRecord.LOSS || e.free || e.start < season) continue;
             apply(all, e);
             CoachMode m = mode(e.mode);
             if (m != null) apply(by.computeIfAbsent(m, k -> new Ladder()), e);
