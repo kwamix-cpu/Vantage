@@ -183,50 +183,40 @@ public final class ProfilePage extends Page {
         List<String> out = new ArrayList<>();
         out.add("Record");
         out.add(record(all));
+        out.add("Win rate");
+        out.add(all.wins + all.losses == 0 ? "-" : Theme.pct(all.wins, all.wins + all.losses));
         out.addAll(Profile.kitTotals(kit, all));
         if (!Profile.swordNumbers(kit)) {
             out.addAll(List.of(
-                    "HP lost / fight", all.fights == 0 ? "-" : String.format("%.1f ❤", all.damage / 2.0 / all.fights),
-                    "Lowest HP / fight", all.minHpN == 0 ? "-" : String.format("%.1f \u2764", all.minHpSum / 2.0 / all.minHpN),
                     "Avg fight", all.fights == 0 ? "-" : String.format("%.0f s", all.durationMs / 1000.0 / all.fights)));
             return out.toArray(new String[0]);
         }
+        // 1.3.5-beta.8: only the numbers behind the graded skills (Aim, Spacing, Combos, Jump resets, Gamesense),
+        // grouped in that order; "Accuracy" is "Hit accuracy" so it isn't read as a win rate
         String[] sword = new String[]{
-                "Accuracy", Theme.pct(all.hits, all.swings),
+                // Aim
+                "Hit accuracy", Theme.pct(all.hits, all.swings),
                 "Crosshair on them", all.trackTicks == 0 ? "-" : Theme.pct(all.trackOn, all.trackTicks),
-                "Avg reach", all.hits == 0 ? "-" : String.format("%.2f", all.reach()),
                 "CPS", all.cps() <= 0 ? "-" : String.format("%.1f", all.cps()),
-                "Best combo / fight", all.fights == 0 ? "-" : String.format("%.1f", all.comboSum / (double) all.fights),
-                "Hits in a row", all.runs == 0 ? "-" : String.format("%.1f avg", all.runHits / (double) all.runs),
-                "Hits in 3+ runs", all.runHits == 0 ? "-" : Theme.pct(all.longRunHits, all.runHits),
-                "Sprint hits", Theme.pct(all.sprints, all.hits),
-                "3-block", Theme.pct(all.three, all.hits),
+                // Spacing
+                "Avg reach", all.hits == 0 ? "-" : String.format("%.2f", all.reach()),
                 "W-taps / S-taps", all.tapHits == 0 ? "-" : all.wTaps + " / " + all.sTaps + " (" + Theme.pct(all.taps, all.tapHits) + " of hits)",
                 "Taps on time", all.taps == 0 ? "-" : Theme.pct(all.tapsOnTime, all.taps),
                 "Taps that kept it", all.taps == 0 ? "-" : Theme.pct(all.tapsKept, all.taps),
+                // Combos
+                "Best combo / fight", all.fights == 0 ? "-" : String.format("%.1f", all.comboSum / (double) all.fights),
+                "Hits in a row", all.runs == 0 ? "-" : String.format("%.1f avg", all.runHits / (double) all.runs),
+                "Hits in 3+ runs", all.runHits == 0 ? "-" : Theme.pct(all.longRunHits, all.runHits),
+                // Jump resets
                 "Jump resets", all.resetsTried == 0 ? "-" : all.resetsOk + "/" + all.resetsTried + " on time",
                 "Reset rate", Theme.pct(all.resetsTried, all.taken),
-                "Their longest combo", all.oppComboFights == 0 ? "-" : String.format("%.1f / fight", all.oppComboSum / (double) all.oppComboFights),
-                "First hits", all.firstTotal == 0 ? "-" : Theme.pct(all.firstWon, all.firstTotal),
-                "Deflects", String.valueOf(all.deflects),
-                "Their crits", Theme.pct(all.oppCrits, all.taken),
-                "HP lost / fight", all.fights == 0 ? "-" : String.format("%.1f ❤", all.damage / 2.0 / all.fights),
-                "Hit charge", all.dmgHits == 0 ? "-" : Math.round(all.chargeSum / (double) all.dmgHits) + "%",
-                "Sweep hits", all.dmgHits == 0 ? "-" : Theme.pct(all.sweeps, all.dmgHits),
-                "Hits registered", all.regOk + all.regFail == 0 ? "-" : Theme.pct(all.regOk, all.regOk + all.regFail),
-                "Coach tips followed", all.tipsFollowed + all.tipsIgnored == 0 ? "-" : all.tipsFollowed + "/" + (all.tipsFollowed + all.tipsIgnored),
-                "Centre hits", Theme.pct(all.aim[0], all.aim[0] + all.aim[1] + all.aim[2] + all.aim[3]),
-                "Longest reach", all.reachMaxBest <= 0 ? "-" : String.format("%.2f", all.reachMaxBest),
-                "Miss reach", all.misses == 0 ? "-" : String.format("%.2f", all.missReachW / all.misses),
                 "Reset timing", all.resetMsN == 0 ? "-" : Math.round(all.resetMsSum / (double) all.resetMsN) + " ms off",
-                "Best hit streak / fight", all.fights == 0 ? "-" : String.format("%.1f", all.streakSum / (double) all.fights),
+                // Gamesense
+                "Deflects", String.valueOf(all.deflects),
+                "Coach tips followed", all.tipsFollowed + all.tipsIgnored == 0 ? "-" : all.tipsFollowed + "/" + (all.tipsFollowed + all.tipsIgnored),
+                // the fights
                 "Avg fight", all.fights == 0 ? "-" : String.format("%.0f s", all.durationMs / 1000.0 / all.fights),
-                "Their reach", all.oppReachN == 0 ? "-" : String.format("%.2f", all.oppReachW / all.oppReachN),
-                "Their 3+ block hits", String.valueOf(all.oppLongHits),
-                "Their jump resets", Theme.pct(all.oppJumpResets, all.oppResetChances),
-                "Lowest HP / fight", all.minHpN == 0 ? "-" : String.format("%.1f \u2764", all.minHpSum / 2.0 / all.minHpN),
-                "Hit reg delay", all.regDelayN == 0 ? "-" : Math.round(all.regDelaySum / (double) all.regDelayN) + " ms",
-                "Ghost hits", String.valueOf(all.regFail)};
+                "Their reach", all.oppReachN == 0 ? "-" : String.format("%.2f", all.oppReachW / all.oppReachN)};
         out.addAll(List.of(sword));
         return out.toArray(new String[0]);
     }
