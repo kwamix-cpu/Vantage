@@ -44,8 +44,8 @@
     "SoundPacketMixin",
     "LeafCullMixin",
     "ItemFrameCullMixin",
-    "GuiStateAccessor",
-    "HudCacheMixin"
+    "HudLayerMixin",
+    "GuiStateAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

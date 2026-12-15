@@ -68,31 +68,22 @@ public final class Hud {
     private static long lastFrame;
 
     private static void renderModules(Gfx g, Font font, int sw, int sh) {
-        stack(font, sw, sh, false);
         int hz = Prefs.Performance.hudRefreshHz();
         long now = System.nanoTime(), maxAge = hz <= 0 ? 0 : 1_000_000_000L / hz;
         // after a hitch (a resource reload swaps fonts and textures), nothing from before it is reused
-        if (now - lastFrame > 100_000_000L) maxAge = 0;
+        boolean hitch = now - lastFrame > 100_000_000L;
         lastFrame = now;
-        double scale = Minecraft.getInstance().getWindow().getGuiScale();
+        // 1.3.6-beta.23: the whole HUD as one picture, drawn again at the refresh rate and reused in between
+        if (maxAge > 0 && vantage.compat.HudLayer.frame(g, maxAge, hitch, gg -> drawModules(gg, font, sw, sh))) return;
+        drawModules(g, font, sw, sh);
+    }
+
+    private static void drawModules(Gfx g, Font font, int sw, int sh) {
+        stack(font, sw, sh, false);
         for (HudModule m : MODULES) {
             if (!m.enabled.on() || !m.active()) continue;
             if (m == PANEL && !Prefs.Combat.hud()) continue;
-            if (maxAge <= 0) {
-                m.render(g, font, sw, sh, false);
-                continue;
-            }
-            // HUD caching: reuse what this element drew last time while it's fresh and in the same place
-            HudModule.Box b = m.bounds(font, sw, sh);
-            long key = (((long) b.x() & 0xFFFF) << 48) ^ (((long) b.y() & 0xFFFF) << 32) ^ (((long) b.w() & 0xFFF) << 20)
-                    ^ (((long) b.h() & 0xFFF) << 8) ^ Double.hashCode(scale) * 31L ^ ((long) sw * 7919 + sh);
-            if (vantage.compat.HudCache.replay(g, m.cache, key, now, maxAge)) continue;
-            m.cache = vantage.compat.HudCache.begin(m.cache, key, now);
-            try {
-                m.render(g, font, sw, sh, false);
-            } finally {
-                vantage.compat.HudCache.end();
-            }
+            m.render(g, font, sw, sh, false);
         }
     }
 
