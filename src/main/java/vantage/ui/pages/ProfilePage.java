@@ -571,8 +571,10 @@ public final class ProfilePage extends Page {
 
         @Override public void render(Ctx c) {
             int col = gradeColor(score);
+            // the bar starts after the longest skill name, so names like "Disable follow-ups" never run into it
+            int lw = labelWidth(c.font);
             Theme.text(c.g, c.font, name, x + 4, y + 4, Theme.TEXT);
-            int bx = x + 78, bw = Math.max(20, w - 78 - 90);
+            int bx = x + lw, bw = Math.max(20, w - lw - 90);
             Theme.box(c.g, bx, y + 5, bw, 6, Theme.CONTROL);
             if (score > 0) Theme.box(c.g, bx, y + 5, Math.max(2, bw * score / 100), 6, col);
             Theme.text(c.g, c.font, Profile.grade(score), bx + bw + 6, y + 4, col);
@@ -581,6 +583,18 @@ public final class ProfilePage extends Page {
         }
 
         @Override public String tooltip(Ctx c) { return name + ": " + help + (score < 0 ? "\nNot enough fights yet." : ""); }
+
+        private static int labelW = -1;
+
+        /** Left padding, the widest skill name and a gap: where every bar starts, so they all line up. */
+        static int labelWidth(net.minecraft.client.gui.Font f) {
+            if (labelW < 0) {
+                int m = 0;
+                for (String s : Profile.SKILLS) m = Math.max(m, Theme.width(f, s));
+                labelW = Math.max(78, 4 + m + 8);
+            }
+            return labelW;
+        }
     }
 
     /** Each fight's overall score as a line of bars. */
