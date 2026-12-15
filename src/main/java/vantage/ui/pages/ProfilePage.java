@@ -31,7 +31,7 @@ public final class ProfilePage extends Page {
 
     @Override public Theme.Icon icon() { return Theme.Icon.PEOPLE; }
 
-    @Override public String subtitle() { return "Your rank and rank points per kit, and your skill grades"; }
+    @Override public String subtitle() { return "Your rank and tier rating (TR) per kit, and your skill grades"; }
 
     private static CoachMode kit() { return kitSel <= 0 ? null : CoachMode.values()[kitSel - 1]; }
 
@@ -140,7 +140,7 @@ public final class ProfilePage extends Page {
         Rank.Ladder lad = Rank.of(kit);
         pl.card("Rank points", lad.history().isEmpty() ? null : "last " + lad.history().size() + " fights");
         pl.add(new RrBars(lad.history()));
-        pl.add(new Widgets.Note(() -> lad.history().isEmpty() ? "Your rank points show here after your first fight."
+        pl.add(new Widgets.Note(() -> lad.history().isEmpty() ? "Your TR changes show here after your first fight."
                 : "Points each fight gave or took, oldest on the left. Dots are placement fights; a bright bar is a rank up or down."
                 + (lad.peak().isEmpty() ? "" : " " + lad.peak() + ".")));
         pl.end();
