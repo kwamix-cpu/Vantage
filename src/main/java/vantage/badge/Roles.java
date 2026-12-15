@@ -100,29 +100,33 @@ public final class Roles {
         Role r = roleOf(profile.id(), profile.name());
         String name = profile.name();
         // the tab list asks for every name every frame while it's open: build each decorated name once
+        Component own = label(r, profile.id());
         Deco d = tabDeco.get(info);
         long ver = textNamesVersion();
-        if (d != null && d.ver == ver && d.ownRole == r && (d.key == shown || d.key.equals(shown))) return d.out;
-        Role use = r;
+        if (d != null && d.ver == ver && d.stamp == own && (d.key == shown || d.key.equals(shown))) return d.out;
+        Component use = own;
         if (use == null) {
             // Many servers fill the tab list with their own entries (custom layouts): the entry isn't the player,
             // its text just shows their name. Look for a Vantage player's name in it.
             String lower = shown.getString().toLowerCase(Locale.ROOT);
-            for (Map.Entry<String, Role> e : textNames.entrySet()) {
-                if (ServerTags.indexOfName(lower, e.getKey()) >= 0) { use = e.getValue(); name = e.getKey(); break; }
+            for (Map.Entry<String, Named> e : textNames.entrySet()) {
+                if (ServerTags.indexOfName(lower, e.getKey()) >= 0) { use = label(e.getValue().role, e.getValue().id); name = e.getKey(); break; }
             }
         }
-        Component out = use == null ? shown : ServerTags.insert(shown, name, badge(use));
+        Component out = use == null ? shown : ServerTags.insert(shown, name, use);
         if (tabDeco.size() > 2048) tabDeco.clear();
-        tabDeco.put(info, new Deco(shown, r, ver, out));
+        tabDeco.put(info, new Deco(shown, own, ver, out));
         return out;
     }
 
     /** A decorated name, kept while what it was built from stays the same. Render thread only. */
-    private record Deco(Object key, Role ownRole, long ver, Component out) {}
+    private record Deco(Object key, Object stamp, long ver, Component out) {}
+
+    /** A name that should show a logo: its role, and the player's UUID when we know it (for their tier). */
+    private record Named(Role role, java.util.UUID id) {}
 
     /** Lower-case names of everyone who should show a logo (you, listed roles, checked-in players), rebuilt each second. */
-    private static Map<String, Role> textNames = Map.of();
+    private static Map<String, Named> textNames = Map.of();
     private static long textNamesAt;
     private static long textNamesVer;
 
@@ -130,9 +134,14 @@ public final class Roles {
         long now = System.currentTimeMillis();
         if (now - textNamesAt < 1000) return textNamesVer;
         textNamesAt = now;
-        Map<String, Role> m = new java.util.HashMap<>(byName);
+        Map<String, Named> m = new java.util.HashMap<>();
+        byName.forEach((n, r) -> m.put(n.toLowerCase(Locale.ROOT), new Named(r, null)));
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null) m.putIfAbsent(mc.player.getName().getString().toLowerCase(Locale.ROOT), Role.MEMBER);
+        if (mc.player != null) {
+            String me = mc.player.getName().getString().toLowerCase(Locale.ROOT);
+            Named listed = m.get(me);
+            m.put(me, new Named(listed != null ? listed.role : Role.MEMBER, mc.player.getUUID()));
+        }
         var conn = mc.getConnection();
         for (java.util.UUID id : Presence.onlineIds()) {
             String n = null;
@@ -144,7 +153,11 @@ public final class Roles {
                 var pl = mc.level.getPlayerByUUID(id);
                 if (pl != null) n = pl.getName().getString();
             }
-            if (n != null && !n.isEmpty()) m.putIfAbsent(n.toLowerCase(Locale.ROOT), Role.MEMBER);
+            if (n != null && !n.isEmpty()) {
+                String key = n.toLowerCase(Locale.ROOT);
+                Named listed = m.get(key);
+                m.put(key, new Named(listed != null ? listed.role : Role.MEMBER, id));
+            }
         }
         if (!m.equals(textNames)) {
             textNames = Map.copyOf(m);
@@ -155,6 +168,29 @@ public final class Roles {
     private static final Map<Object, Deco> tabDeco = new java.util.WeakHashMap<>();
     private static final Map<Object, Deco> tagDeco = new java.util.WeakHashMap<>();
     private static final Component[] BADGES = new Component[Role.values().length];
+
+    private static final Map<String, Component> LABELS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * What goes before a Vantage player's name: the logo in their role colour, then their tier like "HT3 | " when
+     * they share one (see {@link TierTags}). The same object comes back while nothing changes, so callers can cache.
+     * Null for no role.
+     */
+    public static Component label(Role r, java.util.UUID id) {
+        if (r == null) return null;
+        String tier = TierTags.shown(id);
+        String key = r.ordinal() + ":" + (tier == null ? "" : tier);
+        Component c = LABELS.get(key);
+        if (c != null) return c;
+        net.minecraft.network.chat.MutableComponent m = Component.empty().append(badge(r)).append(" ");
+        if (tier != null) {
+            int col = TierTags.color(tier);
+            m.append(Component.literal(tier).withStyle(Style.EMPTY.withColor(col)))
+             .append(Component.literal(" | ").withStyle(Style.EMPTY.withColor(0xAAAAAA)));
+        }
+        LABELS.put(key, m);
+        return m;
+    }
 
     /** The logo tinted for a role. */
     public static Component badge(Role r) {
@@ -173,7 +209,7 @@ public final class Roles {
             if (ServerTags.hasServerTag(p)) return name; // the logo is in the server's tag already
             Role r = roleOf(p);
             if (r == null) return name;
-            return Component.empty().append(badge(r)).append(" ").append(name);
+            return Component.empty().append(label(r, p.getUUID())).append(name);
         }
         // named mobs, armour stands and other tags: their custom name stays the same object until it changes
         Component key = e.getCustomName();
@@ -182,12 +218,13 @@ public final class Roles {
         Role r = roleOf(owner);
         if (r == null) return name;
         ServerTags.markSeen(owner);
-        if (key == null) return ServerTags.insert(name, owner.getName().getString(), badge(r));
+        Component l = label(r, owner.getUUID());
+        if (key == null) return ServerTags.insert(name, owner.getName().getString(), l);
         Deco d = tagDeco.get(e);
-        if (d != null && d.key == key && d.ownRole == r) return d.out;
+        if (d != null && d.key == key && d.stamp == l) return d.out;
         if (tagDeco.size() > 4096) tagDeco.clear();
-        Component out = ServerTags.insert(name, owner.getName().getString(), badge(r));
-        tagDeco.put(e, new Deco(key, r, 0, out));
+        Component out = ServerTags.insert(name, owner.getName().getString(), l);
+        tagDeco.put(e, new Deco(key, l, 0, out));
         return out;
     }
 
