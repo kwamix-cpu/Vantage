@@ -39,7 +39,9 @@
     "FramerateLimitMixin",
     "EntityCullMixin",
     "ParticleCullMixin",
-    "ParticleAccessor"
+    "ParticleAccessor",
+    "GuiStateAccessor",
+    "HudCacheMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -294,11 +294,11 @@ public final class Theme {
         float R = Math.round(2 * Math.max(0f, Math.min(r * p, Math.min(W, H) / 2f))) / 2f;
         if (bakeSmall && x1 <= x && y1 <= y && x2 >= x + w && y2 >= y + h) {
             // the whole box as one texture of its exact size: one draw instead of up to nine
-            Exact e = exact(kind, param, p, W, H, R, pad);
+            ShapeAtlas.Region e = exact(kind, param, p, W, H, R, pad);
             if (e != null) {
                 g.push();
                 g.scale(1 / p, 1 / p);
-                g.blit(e.id, X - pad, Y - pad, e.w, e.h, 0, 0, e.w, e.h, e.w, e.h, color);
+                g.blit(e.id(), X - pad, Y - pad, e.w(), e.h(), e.u(), e.v(), e.w(), e.h(), ShapeAtlas.SIZE, ShapeAtlas.SIZE, color);
                 g.pop();
                 return;
             }
@@ -350,11 +350,16 @@ public final class Theme {
         if (l >= r || t >= b) return;
         if (uw == w) { u += l - x; uw = r - l; }
         if (vh == h) { v += t - y; vh = b - t; }
-        g.blit(m.id, l, t, r - l, b - t, u, v, uw, vh, m.size, m.size, color);
+        g.blit(m.id, l, t, r - l, b - t, m.u + u, m.v + v, uw, vh, m.texW, m.texH, color);
     }
 
-    /** A shape worked out into a texture: white, with the coverage in the alpha. */
-    private record Mask(net.minecraft.resources.Identifier id, int size, int edge, boolean solidMiddle) {}
+    /**
+     * A shape worked out into a texture: white, with the coverage in the alpha. It sits at (u, v) of a
+     * texture texW x texH: the shared ShapeAtlas (so every shape batches into one draw), or its own when too big
+     * (generation -1).
+     */
+    private record Mask(net.minecraft.resources.Identifier id, int u, int v, int texW, int texH, int size, int edge,
+                        boolean solidMiddle, int generation) {}
 
     /** Masks by kind, parameter, radius and pad packed into one number, so looking one up builds no strings. */
     private static final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<Mask> MASKS = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
@@ -369,9 +374,10 @@ public final class Theme {
     private static Mask mask(int kind, int param, float p, float R, int pad) {
         int r2 = Math.round(R * 2);
         long k = ((long) kind << 60) | ((long) (param & 0xFFFFF) << 40) | ((long) (r2 & 0xFFFFFF) << 16) | (pad & 0xFFFF);
-        if (k == lastMaskKey) return lastMask;
+        int gen = ShapeAtlas.generation();
+        if (k == lastMaskKey && (lastMask.generation == gen || lastMask.generation == -1)) return lastMask;
         Mask m = MASKS.get(k);
-        if (m == null) m = makeMask(k, kind, param, p, R, pad);
+        if (m == null || (m.generation != gen && m.generation != -1)) m = makeMask(k, kind, param, p, R, pad);
         lastMaskKey = k;
         lastMask = m;
         return m;
@@ -389,7 +395,13 @@ public final class Theme {
                 argb[j * size + i] = (Math.round(a * 255) << 24) | 0xFFFFFF;
             }
         float mid = clamp01(f.at(sdf(box / 2f, box / 2f, box, box, R)));
-        m = new Mask(Gfx.texture(name, size, size, argb), size, edge, mid >= 0.999f);
+        ShapeAtlas.Region at = ShapeAtlas.add(size, size, argb);
+        if (at != null) {
+            m = new Mask(at.id(), at.u(), at.v(), ShapeAtlas.SIZE, ShapeAtlas.SIZE, size, edge, mid >= 0.999f, at.generation());
+        } else {
+            // too big for the atlas: its own texture
+            m = new Mask(Gfx.texture(name, size, size, argb), 0, 0, size, size, size, edge, mid >= 0.999f, -1);
+        }
         MASKS.put(k, m);
         return m;
     }
@@ -401,46 +413,37 @@ public final class Theme {
      */
     public static boolean bakeSmall;
 
-    private record Exact(net.minecraft.resources.Identifier id, int w, int h) {}
-
-    /** Exact-size masks by kind, parameter, size, radius and pad, the most recently used kept. */
-    private static final java.util.LinkedHashMap<Long, Exact> EXACT = new java.util.LinkedHashMap<>(256, 0.75f, true);
-    private static final int EXACT_MAX = 160, EXACT_PIXELS = 160 * 1024;
-    /** Free texture names, so a mask pushed out of the cache hands its name (and GPU texture) to the next. */
-    private static final java.util.ArrayDeque<String> EXACT_FREE = new java.util.ArrayDeque<>();
-    private static int exactNames, exactMadeAt, exactMadeThisFrame;
+    /** Exact-size masks by kind, parameter, size, radius and pad: their places in the ShapeAtlas. */
+    private static final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<ShapeAtlas.Region> EXACT = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+    private static int exactGeneration, exactMadeThisFrame;
     private static long exactFrame;
 
-    /** The exact-size mask for a box, or null to fall back to the nine-piece mask (too big, or too many new this frame). */
-    private static Exact exact(int kind, int param, float p, int W, int H, float R, int pad) {
+    /**
+     * The exact-size mask for a box, or null to fall back to the nine-piece mask (too big, or too many new this
+     * frame). It lives in the ShapeAtlas with every other shape, so the HUD's boxes all batch into one draw.
+     */
+    private static ShapeAtlas.Region exact(int kind, int param, float p, int W, int H, float R, int pad) {
         int w = W + 2 * pad, h = H + 2 * pad;
-        if (w <= 0 || h <= 0 || w * h > EXACT_PIXELS || w > 4095 || h > 4095) return null;
+        if (w <= 0 || h <= 0 || w > ShapeAtlas.MAX_SIDE || h > ShapeAtlas.MAX_SIDE) return null;
         long key = ((long) kind << 62) ^ ((long) (param & 0xFFFF) << 46) ^ ((long) w << 34) ^ ((long) h << 22)
                 ^ ((long) Math.round(R * 2) << 8) ^ (pad & 0xFF);
-        Exact e = EXACT.get(key);
+        if (exactGeneration != ShapeAtlas.generation()) { EXACT.clear(); exactGeneration = ShapeAtlas.generation(); }
+        ShapeAtlas.Region e = EXACT.get(key);
         if (e != null) return e;
         // never stall a frame making many at once (a window resize changes every size): a few per frame
         long frame = System.nanoTime() / 16_000_000L;
         if (frame != exactFrame) { exactFrame = frame; exactMadeThisFrame = 0; }
         if (++exactMadeThisFrame > 3) return null;
-        String name;
-        if (EXACT.size() >= EXACT_MAX) {
-            var it = EXACT.entrySet().iterator();
-            Exact old = it.next().getValue();
-            it.remove();
-            name = old.id.getPath();
-        } else {
-            name = EXACT_FREE.isEmpty() ? "shape/exact_" + exactNames++ : EXACT_FREE.pop();
-        }
         Cover f = coverFor(kind, param, p);
-        int box = W, boxH = H;
         int[] argb = new int[w * h];
         for (int j = 0; j < h; j++)
             for (int i = 0; i < w; i++) {
-                float a = clamp01(f.at(sdf(i - pad + 0.5f, j - pad + 0.5f, box, boxH, R)));
+                float a = clamp01(f.at(sdf(i - pad + 0.5f, j - pad + 0.5f, W, H, R)));
                 argb[j * w + i] = (Math.round(a * 255) << 24) | 0xFFFFFF;
             }
-        e = new Exact(Gfx.texture(name, w, h, argb), w, h);
+        e = ShapeAtlas.add(w, h, argb);
+        if (e == null) return null;
+        if (exactGeneration != e.generation()) { EXACT.clear(); exactGeneration = e.generation(); }
         EXACT.put(key, e);
         return e;
     }
