@@ -422,6 +422,19 @@ public final class FightTracker {
         return false;
     }
 
+    /** The player you see as yourself last tick, to spot a respawn (a new player object). */
+    private static Player lastMe;
+
+    /** Is the opponent back in the world as a new entity (a respawn), alive? */
+    private static boolean respawned(Minecraft mc, Player old) {
+        if (mc.level == null || opponent == null) return false;
+        for (Player p : mc.level.players()) {
+            if (p == old || p == mc.player || p.isRemoved() || p.isSpectator() || p.isDeadOrDying()) continue;
+            if (p.getName().getString().equals(opponent.name)) return true;
+        }
+        return false;
+    }
+
     private static int verdict(Minecraft mc, long now) {
         weakVerdict = false;
         int v = verdictSigns(mc, now);
@@ -443,14 +456,24 @@ public final class FightTracker {
         // you
         if (me.isDeadOrDying() || me.getHealth() <= 0) return FightRecord.LOSS;
         if (me.isSpectator()) return FightRecord.LOSS;
+        // 1.3.6-beta.16: you respawned. The game makes a new player for you when you respawn, so with instant respawn
+        // (or a death you never saw at 0 health) the only sign is that your player changed, right after you were hurt
+        if (lastMe != null && me != lastMe && now - lastHurtAt < 5000) { lastMe = me; return FightRecord.LOSS; }
+        lastMe = me;
         boolean youJumped = !Double.isNaN(prevYouX) && Math.hypot(me.getX() - prevYouX, me.getZ() - prevYouZ) > 16;
         prevYouX = me.getX();
         prevYouZ = me.getZ();
 
         // them
         boolean oppJumped = false, oppGone = opp != null && opp.isRemoved();
+        // 1.3.6-beta.16: their health at 0 is a death even once they're gone. With instant respawn the dead body is
+        // removed the same tick it dies, and this check used to be skipped for a removed player, so those wins ended
+        // with no result
+        if (opp != null && (opp.getHealth() <= 0 || opp.isDeadOrDying())) return FightRecord.WIN;
+        // they respawned: the game removes a player and adds them again (as a new entity) when they respawn, so a
+        // player who's gone right after your hit and is back in the world under the same name died
+        if (oppGone && now - lastHitAt < 5000 && respawned(mc, opp)) return FightRecord.WIN;
         if (opp != null && !oppGone) {
-            if (opp.getHealth() <= 0 || opp.isDeadOrDying()) return FightRecord.WIN;
             if (opp.isSpectator()) return FightRecord.WIN;
             oppJumped = !Double.isNaN(prevOppX) && Math.hypot(opp.getX() - prevOppX, opp.getZ() - prevOppZ) > 16;
             prevOppX = opp.getX();
@@ -551,6 +574,7 @@ public final class FightTracker {
         HitReg.resetFight();
         prevYouX = Double.NaN;
         prevOppX = Double.NaN;
+        lastMe = Minecraft.getInstance().player;
         pendingChat = null;
         pendingVerdict = FightRecord.ENDED;
         lastHurtAt = 0;

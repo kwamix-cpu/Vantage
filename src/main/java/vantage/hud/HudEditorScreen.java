@@ -15,7 +15,7 @@ import vantage.compat.VScreen;
 /**
  * Drag-and-drop HUD layout over the live game, every module showing sample data.
  * Drag to move (snaps to the centre lines and to other modules), drag the corner or scroll to resize,
- * double-click for a module's settings, right-click to hide, arrows nudge, R resets.
+ * double-click for a module's settings, right-click to hide, arrows nudge, Shift+R resets.
  */
 public class HudEditorScreen extends VScreen {
     private static final int SNAP = 4, HANDLE = 6;
@@ -89,7 +89,7 @@ public class HudEditorScreen extends VScreen {
             Theme.text(g, font, tag, b.x(), ty, on ? (active ? Theme.TEXT : Theme.LABEL) : Theme.DIM);
         }
 
-        String help = "Drag to move · corner or scroll: size · double-click: settings · right-click: hide · R: reset";
+        String help = "Drag to move · corner or scroll: size · double-click: settings · right-click: hide · Shift+R: reset";
         int hw = Theme.width(font, help) + 16;
         Theme.frame(g, width / 2 - hw / 2, 6, hw, 16, Theme.overlayFill(), Theme.BORDER);
         Theme.centered(g, font, help, width / 2, 10, Theme.TEXT);
@@ -238,7 +238,8 @@ public class HudEditorScreen extends VScreen {
 
     @Override
     protected boolean onKey(int key) {
-        if (key == 82) { Hud.resetAllLayouts(); return true; } // R
+        // Shift+R resets every layout (1.3.6-beta.16: R alone did, so one stray key press lost your whole layout)
+        if (key == 82 && (vantage.replay.Replay3DScreen.phys(340) || vantage.replay.Replay3DScreen.phys(344))) { Hud.resetAllLayouts(); return true; }
         if (selected != null) {
             HudModule.Box b = box(selected);
             int nx = b.x(), ny = b.y();
