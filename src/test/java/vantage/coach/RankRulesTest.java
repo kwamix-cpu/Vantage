@@ -250,4 +250,63 @@ class RankRulesTest {
             }
         }
     }
+
+    /** KwamiX's series (1.3.6-beta.13): W-L-L-W-W ends at 96 RR; it must still promote, not restart at 100. */
+    @Test
+    void wonSeriesPromotesEvenBelow100() {
+        Rank.Ladder l = at(3, 90);
+        apply(l, W);
+        assertEquals(0, l.seriesW);
+        int[] seq = {W, L, L, W, W};
+        Rank.Change c = null;
+        for (int r : seq) c = apply(l, r);
+        assertEquals(1, c.move, c.note);
+        assertEquals("Won the promotion series", c.note);
+        assertEquals(4, l.tier);
+        assertEquals(20, l.rr);
+        assertEquals(-1, l.seriesW, "no new series after a promotion");
+    }
+
+    /** A lost series never restarts at 100 RR on its own: you need wins to climb back first. */
+    @Test
+    void lostSeriesNeverRestartsAt100() {
+        int[][] series = {{L, L, L}, {W, L, L, L}, {W, W, L, L, L}, {L, W, L, W, L}};
+        for (int[] seq : series) {
+            for (int gap = -200; gap <= 200; gap += 50) {
+                Rank.Ladder l = at(3, 90);
+                Rank.apply(l, fight("SWORD", W));
+                assertEquals(0, l.seriesW);
+                Rank.Change c = null;
+                for (int r : seq) {
+                    l.mmr = l.position() + gap;
+                    Rank.apply(l, fight("SWORD", r));
+                    c = l.last();
+                }
+                assertEquals("Lost the promotion series", c.note);
+                assertEquals(3, l.tier);
+                assertEquals(-1, l.seriesW, "series over");
+                assertTrue(l.rr < 100, "RR below 100 after a lost series, was " + l.rr);
+            }
+        }
+    }
+
+    /** Every series ends after at most 5 fights: 3 wins promote, 3 losses end it. */
+    @Test
+    void everySeriesEndsCorrectly() {
+        for (int mask = 0; mask < 32; mask++) {
+            for (int gap = -200; gap <= 200; gap += 100) {
+                Rank.Ladder l = at(2, 95);
+                Rank.apply(l, fight("SWORD", W));
+                int w = 0, lo = 0;
+                for (int i = 0; i < 5 && w < 3 && lo < 3; i++) {
+                    boolean won = (mask >> i & 1) == 1;
+                    l.mmr = l.position() + gap;
+                    Rank.apply(l, fight("SWORD", won ? W : L));
+                    if (won) w++; else lo++;
+                }
+                if (w == 3) { assertEquals(3, l.tier, "3 wins promote, mask " + mask); assertEquals(20, l.rr); }
+                else { assertEquals(2, l.tier, "3 losses don't, mask " + mask); assertTrue(l.rr < 100); assertEquals(-1, l.seriesW); }
+            }
+        }
+    }
 }

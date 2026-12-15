@@ -428,8 +428,8 @@ public final class ProfilePage extends Page {
             "RR: a win gives about 15 and a loss takes about 17, so you need to win more than you lose to climb. "
                     + "Your hidden MMR nudges it: above your rank, wins give more and losses take less.",
             "Only wins and losses count. Fights with no result, and free hits (they never fought back), don't change your rank.",
-            "Up to MT3: at 100 RR you play a promotion series. RR keeps moving in it (capped at 100). Win 3 before you "
-                    + "lose 3, and be back at 100 RR on that last win, to go up a tier. Lose 3 and you carry on from your RR.",
+            "Up to MT3: at 100 RR you play a promotion series. Win 3 before you lose 3 to go up a tier. RR still moves "
+                    + "in it (capped at 100), so losing the series leaves you below 100 and you climb back before the next one.",
             "HT3 and up: reach the RR shown (like 214/250), then win two promotion phases of 4 points each. "
                     + "Failing a phase halves your RR.",
             "A promotion starts the new tier at 20 RR. Dropping a tier puts you at 70% of the tier below's target.",
