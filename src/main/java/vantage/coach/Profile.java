@@ -98,12 +98,17 @@ public final class Profile {
 
     /** The sword skills: what Sword (and All kits) is scored on. Crits, sprint hits, knockback, trading, defence, first hits and damage trade stay ungraded. */
     private static final int[] SWORD_SKILLS = {AIM, TRACKING, HIT_ACC, SPACING, W_TAPS, TAP_TIMING, COMBOS,
-            RESETS, RESET_TIMING, SWING_CONTROL, GAMESENSE, CRITS, SPRINT, KNOCKBACK, TRADING, DEFENCE, FIRST, DAMAGE};
+            RESETS, SWING_CONTROL, GAMESENSE, CRITS, SPRINT, KNOCKBACK, TRADING, DEFENCE, FIRST, DAMAGE};
+    /**
+     * The sword skills without Jump resets (1.3.6-beta.24): Axe, Neth Pot and UHC aren't graded on resets.
+     * Reset timing, Shield uptime and Bow and rod aren't graded in any kit since 1.3.6-beta.24.
+     */
+    private static final int[] SWORD_NO_RESETS = java.util.Arrays.stream(SWORD_SKILLS).filter(i -> i != RESETS).toArray();
 
     /* Range control, Hit timing and Hit streaks (1.3.5-beta.13) aren't graded in any kit since 1.3.5-beta.20. */
 
     /** Shield and axe play (1.3.5-beta.13). */
-    private static final int[] SHIELD_SKILLS = {SHIELD, SHIELD_UP, DISABLES, AXE_SWAP, FOLLOW_UPS, PUNISHES};
+    private static final int[] SHIELD_SKILLS = {SHIELD, DISABLES, AXE_SWAP, FOLLOW_UPS, PUNISHES};
     private static final int[] HEAL_SKILLS = {HEALS, SAFE_HEALS, HEAL_TIMING};
     private static final int[] UTIL_SKILLS = {UTILITY, UTIL_SAFE, UTIL_TECH};
     private static final int[] POT_SKILLS = {POTTING, POT_LAND, POT_SAVE};
@@ -164,8 +169,8 @@ public final class Profile {
             // 1.3.6-beta.2: each kit is graded only on what its kit has (from the server kits). Axe has a bow and
             // crossbow; Neth Pot has totems and gaps; SMP has no mace, wind charges, webs or buckets; Dia SMP has no
             // totems; Spear Mace has a shield, an axe and webs.
-            case AXE -> cat(SHIELD_SKILLS, SWORD_SKILLS, new int[]{PROJECTILES});
-            case NETH_POT -> cat(POT_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, new int[]{POT_SPEED, ARMOUR}, SWORD_SKILLS);
+            case AXE -> cat(SHIELD_SKILLS, SWORD_NO_RESETS);
+            case NETH_POT -> cat(POT_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, new int[]{POT_SPEED, ARMOUR}, SWORD_NO_RESETS);
             case DIA_POT -> cat(POT_SKILLS, new int[]{POT_SPEED, ARMOUR}, SWORD_SKILLS);
             case CRYSTAL -> cat(new int[]{CRYSTALS, CRYSTAL_USE, DTAPS, ANCHORS, ANCHOR_CHARGE}, TOTEM_SKILLS, HEAL_SKILLS,
                     new int[]{SWING_CONTROL, GAMESENSE, ARMOUR, DEFENCE});
@@ -175,9 +180,10 @@ public final class Profile {
                     new int[]{SPACING, W_TAPS, TAP_TIMING, ARMOUR, CRITS, SPRINT, TRADING, DEFENCE, DAMAGE});
             case MACE -> cat(MACE_SKILLS, SHIELD_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, MELEE_SKILLS,
                     new int[]{CRITS, TRADING, DEFENCE, DAMAGE});
+            // 1.3.6-beta.24: Spear Mace isn't graded on Utility, Safe utility or Webs and drains
             case SPEAR_MACE -> cat(new int[]{LUNGES, JABS, LUNGE_HITS}, MACE_SKILLS, SHIELD_SKILLS, TOTEM_SKILLS, HEAL_SKILLS,
-                    UTIL_SKILLS, MELEE_SKILLS, new int[]{CRITS, TRADING, DEFENCE, DAMAGE});
-            case UHC -> cat(SHIELD_SKILLS, HEAL_SKILLS, UTIL_SKILLS, new int[]{PROJECTILES}, SWORD_SKILLS);
+                    MELEE_SKILLS, new int[]{CRITS, TRADING, DEFENCE, DAMAGE});
+            case UHC -> cat(SHIELD_SKILLS, HEAL_SKILLS, UTIL_SKILLS, SWORD_NO_RESETS);
         };
     }
 

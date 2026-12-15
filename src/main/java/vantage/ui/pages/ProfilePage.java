@@ -267,7 +267,6 @@ public final class ProfilePage extends Page {
                     "Wasted", of(a.potsWasted, a.potsThrown)};
             case Profile.SHIELD -> new String[]{"Shield",
                     "Hits blocked", String.valueOf(a.shieldBlocks),
-                    "Shield up", a.fightTicks == 0 ? "-" : Theme.pct(a.shieldTicks, a.fightTicks) + " of the fight",
                     "Shield disabled", String.valueOf(a.shieldLost)};
             case Profile.CRYSTALS, Profile.DTAPS -> {
                 done.add(Profile.CRYSTALS); done.add(Profile.DTAPS);
