@@ -50,7 +50,17 @@ public final class Rank {
         boolean free;
         /** How close the fight was (beta.4 and beta.5 only; no longer used). */
         Integer close;
+        /** Who it was against and when it ended (1.3.6-beta.1), to join a fight the tracker split in pieces. */
+        String opp;
+        long end;
     }
+
+    /**
+     * A fight against the same player that starts this soon after the last one ended is the same fight carried on
+     * (1.3.6-beta.1). The tracker can call a fight over mid-fight: they pearl or wind-charge away, run out of sight, or a
+     * chat line names them. Without this, every piece used a placement, so one long fight could finish them all.
+     */
+    static final long SAME_FIGHT_MS = 15000;
 
     private static final class SaveFile {
         int version = 2;
@@ -204,6 +214,8 @@ public final class Rank {
             e.result = f.result;
             e.score = safeScore(f);
             e.free = Profile.freeHit(f);
+            e.opp = f.opponent;
+            e.end = f.start + Math.max(0, f.durationMs);
             BY_START.put(e.start, e);
             // keep the ledger in time order (fights almost always arrive newest last)
             int i = LEDGER.size();
@@ -217,6 +229,11 @@ public final class Rank {
         if (f.mode != null && !f.mode.equals(e.mode)) { e.mode = f.mode; ch = true; }
         boolean free = Profile.freeHit(f);
         if (free != e.free) { e.free = free; ch = true; }
+        if (e.opp == null && f.opponent != null && !f.opponent.isEmpty()) {
+            e.opp = f.opponent;
+            e.end = f.start + Math.max(0, f.durationMs);
+            ch = true;
+        }
         return ch;
     }
 
@@ -247,7 +264,7 @@ public final class Rank {
         s.season = season;
         for (Entry e : LEDGER) {
             Entry c = new Entry();
-            c.start = e.start; c.mode = e.mode; c.result = e.result; c.score = e.score; c.free = e.free; c.close = e.close;
+            c.start = e.start; c.mode = e.mode; c.result = e.result; c.score = e.score; c.free = e.free; c.close = e.close; c.opp = e.opp; c.end = e.end;
             s.fights.add(c);
         }
         Io.run(() -> {
@@ -268,7 +285,10 @@ public final class Rank {
     private static void rebuildLadders() {
         Ladder all = new Ladder();
         Map<CoachMode, Ladder> by = new EnumMap<>(CoachMode.class);
-        for (Entry e : LEDGER) {
+        for (int i = 0; i < LEDGER.size(); i++) {
+            Entry e = LEDGER.get(i);
+            // a piece of a fight that carried on: only the last piece counts, with its result (1.3.6-beta.1)
+            if (i + 1 < LEDGER.size() && carriedOn(e, LEDGER.get(i + 1))) continue;
             // only wins and losses count; fights with no result and free hits don't use a placement or move RR
             if (e.result != FightRecord.WIN && e.result != FightRecord.LOSS || e.free || e.start < season) continue;
             apply(all, e);
@@ -278,6 +298,12 @@ public final class Rank {
         overall = all;
         kits = by;
         revision++;
+    }
+
+    /** Is the next fight the same fight carried on: same player, starting within {@link #SAME_FIGHT_MS} of this one's end? */
+    private static boolean carriedOn(Entry e, Entry next) {
+        if (e.opp == null || e.opp.isEmpty() || e.end <= 0 || !e.opp.equalsIgnoreCase(next.opp)) return false;
+        return next.start - e.end < SAME_FIGHT_MS;
     }
 
     private static CoachMode mode(String name) {
