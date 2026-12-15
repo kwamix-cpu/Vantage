@@ -96,6 +96,8 @@ public final class FightRecord {
     public int spearSwings, spearHits, lunges, lungeHits;
     public int projShots, projHits;                                        // your arrows and rod casts, and the ones that hit
     public int pearls;
+    /** Ended by a teleport or vanish alone, confirmed after a wait (no death or kill message) (1.3.6-beta.5). */
+    public boolean weakEnd;
 
     public transient volatile Arena arenaLive;
     /** The arena being built and written on the IO thread right after the fight; null once done or released. */

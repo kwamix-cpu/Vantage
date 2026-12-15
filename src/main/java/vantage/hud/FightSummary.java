@@ -69,9 +69,9 @@ public final class FightSummary extends HudModule {
                         "Reg", Theme.pct(r.regOk, r.regOk + r.regFail)}};
     }
 
-    /** "+15 TR", "+15 TR, Promotion series 1-0" (or "Placement 3/10", "Placed LT3") for the fight's kit, or "". */
+    /** "+15 RR", "+15 RR, Promotion series 1-0" (or "Placement 3/10", "Placed LT3") for the fight's kit, or "". */
     private static String rrText(FightRecord r, boolean preview) {
-        if (preview) return "+15 TR";
+        if (preview) return "+15 RR";
         try {
             vantage.coach.CoachMode kit = vantage.coach.Profile.kitOf(r);
             if (kit == null) return "";

@@ -38,7 +38,7 @@ public final class You {
     private static String badge;
     private static long badgeAt;
 
-    /** "Sword LT3 64 TR" from your rank in the gamemode you play, "Sword placements 2/10", or "Unranked" before your first fight. */
+    /** "Sword LT3 64 RR" from your rank in the gamemode you play, "Sword placements 2/10", or "Unranked" before your first fight. */
     public static String badge() {
         long now = System.currentTimeMillis();
         if (badge != null && now - badgeAt < 2000) return badge;

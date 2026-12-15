@@ -383,7 +383,7 @@ public final class FightTracker {
             // a teleport or vanish only ends the fight if they don't turn up again near you (1.3.6-beta.1)
             int v = pendingVerdict;
             pendingVerdict = FightRecord.ENDED;
-            if (!stillFighting(mc)) { end(v); return; }
+            if (!stillFighting(mc)) { endingWeak = true; end(v); return; }
         }
         if (now - lastActivity > idleEndMs()) end(FightRecord.ENDED);
     }
@@ -405,7 +405,7 @@ public final class FightTracker {
      * and is dropped if the opponent is still alive and near you. Before this, one long fight with pearls could be
      * filed as many wins and losses, and use up every rank placement while it was still going.
      */
-    private static boolean weakVerdict;
+    private static boolean weakVerdict, endingWeak;
     private static int pendingVerdict = FightRecord.ENDED;
     private static long pendingAt;
     static final long CONFIRM_MS = 2500;
@@ -781,6 +781,8 @@ public final class FightTracker {
         r.start = start;
         r.durationMs = Math.max(0, endAt - start);
         r.result = result;
+        r.weakEnd = endingWeak;
+        endingWeak = false;
         r.hitsDealt = hits;
         r.swings = swings;
         r.misses = misses;
