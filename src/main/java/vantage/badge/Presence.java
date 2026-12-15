@@ -37,6 +37,10 @@ public final class Presence {
     private static final int MAX_SEE = 300;
 
     private static volatile Set<UUID> online = Set.of();
+    /** When the server last said each player was on Vantage. A player stays shown for {@link #KEEP_MS} after that, so
+     *  one answer that leaves them out (a server restart, a missed heartbeat) doesn't make their logo blink off. */
+    private static final Map<UUID, Long> seenAt = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long KEEP_MS = 6 * 60 * 1000;
     private static final AtomicBoolean busy = new AtomicBoolean();
     private static long lastSync;
     /** Per nearby player: how many times we asked, and when to ask next. Reset on every new connection. */
@@ -80,6 +84,7 @@ public final class Presence {
 
     private static void reset() {
         online = Set.of();
+        seenAt.clear();
         TierTags.clear();
         asks.clear();
         lastSync = 0;
@@ -166,7 +171,10 @@ public final class Presence {
             UUID id = parse(e.getAsString());
             if (id != null) got.add(id);
         }
-        online = Set.copyOf(got);
+        long now = System.currentTimeMillis();
+        for (UUID id : got) seenAt.put(id, now);
+        seenAt.values().removeIf(t -> now - t > KEEP_MS);
+        online = Set.copyOf(seenAt.keySet());
         if (j.getAsJsonObject().get("tiers") instanceof JsonElement tj && tj.isJsonObject()) TierTags.read(tj.getAsJsonObject(), online);
         lastResult = "ok";
     }
