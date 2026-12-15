@@ -485,7 +485,7 @@ public final class FightTracker {
             return;
         }
         // The kill message often arrives just after the fight was filed as ENDED
-        if (lastFiled != null && System.currentTimeMillis() - lastFiledAt < 6000 && lastFiled.result == FightRecord.ENDED) {
+        if (lastFiled != null && System.currentTimeMillis() - lastFiledAt < 10000 && lastFiled.result == FightRecord.ENDED) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null) return;
             int r = readChat(text, mc.player.getName().getString(), lastFiled.opponent);
@@ -823,7 +823,7 @@ public final class FightTracker {
         r.angleHits = angleHits.clone();
         r.angleSwings = angleSwings.clone();
         r.reachHist = reachHist.clone();
-        r.mode = vantage.coach.CoachMode.current().name();
+        r.mode = vantage.coach.ModeDetect.playing().name(); // the kit the HUD shows, even if the mode switch waits for the fight to end
         r.aim = aim.clone();
         r.missReachAvg = Math.round(missReachAvg() * 100.0) / 100.0;
         r.missReachMax = Math.round(missReachMax * 100.0) / 100.0;
