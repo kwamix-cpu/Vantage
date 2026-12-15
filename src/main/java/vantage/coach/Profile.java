@@ -97,8 +97,10 @@ public final class Profile {
             "Spear lunges that land (1.3.5-beta.13)"};
 
     /** The sword skills: what Sword (and All kits) is scored on. Crits, sprint hits, knockback, trading, defence, first hits and damage trade stay ungraded. */
-    private static final int[] SWORD_SKILLS = {AIM, TRACKING, HIT_ACC, SPACING, RANGE, W_TAPS, TAP_TIMING, COMBOS, STREAKS,
-            HIT_TIMING, RESETS, RESET_TIMING, SWING_CONTROL, GAMESENSE, CRITS, SPRINT, KNOCKBACK, TRADING, DEFENCE, FIRST, DAMAGE};
+    private static final int[] SWORD_SKILLS = {AIM, TRACKING, HIT_ACC, SPACING, W_TAPS, TAP_TIMING, COMBOS,
+            RESETS, RESET_TIMING, SWING_CONTROL, GAMESENSE, CRITS, SPRINT, KNOCKBACK, TRADING, DEFENCE, FIRST, DAMAGE};
+
+    /* Range control, Hit timing and Hit streaks (1.3.5-beta.13) aren't graded in any kit since 1.3.5-beta.20. */
 
     /** Shield and axe play (1.3.5-beta.13). */
     private static final int[] SHIELD_SKILLS = {SHIELD, SHIELD_UP, DISABLES, AXE_SWAP, FOLLOW_UPS, PUNISHES};
@@ -108,7 +110,7 @@ public final class Profile {
     private static final int[] TOTEM_SKILLS = {TOTEMS, RETOTEM};
     private static final int[] MACE_SKILLS = {MACE, SMASH_HEIGHT, STUN, WIND};
     /** Melee for kits that aren't about w-taps and combos. */
-    private static final int[] MELEE_SKILLS = {AIM, TRACKING, HIT_ACC, HIT_TIMING, SWING_CONTROL, GAMESENSE};
+    private static final int[] MELEE_SKILLS = {AIM, TRACKING, HIT_ACC, SWING_CONTROL, GAMESENSE};
 
     private static int[] cat(int[]... parts) {
         return java.util.Arrays.stream(parts).flatMapToInt(java.util.Arrays::stream).distinct().toArray();
@@ -163,9 +165,9 @@ public final class Profile {
             case CRYSTAL -> cat(new int[]{CRYSTALS, CRYSTAL_USE, DTAPS, ANCHORS, ANCHOR_CHARGE}, TOTEM_SKILLS, HEAL_SKILLS,
                     new int[]{SWING_CONTROL, GAMESENSE, ARMOUR, DEFENCE});
             case SMP -> cat(SHIELD_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, UTIL_SKILLS, new int[]{MACE, SMASH_HEIGHT, WIND},
-                    MELEE_SKILLS, new int[]{SPACING, RANGE, ARMOUR, CRITS, TRADING, DEFENCE, DAMAGE});
+                    MELEE_SKILLS, new int[]{SPACING, ARMOUR, CRITS, TRADING, DEFENCE, DAMAGE});
             case DIA_SMP -> cat(SHIELD_SKILLS, POT_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, UTIL_SKILLS, MELEE_SKILLS,
-                    new int[]{SPACING, RANGE, W_TAPS, TAP_TIMING, ARMOUR, CRITS, SPRINT, TRADING, DEFENCE, DAMAGE});
+                    new int[]{SPACING, W_TAPS, TAP_TIMING, ARMOUR, CRITS, SPRINT, TRADING, DEFENCE, DAMAGE});
             case MACE -> cat(MACE_SKILLS, SHIELD_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, MELEE_SKILLS,
                     new int[]{CRITS, TRADING, DEFENCE, DAMAGE});
             case SPEAR_MACE -> cat(new int[]{LUNGES, JABS, LUNGE_HITS}, MACE_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, MELEE_SKILLS,
