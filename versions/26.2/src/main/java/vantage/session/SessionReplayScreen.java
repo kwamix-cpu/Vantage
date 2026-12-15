@@ -27,7 +27,6 @@ public final class SessionReplayScreen extends VScreen {
     private static final int MIN_W = 400, MIN_H = 240;
 
     private final SessionPlayer p;
-    private final Set<Integer> held = new HashSet<>();
     private float k = 1;
     private int vw, vh;
     private int barX, barY, barW, barH, tlX, tlY, tlW, row1, row2;
@@ -98,7 +97,6 @@ public final class SessionReplayScreen extends VScreen {
             Mc.setHudHidden(savedHideGui);
             savedHideGui = null;
         }
-        held.clear();
         SessionCamera.inForward = SessionCamera.inStrafe = SessionCamera.inUp = 0;
         super.removed();
     }
@@ -130,10 +128,13 @@ public final class SessionReplayScreen extends VScreen {
 
     private void input() {
         boolean free = SessionCamera.mode == SessionCamera.Mode.FREE;
-        SessionCamera.inForward = !free ? 0 : (held.contains(87) ? 1 : 0) - (held.contains(83) ? 1 : 0);
-        SessionCamera.inStrafe = !free ? 0 : (held.contains(68) ? 1 : 0) - (held.contains(65) ? 1 : 0);
-        SessionCamera.inUp = !free ? 0 : (held.contains(32) ? 1 : 0) - (shift() ? 1 : 0);
-        SessionCamera.inFast = held.contains(341) || held.contains(345);
+        // 1.3.6-beta.16: read through your movement keybinds as they are now, not from a list of press events
+        // (a missed release left the camera flying on its own)
+        var o = net.minecraft.client.Minecraft.getInstance().options;
+        SessionCamera.inForward = !free ? 0 : (down(o.keyUp) ? 1 : 0) - (down(o.keyDown) ? 1 : 0);
+        SessionCamera.inStrafe = !free ? 0 : (down(o.keyRight) ? 1 : 0) - (down(o.keyLeft) ? 1 : 0);
+        SessionCamera.inUp = !free ? 0 : (down(o.keyJump) ? 1 : 0) - (down(o.keyShift) ? 1 : 0);
+        SessionCamera.inFast = down(o.keySprint);
     }
 
     private void drawScaled(Gfx g, int mx, int my) {
@@ -293,7 +294,9 @@ public final class SessionReplayScreen extends VScreen {
 
     // ------------------------------------------------------------------ input
 
-    private boolean shift() { return held.contains(340) || held.contains(344); }
+    private boolean shift() { return vantage.replay.Replay3DScreen.phys(340) || vantage.replay.Replay3DScreen.phys(344); }
+
+    private static boolean down(net.minecraft.client.KeyMapping k) { return vantage.replay.Replay3DScreen.down(k); }
 
     private void seekBy(long ms) {
         long from = Math.max(p.clock(), p.target());
@@ -380,7 +383,6 @@ public final class SessionReplayScreen extends VScreen {
 
     @Override
     protected boolean onKey(int key) {
-        held.add(key);
         switch (key) {
             case 80, 75 -> p.togglePause();                               // P, K
             case 263 -> seekBy(shift() ? -30_000 : -5_000);               // Left
@@ -403,7 +405,6 @@ public final class SessionReplayScreen extends VScreen {
 
     @Override
     protected boolean onKeyUp(int key) {
-        held.remove(key);
-        return true;
+        return false;
     }
 }

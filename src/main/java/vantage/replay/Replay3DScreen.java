@@ -49,7 +49,6 @@ public class Replay3DScreen extends VScreen {
 
     private final Replay3D r;
     private final Screen back;
-    private final Set<Integer> held = new HashSet<>();
     private long lastNanos = System.nanoTime();
     private boolean hideUi;
     private boolean help;
@@ -204,17 +203,23 @@ public class Replay3DScreen extends VScreen {
 
     private Input input() {
         Input in = new Input();
-        if (r.mode == Replay3D.Mode.PATH && (held.contains(87) || held.contains(83) || held.contains(68) || held.contains(65))) {
+        // 1.3.6-beta.16: the keys are read as they are right now, through your own movement keybinds. Before, the
+        // screen kept its own list of held keys from press and release events, so a release it never saw (you
+        // tabbed out, or another screen took the key) left the camera flying on its own and Shift stuck down,
+        // and the keys were fixed to WASD whatever your controls say.
+        var o = net.minecraft.client.Minecraft.getInstance().options;
+        boolean fw = down(o.keyUp), bk = down(o.keyDown), rt = down(o.keyRight), lt = down(o.keyLeft);
+        if (r.mode == Replay3D.Mode.PATH && (fw || bk || rt || lt)) {
             takeOver(); // flying from the camera path: the free camera picks up exactly where it is
         }
         if (r.mode != Replay3D.Mode.FREE) return in;
-        if (held.contains(87)) in.forward += 1;   // W
-        if (held.contains(83)) in.forward -= 1;   // S
-        if (held.contains(68)) in.strafe += 1;    // D
-        if (held.contains(65)) in.strafe -= 1;    // A
-        if (held.contains(32)) in.up += 1;        // Space
-        if (held.contains(340) || held.contains(344)) in.up -= 1; // Shift
-        in.fast = held.contains(341) || held.contains(345);       // Ctrl
+        if (fw) in.forward += 1;
+        if (bk) in.forward -= 1;
+        if (rt) in.strafe += 1;
+        if (lt) in.strafe -= 1;
+        if (down(o.keyJump)) in.up += 1;
+        if (down(o.keyShift)) in.up -= 1;
+        in.fast = down(o.keySprint);
         return in;
     }
 
@@ -1017,9 +1022,22 @@ public class Replay3DScreen extends VScreen {
         say("End set to " + Theme.clock((long) r.outMs) + ". Playback and videos stop here (U clears).");
     }
 
-    private boolean shift() { return held.contains(340) || held.contains(344); }
+    private boolean shift() { return phys(340) || phys(344); }
 
-    private boolean alt() { return held.contains(342) || held.contains(346); }
+    private boolean alt() { return phys(342) || phys(346); }
+
+    /** Is this keyboard key physically held right now (and the game window focused)? */
+    public static boolean phys(int code) {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        return code >= 0 && mc.isWindowActive() && com.mojang.blaze3d.platform.InputConstants.isKeyDown(mc.getWindow(), code);
+    }
+
+    /** Is the key this keybind is set to physically held? (Mouse buttons and unbound keys: no.) */
+    public static boolean down(net.minecraft.client.KeyMapping k) {
+        if (k == null || k.isUnbound()) return false;
+        var key = com.mojang.blaze3d.platform.InputConstants.getKey(k.saveString());
+        return key.getType() == com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM && phys(key.getValue());
+    }
     @Override
     protected boolean onClick(double evX, double evY, int evB, boolean doubled) {
         double mx = evX / k, my = evY / k;
@@ -1100,7 +1118,6 @@ public class Replay3DScreen extends VScreen {
 
     @Override
     protected boolean onKey(int key) {
-        held.add(key);
         switch (key) {
             case 80, 75 -> togglePlay();                                   // P, K
             case 263 -> r.seekTo(r.playhead - 2000);                       // Left
@@ -1139,7 +1156,6 @@ public class Replay3DScreen extends VScreen {
 
     @Override
     protected boolean onKeyUp(int key) {
-        held.remove(key);
-        return true;
+        return false;
     }
 }
