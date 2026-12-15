@@ -377,7 +377,14 @@ public final class FightTracker {
         sample(mc, now);
 
         int verdict = verdict(mc, now);
-        if (verdict != FightRecord.ENDED) { end(verdict); return; }
+        if (verdict != FightRecord.ENDED && !weakVerdict) { end(verdict); return; }
+        if (verdict != FightRecord.ENDED && pendingVerdict == FightRecord.ENDED) { pendingVerdict = verdict; pendingAt = now; }
+        if (pendingVerdict != FightRecord.ENDED && now - pendingAt >= CONFIRM_MS) {
+            // a teleport or vanish only ends the fight if they don't turn up again near you (1.3.6-beta.1)
+            int v = pendingVerdict;
+            pendingVerdict = FightRecord.ENDED;
+            if (!stillFighting(mc)) { end(v); return; }
+        }
         if (now - lastActivity > idleEndMs()) end(FightRecord.ENDED);
     }
 
@@ -392,7 +399,36 @@ public final class FightTracker {
      * read: health reaching zero, switching to spectator, a sudden teleport right after a hit (respawn),
      * the opponent vanishing right after your hit, and kill or winner messages in chat.
      */
+    /**
+     * A weak sign (1.3.6-beta.1): someone teleported or vanished, with no death, kill message or spectator mode to back it
+     * up. A pearl, a wind charge or running out of sight looks the same, so a weak verdict waits {@link #CONFIRM_MS}
+     * and is dropped if the opponent is still alive and near you. Before this, one long fight with pearls could be
+     * filed as many wins and losses, and use up every rank placement while it was still going.
+     */
+    private static boolean weakVerdict;
+    private static int pendingVerdict = FightRecord.ENDED;
+    private static long pendingAt;
+    static final long CONFIRM_MS = 2500;
+
+    /** Is the opponent still alive, in the world and within 32 blocks of you? */
+    private static boolean stillFighting(Minecraft mc) {
+        if (mc.player == null || mc.level == null || opponent == null) return false;
+        if (mc.player.isDeadOrDying() || mc.player.isSpectator()) return false;
+        for (Player p : mc.level.players()) {
+            if (p == mc.player || p.isRemoved() || p.isSpectator() || p.isDeadOrDying()) continue;
+            if (!p.getName().getString().equals(opponent.name)) continue;
+            return p.distanceTo(mc.player) < 32;
+        }
+        return false;
+    }
+
     private static int verdict(Minecraft mc, long now) {
+        weakVerdict = false;
+        int v = verdictSigns(mc, now);
+        return v;
+    }
+
+    private static int verdictSigns(Minecraft mc, long now) {
         Player me = mc.player;
         Player opp = targetEntity;
 
@@ -428,9 +464,12 @@ public final class FightTracker {
             // both moved at once (round over): whoever took the last hit lost
             return lastHurtAt > lastHitAt ? FightRecord.LOSS : FightRecord.WIN;
         }
+        // one side teleporting or vanishing alone: a pearl or running off looks the same, so these wait to be confirmed
+        weakVerdict = true;
         if (youJumped && youRecentlyHurt) return FightRecord.LOSS;
         if (oppGone && now - lastHitAt < 2000) return FightRecord.WIN;
         if (oppJumped && themRecentlyHit) return FightRecord.WIN;
+        weakVerdict = false;
         return FightRecord.ENDED;
     }
 
@@ -475,6 +514,11 @@ public final class FightTracker {
         }
         if (t.contains("you killed " + o) || t.contains("you eliminated " + o)) return FightRecord.WIN;
 
+        // a player's chat line ("<Name> ...", "Name: ...", "Name » ...") or a combat-tag notice isn't a death
+        // message, even when it says "killed" or "was" (1.3.6-beta.1)
+        String plain = t.trim();
+        if (plain.startsWith("<") || plain.contains(": ") || plain.contains(" \u00bb ") || plain.contains(" > ")
+                || plain.contains("combat") || plain.contains("totem")) return FightRecord.ENDED;
         boolean death = false;
         for (String w : DEATH_WORDS) if (t.contains(w)) { death = true; break; }
         if (!death || !hasO && yi < 0) return FightRecord.ENDED;
@@ -505,6 +549,7 @@ public final class FightTracker {
         prevYouX = Double.NaN;
         prevOppX = Double.NaN;
         pendingChat = null;
+        pendingVerdict = FightRecord.ENDED;
         lastHurtAt = 0;
         java.util.Arrays.fill(aim, 0);
         java.util.Arrays.fill(heat, 0);
