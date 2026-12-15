@@ -102,13 +102,13 @@ public final class ServerTags {
         return true;
     }
 
-    /** The tag with the badge put right before the player's name, or before the whole tag if the name isn't plain text. */
+    /** The tag with the prefix (logo, tier...) put right before the player's name, or before the whole tag if the name isn't plain text. */
     public static Component insert(Component text, String name, Component badge) {
         String lowerName = name.toLowerCase(Locale.ROOT);
         boolean[] done = {false};
         MutableComponent out = copy(text, lowerName, badge, done);
         if (done[0]) return out;
-        return Component.empty().append(badge).append(" ").append(text);
+        return Component.empty().append(badge).append(text);
     }
 
     private static MutableComponent copy(Component c, String lowerName, Component badge, boolean[] done) {
@@ -120,7 +120,7 @@ public final class ServerTags {
                 done[0] = true;
                 out = Component.empty().withStyle(c.getStyle());
                 if (i > 0) out.append(Component.literal(s.substring(0, i)));
-                out.append(badge).append(Component.literal(" " + s.substring(i)));
+                out.append(badge).append(Component.literal(s.substring(i)));
             } else {
                 out = MutableComponent.create(c.getContents()).withStyle(c.getStyle());
             }
