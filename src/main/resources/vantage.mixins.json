@@ -12,6 +12,7 @@
     "NickTextMixin",
     "NickSkinMixin",
     "TextDisplayBadgeMixin",
+    "TabBadgeMixin",
     "TextDisplayCacheAccessor",
     "OverlayTextureAccessor",
     "PovHandAccessor",

@@ -81,11 +81,25 @@ public final class Roles {
 
     /** The role a player shows, or null for no badge. */
     public static Role roleOf(Player p) {
-        Role r = byName.get(p.getName().getString().toLowerCase(Locale.ROOT));
+        return roleOf(p.getUUID(), p.getName().getString());
+    }
+
+    public static Role roleOf(java.util.UUID id, String name) {
+        Role r = name == null ? null : byName.get(name.toLowerCase(Locale.ROOT));
         if (r != null) return r;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null && p.getUUID().equals(mc.player.getUUID())) return Role.MEMBER;
-        return Presence.isOnline(p.getUUID()) ? Role.MEMBER : null;
+        if (mc.player != null && mc.player.getUUID().equals(id)) return Role.MEMBER;
+        return Presence.isOnline(id) ? Role.MEMBER : null;
+    }
+
+    /** A tab list entry with the logo before the name (after any rank prefix the server puts there). */
+    public static Component decorateTab(net.minecraft.client.multiplayer.PlayerInfo info, Component shown) {
+        if (shown == null || info == null || !Prefs.Tweaks.ROLE_BADGES.on() || !Prefs.Tweaks.TAB_BADGES.on()) return shown;
+        var profile = info.getProfile();
+        if (profile == null) return shown;
+        Role r = roleOf(profile.id(), profile.name());
+        if (r == null) return shown;
+        return ServerTags.insert(shown, profile.name(), badge(r));
     }
 
     /** The logo tinted for a role. */

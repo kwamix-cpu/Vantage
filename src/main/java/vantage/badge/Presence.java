@@ -96,7 +96,8 @@ public final class Presence {
             long[] a = asks.computeIfAbsent(id, k -> new long[] {0, now});
             if (a[0] < MAX_ASKS && now >= a[1] && !online.contains(id)) someoneDue = true;
         }
-        boolean due = now - lastSync >= EVERY_MS || (someoneDue && now - lastSync >= MIN_GAP_MS);
+        boolean heartbeat = now - lastSync >= EVERY_MS;
+        boolean due = heartbeat || (someoneDue && now - lastSync >= MIN_GAP_MS);
         if (!due || !busy.compareAndSet(false, true)) return;
         lastSync = now;
         for (UUID id : near) {
@@ -104,9 +105,20 @@ public final class Presence {
             if (a != null && now >= a[1]) { a[0]++; a[1] = now + RETRY_MS; }
         }
         if (asks.size() > 2000) asks.keySet().retainAll(near);
+        // the heartbeat also asks about everyone on the tab list, for the tab list badges
+        Set<UUID> see = new HashSet<>(near);
+        if (heartbeat) {
+            for (net.minecraft.client.multiplayer.PlayerInfo info : conn.getOnlinePlayers()) {
+                if (see.size() >= MAX_SEE) break;
+                UUID id = info.getProfile().id();
+                if (id != null && !id.equals(me)) see.add(id);
+            }
+        } else {
+            see.addAll(online); // keep the ones we already know
+        }
         Thread t = new Thread(() -> {
             try {
-                sync(url, me, near);
+                sync(url, me, see);
             } catch (Throwable e) {
                 lastResult = "failed (" + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()) + ")";
                 lastResultAt = System.currentTimeMillis();
