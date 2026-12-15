@@ -12,7 +12,36 @@ public final class Gfx {
 
     public Gfx(GuiGraphics raw) { this.raw = raw; }
 
-    public void text(Font f, String s, int x, int y, int color, boolean shadow) { raw.drawString(f, s, x, y, color, shadow); }
+    public void text(Font f, String s, int x, int y, int color, boolean shadow) {
+        if (s == null) return;
+        net.minecraft.util.FormattedCharSequence seq = visual(s);
+        raw.drawString(f, seq, x, y, color, shadow);
+    }
+
+    /**
+     * Strings in display order, kept between frames (1.3.6-beta.19). The game turns every String into display
+     * order (ICU bidi and Arabic shaping) each time it's drawn, and the HUD draws the same few dozen strings every
+     * frame. Cleared each second, so a nick or language change shows within a second. Render thread only.
+     */
+    private static final java.util.HashMap<String, net.minecraft.util.FormattedCharSequence> VISUAL = new java.util.HashMap<>();
+    private static long visualAt;
+    private static Object visualLang;
+
+    private static net.minecraft.util.FormattedCharSequence visual(String s) {
+        long now = System.currentTimeMillis();
+        net.minecraft.locale.Language lang = net.minecraft.locale.Language.getInstance();
+        if (now - visualAt > 1000 || lang != visualLang || VISUAL.size() > 1024) {
+            VISUAL.clear();
+            visualAt = now;
+            visualLang = lang;
+        }
+        net.minecraft.util.FormattedCharSequence seq = VISUAL.get(s);
+        if (seq == null) {
+            seq = lang.getVisualOrder(net.minecraft.network.chat.FormattedText.of(s));
+            VISUAL.put(s, seq);
+        }
+        return seq;
+    }
 
     public void text(Font f, net.minecraft.network.chat.Component s, int x, int y, int color, boolean shadow) { raw.drawString(f, s, x, y, color, shadow); }
 
@@ -56,6 +85,11 @@ public final class Gfx {
         net.minecraft.client.Minecraft.getInstance().getTextureManager()
                 .register(id, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "Vantage " + name, img));
         return id;
+    }
+
+    /** Writes a small image into a texture at (x, y), leaving the rest of it as it is. Render thread only. */
+    public static void writeRegion(net.minecraft.client.renderer.texture.DynamicTexture tex, com.mojang.blaze3d.platform.NativeImage part, int x, int y) {
+        com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToTexture(tex.getTexture(), part, 0, 0, x, y, part.getWidth(), part.getHeight(), 0, 0);
     }
 
     public void pop() { raw.pose().popMatrix(); }

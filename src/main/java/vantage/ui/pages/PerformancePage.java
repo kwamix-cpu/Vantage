@@ -41,6 +41,12 @@ final class PerformancePage extends Page {
                 + "brings your full frame rate back at once."));
         a.end();
 
+        a.card("Vantage HUD", "less work every frame");
+        options(a, Prefs.Performance.HUD_REFRESH);
+        a.add(new Widgets.Note(() -> "Your HUD's numbers change a few times a second, but it was worked out again every "
+                + "frame. Now it's worked out this often and reused in between. 120 looks the same as every frame."));
+        a.end();
+
         a.card("Draw less", "far away only; players always show");
         options(a, Prefs.Performance.ENTITY_CULL, Prefs.Performance.ENTITY_DISTANCE,
                 Prefs.Performance.PARTICLE_CULL, Prefs.Performance.PARTICLE_DISTANCE,

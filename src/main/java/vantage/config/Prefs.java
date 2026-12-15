@@ -409,6 +409,11 @@ public final class Prefs {
                 "The frame rate while you're idle", 30, 5, 60, 5, v -> v + " FPS");
         public static final BoolOption CLEAN_ON_TABOUT = new BoolOption("perf.cleanOnTabOut", "Free memory when you tab out",
                 "Tidy up unused memory once each time you leave the game window, so it isn't done mid-fight later", false);
+        // 1.3.6-beta.19: HUD caching. Index 0 is every frame; the rest are refreshes per second
+        public static final ChoiceOption HUD_REFRESH = new ChoiceOption("perf.hudRefresh", "HUD refresh rate",
+                "How often Vantage's HUD is worked out again. In between, the last one is drawn as it was, which is much faster at high FPS",
+                2, "Every frame", "240 a second", "120 a second", "60 a second");
+        public static int hudRefreshHz() { return switch (HUD_REFRESH.i()) { case 1 -> 240; case 2 -> 120; case 3 -> 60; default -> 0; }; }
         public static final BoolOption ENTITY_CULL = new BoolOption("perf.entityCull", "Hide far mobs and objects",
                 "Don't draw mobs, dropped items, armour stands and other objects past the distance below. Players and projectiles always show", false);
         public static final IntOption ENTITY_DISTANCE = new IntOption("perf.entityDistance", "Mob and object distance",
