@@ -1,7 +1,7 @@
 {
   "presence": "https://vantage-presence.kwvantageclient.workers.dev",
   "owner": ["MiraculousKwamiX"],
-  "manager": [],
+  "manager": ["yCryptic"],
   "dev": [],
   "admin": [],
   "mod": ["NovaX23_"],
