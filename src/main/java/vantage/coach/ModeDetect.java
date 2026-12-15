@@ -36,6 +36,17 @@ public final class ModeDetect {
 
     public static boolean on() { return Prefs.Coach.AUTO_MODE.on(); }
 
+    /**
+     * The kit you're playing right now: what your kit looks like when auto-detect is on (unless you picked a mode
+     * yourself and your kit hasn't changed since), else the Coach's mode. Fights are ranked under this, and the
+     * Profile HUD shows it, so the two always agree (the mode itself doesn't switch during a fight).
+     */
+    public static CoachMode playing() {
+        CoachMode d = detected;
+        if (!on() || d == null || (pinActive && d == pinned)) return CoachMode.current();
+        return d;
+    }
+
     /** You picked a mode yourself: keep it until your kit says something else. */
     public static void manualPick(int ordinal) {
         Prefs.Coach.MODE.set(ordinal);

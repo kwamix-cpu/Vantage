@@ -97,8 +97,7 @@ public final class ProfileHud extends HudModule {
             case 2 -> null;
             default -> {
                 // the kit you're playing: what your kit looks like when auto-detect is on, else the Coach's mode
-                CoachMode d = vantage.coach.ModeDetect.on() ? vantage.coach.ModeDetect.detected() : null;
-                yield d != null ? d : CoachMode.current();
+                yield vantage.coach.ModeDetect.playing();
             }
         };
     }
