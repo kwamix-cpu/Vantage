@@ -310,6 +310,8 @@ public final class FightsPage extends Page {
             Theme.centered(c.g, c.font, f.resultText(), x + 26, y + 7, f.resultColor());
             int tx = x + 52, maxW = bx(0) - tx - 6;
             String kit = kitLabel(f);
+            String rank = vantage.coach.Rank.fightText(f);
+            if (!rank.isEmpty()) kit = (kit == null ? "" : kit + " \u00b7 ") + rank;
             String ago = Theme.ago(f.start);
             // the name keeps clear of the "10m ago" on its right
             Theme.text(c.g, c.font, Theme.fit(c.font, f.opponent + (kit == null ? "" : " \u00b7 " + kit), maxW - Theme.width(c.font, ago) - 6), tx, y + 6, Theme.TEXT);
@@ -356,7 +358,7 @@ public final class FightsPage extends Page {
             if (b != 0) return false;
             if (Theme.inside(c.mx, c.my, x + 6, y + 5, 40, 12)) {
                 f.cycleResult();
-                Store.touch();
+                Store.fightChanged(); // so the rank picks up the corrected result now, not after your next fight
                 clickSound();
                 return true;
             }
