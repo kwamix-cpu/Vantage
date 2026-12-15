@@ -14,6 +14,8 @@ public final class Gfx {
 
     public void text(Font f, String s, int x, int y, int color, boolean shadow) { raw.text(f, s, x, y, color, shadow); }
 
+    public void text(Font f, net.minecraft.network.chat.Component s, int x, int y, int color, boolean shadow) { raw.text(f, s, x, y, color, shadow); }
+
     public void outline(int x, int y, int w, int h, int color) { raw.outline(x, y, w, h, color); }
 
     public void fill(int x1, int y1, int x2, int y2, int color) { raw.fill(x1, y1, x2, y2, color); }

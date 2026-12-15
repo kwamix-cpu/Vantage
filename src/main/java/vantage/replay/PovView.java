@@ -60,6 +60,11 @@ public final class PovView {
     /** The hand trails the look a little (xBob/yBob on your own player). */
     public static float xBob, xBobO, yBob, yBobO;
     private static AbstractClientPlayer handsOf;
+    /** Ticks since their last swing or item change (the game's attack and item-swap timers, kept here for them). */
+    private static int sinceSwing = 1000;
+    private static boolean lastSwinging;
+    private static int lastSwingTime;
+    private static ItemStack lastMain = ItemStack.EMPTY;
 
     /** Once a client tick, like the game's own hand for you. */
     public static void tick() {
@@ -77,13 +82,26 @@ public final class PovView {
             mainH = oMainH = offH = oOffH = 1;
             xBob = xBobO = xr;
             yBob = yBobO = yr;
+            sinceSwing = 1000;
+            lastSwinging = p.swinging;
+            lastSwingTime = p.swingTime;
+            lastMain = nm.copy();
             return;
         }
+        // Every swing (hit or miss) and every switch to another item restarts the attack cooldown, and while
+        // it recharges the held item dips and comes back up, as it does in your own hand
+        boolean newSwing = p.swinging && (!lastSwinging || p.swingTime < lastSwingTime);
+        lastSwinging = p.swinging;
+        lastSwingTime = p.swingTime;
+        if (newSwing || !ItemStack.isSameItem(lastMain, nm)) sinceSwing = 0;
+        lastMain = nm.copy();
+        float charge = Mth.clamp((sinceSwing + 1f) / cooldownTicks(nm), 0, 1);
+        if (sinceSwing < 1000) sinceSwing++;
         oMainH = mainH;
         oOffH = offH;
         if (ItemStack.matches(mainItem, nm)) mainItem = nm;
         if (ItemStack.matches(offItem, no)) offItem = no;
-        float mainTarget = mainItem != nm ? 0 : 1, offTarget = offItem != no ? 0 : 1;
+        float mainTarget = mainItem != nm ? 0 : charge * charge * charge, offTarget = offItem != no ? 0 : 1;
         mainH += Mth.clamp(mainTarget - mainH, -0.4f, 0.4f);
         offH += Mth.clamp(offTarget - offH, -0.4f, 0.4f);
         if (mainH < 0.1f) mainItem = nm;
@@ -92,6 +110,21 @@ public final class PovView {
         yBobO = yBob;
         xBob += (xr - xBob) * 0.5f;
         yBob += Mth.wrapDegrees(yr - yBob) * 0.5f;
+    }
+
+    /**
+     * The attack cooldown for a held item, in ticks: 20 / attack speed, from the item itself (a copy in the
+     * replay never gets the item's attack speed from the server; the game works it out on the server side).
+     */
+    static float cooldownTicks(ItemStack held) {
+        double[] speed = {4}; // a player's base attack speed
+        try {
+            held.forEachModifier(EquipmentSlot.MAINHAND, (attr, mod) -> {
+                if (attr.value() == Attributes.ATTACK_SPEED.value() && mod.operation() == AttributeModifier.Operation.ADD_VALUE) speed[0] += mod.amount();
+            });
+        } catch (Throwable ignored) {
+        }
+        return (float) (20.0 / Math.max(0.1, speed[0]));
     }
 
     /** How far the hand trails the look this frame (degrees), for the hand's sway. */

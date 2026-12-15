@@ -491,7 +491,8 @@ public final class FightTracker {
             int r = readChat(text, mc.player.getName().getString(), lastFiled.opponent);
             if (r != FightRecord.ENDED) {
                 lastFiled.result = r;
-                Store.save();
+                // bump the fights revision too, so the rank counts this result now and not on your next fight
+                Store.fightChanged();
             }
         }
     }

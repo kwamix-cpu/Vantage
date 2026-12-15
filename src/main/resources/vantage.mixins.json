@@ -4,6 +4,8 @@
   "package": "vantage.mixin",
   "compatibilityLevel": "JAVA_${java_version}",
   "client": [
+    "NameTagShadowMixin",
+    "NameTagStyleMixin",
     "ChatStackMixin",
     "HitboxColorMixin",
     "LivingNametagMixin",

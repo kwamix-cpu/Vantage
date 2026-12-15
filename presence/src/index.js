@@ -5,7 +5,7 @@
 //   "online" lists the players from "see" who checked in during the last ONLINE_MS.
 //   "tiers" holds the Vantage Rank tiers those online players chose to share. Leaving "rank" out stops sharing.
 //
-// Only Minecraft UUIDs are kept, in memory, for a few minutes. Nothing is stored on disk.
+// Only Minecraft UUIDs (and shared tiers) are kept, for a few minutes, so a restart doesn't forget who's online.
 // One Durable Object holds the whole list so every request sees the same players.
 
 const ONLINE_MS = 6 * 60 * 1000; // a client checks in every 3 minutes; two missed check-ins and you drop off
@@ -58,11 +58,38 @@ export default {
   },
 };
 
+// Cloudflare unloads a Durable Object after a minute or two with no requests, which wiped everyone from memory and
+// made logos vanish until each player checked in again. Who's online is now also kept in the object's storage
+// (written at most once a minute per player) and read back when it starts up again.
+const PERSIST_MS = 60 * 1000;
+
 export class Presence {
   constructor(state, env) {
+    this.storage = state.storage;
     this.seen = new Map(); // uuid -> last check-in time
     this.ranks = new Map(); // uuid -> shared tiers
+    this.saved = new Map(); // uuid -> {t, r} as last written to storage
     this.lastSweep = 0;
+    this.ready = null;
+  }
+
+  load() {
+    if (!this.ready) {
+      this.ready = (async () => {
+        const now = Date.now();
+        const all = await this.storage.list({ prefix: "p:" });
+        const stale = [];
+        for (const [key, v] of all) {
+          const id = key.slice(2);
+          if (!v || typeof v.t !== "number" || now - v.t > ONLINE_MS) { stale.push(key); continue; }
+          this.seen.set(id, v.t);
+          if (v.r) this.ranks.set(id, v.r);
+          this.saved.set(id, v);
+        }
+        if (stale.length) await this.storage.delete(stale.slice(0, 128));
+      })();
+    }
+    return this.ready;
   }
 
   async fetch(request) {
@@ -72,6 +99,7 @@ export class Presence {
     } catch {
       return json({ error: "bad json" }, 400);
     }
+    await this.load();
     const now = Date.now();
     const me = clean(body && body.me);
     if (!me) return json({ error: "bad uuid" }, 400);
@@ -80,11 +108,22 @@ export class Presence {
     if (rank) this.ranks.set(me, rank);
     else this.ranks.delete(me);
 
+    const was = this.saved.get(me);
+    const rankJson = rank ? JSON.stringify(rank) : null;
+    if (!was || now - was.t > PERSIST_MS || (was.r ? JSON.stringify(was.r) : null) !== rankJson) {
+      const v = rank ? { t: now, r: rank } : { t: now };
+      this.saved.set(me, v);
+      await this.storage.put("p:" + me, v);
+    }
+
     if (now - this.lastSweep > 60000) {
+      const gone = [];
       for (const [id, t] of this.seen) if (now - t > ONLINE_MS) {
         this.seen.delete(id);
         this.ranks.delete(id);
+        if (this.saved.delete(id)) gone.push("p:" + id);
       }
+      for (let i = 0; i < gone.length; i += 128) await this.storage.delete(gone.slice(i, i + 128));
       this.lastSweep = now;
     }
 

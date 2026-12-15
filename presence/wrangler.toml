@@ -8,7 +8,7 @@ compatibility_date = "2026-12-01"
 name = "PRESENCE"
 class_name = "Presence"
 
-# Free plan: Durable Objects must use the SQLite backend. Nothing is written to storage; who's online lives in memory.
+# Free plan: Durable Objects must use the SQLite backend. Who's online is kept in memory and in its storage for a few minutes.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Presence"]

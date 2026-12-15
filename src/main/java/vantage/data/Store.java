@@ -152,6 +152,12 @@ public final class Store {
         }
     }
 
+    /** A saved fight was corrected (say its result came in late): pages and ranks pick it up, and it's saved. */
+    public static void fightChanged() {
+        fightsRev++;
+        save();
+    }
+
     public static void removeFight(int index) {
         FightRecord r = FIGHTS.remove(index);
         fightsRev++;
