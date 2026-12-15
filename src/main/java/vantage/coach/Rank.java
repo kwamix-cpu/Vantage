@@ -83,8 +83,11 @@ public final class Rank {
      * A fight against the same player that starts this soon after the last one ended is the same fight carried on
      * (1.3.6-beta.1). The tracker can call a fight over mid-fight: they pearl or wind-charge away, run out of sight, or a
      * chat line names them. Without this, every piece used a placement, so one long fight could finish them all.
+     * 1.3.6-beta.10: 5 seconds, down from 15. A quick rematch on a duels server (the win ends on a teleport, then the
+     * next round starts a few seconds later) was joined to the round before, which threw that win away: a win then
+     * looked like it didn't count, because the next fight took the earlier one's place.
      */
-    static final long SAME_FIGHT_MS = 15000;
+    static final long SAME_FIGHT_MS = 5000;
 
     private static final class SaveFile {
         int version = 3;
@@ -647,6 +650,25 @@ public final class Rank {
         String d = c.delta != 0 || c.note.isEmpty() ? signed(c.delta) + " RR" : "";
         if (c.note.isEmpty()) return d;
         return d.isEmpty() ? c.note : d + ", " + c.note;
+    }
+
+    /**
+     * What a saved fight did to its kit's rank, for the Fights list: "Placement 3/10", "+15 RR", or why it didn't
+     * count ("No result: not ranked", "Free hit: not ranked", "Before this season").
+     */
+    public static String fightText(FightRecord f) {
+        if (f == null) return "";
+        sync();
+        if (f.start < season) return "Before this season";
+        if (f.result != FightRecord.WIN && f.result != FightRecord.LOSS) return "No result: not ranked";
+        if (Profile.freeHit(f)) return "Free hit: not ranked";
+        CoachMode kit = Profile.kitOf(f);
+        Change c = changeFor(f.start, kit != null ? kit : null);
+        if (c != null) return changeText(c);
+        Entry e = BY_START.get(f.start);
+        int i = e == null ? -1 : LEDGER.indexOf(e);
+        if (i >= 0 && i + 1 < LEDGER.size() && carriedOn(e, LEDGER.get(i + 1))) return "Joined with the next fight";
+        return "";
     }
 
     /** "+21", "-12" or "±0". */
