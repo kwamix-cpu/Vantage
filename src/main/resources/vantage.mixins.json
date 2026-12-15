@@ -11,6 +11,8 @@
     "RoleBadgeMixin",
     "NickTextMixin",
     "NickSkinMixin",
+    "TextDisplayBadgeMixin",
+    "TextDisplayCacheAccessor",
     "OverlayTextureAccessor",
     "PovHandAccessor",
     "PovHandMixin",

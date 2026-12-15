@@ -84,6 +84,11 @@ final class Commands {
                         return 1;
                     })));
 
+            root.then(lit("checkin").executes(ctx -> {
+                say(ctx, vantage.badge.Presence.status());
+                return 1;
+            }));
+
             root.then(lit("link")
                     .executes(ctx -> {
                         FightRecord last = Store.latest();

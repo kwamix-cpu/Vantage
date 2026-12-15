@@ -138,7 +138,8 @@ public final class Tweaks {
         if (Prefs.Tweaks.HIDE_NAMETAGS.on()) return false;
         Minecraft mc = Minecraft.getInstance();
         if (Prefs.Tweaks.OWN_NAMETAG.on() && e == mc.player && e == mc.getCameraEntity()
-                && !mc.options.getCameraType().isFirstPerson() && !e.isInvisible() && !Mc.hudHidden()) return true;
+                && !mc.options.getCameraType().isFirstPerson() && !e.isInvisible() && !Mc.hudHidden()
+                && !vantage.badge.ServerTags.hasServerTag(e)) return true; // the server draws its own tag: don't add a second
         return null;
     }
 
