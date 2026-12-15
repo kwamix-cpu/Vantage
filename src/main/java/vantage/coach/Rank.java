@@ -17,22 +17,22 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Ranked tiers (1.3.6-beta.3, after the ranked rules KwamiX sent): each tier (LT5 to HT1) has tier rating (TR).
- * A win gains about 15 TR and a loss costs about 17, nudged by your hidden MMR (moved by wins, losses and streaks).
- * How you played doesn't change TR (Skill does that). Only fights that end in a win or a loss count; fights with no
+ * Ranked tiers (1.3.6-beta.3, after the ranked rules KwamiX sent): each tier (LT5 to HT1) has rank rating (RR).
+ * A win gains about 15 RR and a loss costs about 17, nudged by your hidden MMR (moved by wins, losses and streaks).
+ * How you played doesn't change RR (Skill does that). Only fights that end in a win or a loss count; fights with no
  * result and free hits don't. Your first {@link #PLACEMENTS} counted fights in a kit (and overall) are placements.
  *
  * <ul>
- * <li>Up to MT3 a tier is 0-100 TR. At 100 a promotion series starts: win 3 before you lose 3, and the final win
- * promotes you if you're still at 100 TR.</li>
- * <li>From HT3 up you need more TR to qualify ({@link #target}), then a two-phase promotion of 4 points each. Phase 1:
+ * <li>Up to MT3 a tier is 0-100 RR. At 100 a promotion series starts: win 3 before you lose 3, and the final win
+ * promotes you if you're still at 100 RR.</li>
+ * <li>From HT3 up you need more RR to qualify ({@link #target}), then a two-phase promotion of 4 points each. Phase 1:
  * a win is 2 points (1 if your MMR is below your tier) and your first loss ends it. Phase 2: a win is 2 points if your
- * MMR is up at the next tier, else 1; a loss costs a point and your second loss ends it. Failing halves your TR.</li>
- * <li>Below 0 TR is the demotion zone. At -25 you defend your tier: win 2 before you lose 2, or drop a tier. At -100
+ * MMR is up at the next tier, else 1; a loss costs a point and your second loss ends it. Failing halves your RR.</li>
+ * <li>Below 0 RR is the demotion zone. At -25 you defend your tier: win 2 before you lose 2, or drop a tier. At -100
  * you drop at once.</li>
- * <li>Tier 2 (LT2, MT2, HT2) has a shield, given each time you enter the tier: a loss at 0 TR or below breaks it
+ * <li>Tier 2 (LT2, MT2, HT2) has a shield, given each time you enter the tier: a loss at 0 RR or below breaks it
  * instead of dropping you. Without one, you drop. Tier 1 doesn't drop from losses.</li>
- * <li>In Tier 2 and Tier 1, three days below 0 TR drops you a tier, even without playing.</li>
+ * <li>In Tier 2 and Tier 1, three days below 0 RR drops you a tier, even without playing.</li>
  * <li>MT1 comes from an 8-fight candidacy at LT1's target, each against a different player, still at the target
  * after the last. HT1 is a two-phase promotion from MT1.</li>
  * </ul>
@@ -75,6 +75,8 @@ public final class Rank {
         /** Who it was against and when it ended (1.3.6-beta.1), to join a fight the tracker split in pieces. */
         String opp;
         long end;
+        /** Ended by a teleport or vanish alone (1.3.6-beta.5); null on older entries. Only these can be joined. */
+        Boolean weak;
     }
 
     /**
@@ -85,7 +87,7 @@ public final class Rank {
     static final long SAME_FIGHT_MS = 15000;
 
     private static final class SaveFile {
-        int version = 2;
+        int version = 3;
         /** Fights before this time don't count (a fresh start, 1.3.5-beta.7). 0 on older files. */
         long season;
         List<Entry> fights = new ArrayList<>();
@@ -147,7 +149,7 @@ public final class Rank {
         int defendW = -1, defendL;
         /** Tier 2 shield. */
         boolean shield;
-        /** When TR went below 0 in Tier 2 or Tier 1 (0 = not below). */
+        /** When RR went below 0 in Tier 2 or Tier 1 (0 = not below). */
         long belowSince;
 
         public boolean ranked() { return tier >= 0; }
@@ -155,22 +157,22 @@ public final class Rank {
         /** Does this rank use a hidden MMR? (Not Sword.) */
         public boolean hasMmr() { return true; }
 
-        /** Where the rank sits on one scale: 100 per tier plus how far through the tier's TR you are. */
+        /** Where the rank sits on one scale: 100 per tier plus how far through the tier's RR you are. */
         public int position() {
             if (tier < 0) return -1;
             return tier * 100 + Math.max(-100, Math.min(100, rr * 100 / Rank.target(tier)));
         }
 
-        /** The TR to qualify for the next tier: 100 up to MT3, more from HT3 up (HT1 has no next tier; its bar uses 450). */
+        /** The RR to qualify for the next tier: 100 up to MT3, more from HT3 up (HT1 has no next tier; its bar uses 450). */
         public int target() { return tier < 0 ? 100 : Rank.target(tier); }
 
-        /** How full the tier's bar is, 0..100 (negative TR shows empty). */
+        /** How full the tier's bar is, 0..100 (negative RR shows empty). */
         public int fill() { return tier < 0 ? placed * 100 / PLACEMENTS : Math.max(0, Math.min(100, rr * 100 / Rank.target(tier))); }
 
-        /** "64 TR", "214/250 TR" from HT3 up, or "" in placements. */
+        /** "64 RR", "214/250 RR" from HT3 up, or "" in placements. */
         public String trText() {
             if (tier < 0) return "";
-            return tier >= HIGH && tier < TOP ? rr + "/" + Rank.target(tier) + " TR" : rr + " TR";
+            return tier >= HIGH && tier < TOP ? rr + "/" + Rank.target(tier) + " RR" : rr + " RR";
         }
 
         /** Shield in Tier 2? */
@@ -187,9 +189,9 @@ public final class Rank {
                     + (phase == 2 ? ", " + phaseLosses + "/2 losses" : ", first loss ends it");
             if (candidacy >= 0) return "MT1 candidate " + candidacy + "/" + CANDIDACY + " (each fight a different player)";
             if (defendW >= 0) return "Defending your tier " + defendW + "-" + defendL + " (win " + DEFEND + " before losing " + DEFEND + ")";
-            if (rr < 0 && tier >= T1) return "Below 0 TR: 3 days here drops a tier";
-            if (rr < 0 && tier >= T2) return shield() ? "Below 0 TR: your shield takes the next loss" : "Below 0 TR, no shield: a loss drops a tier";
-            if (rr < 0) return "Demotion zone: at " + DEFEND_AT + " TR you defend your tier";
+            if (rr < 0 && tier >= T1) return "Below 0 RR: 3 days here drops a tier";
+            if (rr < 0 && tier >= T2) return shield() ? "Below 0 RR: your shield takes the next loss" : "Below 0 RR, no shield: a loss drops a tier";
+            if (rr < 0) return "Demotion zone: at " + DEFEND_AT + " RR you defend your tier";
             if (tier >= T2 && tier < T1) return shield() ? "Shield up" : "No shield";
             return "";
         }
@@ -221,17 +223,17 @@ public final class Rank {
         /** "LT2", or "-" in placements. */
         public String tierName() { return tier < 0 ? "-" : Profile.TIERS[tier]; }
 
-        /** "LT2 · 64 TR", "HT3 · 214/250 TR", "Placements 2/10", or "Unranked". */
+        /** "LT2 · 64 RR", "HT3 · 214/250 RR", "Placements 2/10", or "Unranked". */
         public String label() {
             if (tier >= 0) return tierName() + " · " + trText();
             return placed == 0 ? "Unranked" : "Placements " + placed + "/" + PLACEMENTS;
         }
 
-        /** "Peak HT3 80 TR", or "" while unranked. */
-        public String peak() { return peakTier < 0 ? "" : "Peak " + Profile.TIERS[peakTier] + " " + peakRr + " TR"; }
+        /** "Peak HT3 80 RR", or "" while unranked. */
+        public String peak() { return peakTier < 0 ? "" : "Peak " + Profile.TIERS[peakTier] + " " + peakRr + " RR"; }
     }
 
-    /** The TR to qualify for the tier above: 100 up to MT3, then 150 at HT3 rising 50 a tier (HT1 has none). */
+    /** The RR to qualify for the tier above: 100 up to MT3, then 150 at HT3 rising 50 a tier (HT1 has none). */
     public static int target(int tier) {
         if (tier < HIGH) return 100;
         return 100 + 50 * (Math.min(tier, TOP) - HIGH + 1);
@@ -267,6 +269,9 @@ public final class Rank {
                     fresh = false;
                 }
                 season = s != null && s.version >= 2 ? s.season : 0;
+                // 1.3.6-beta.5: a fresh season. beta.1 to beta.4 joined back-to-back fights against the same player
+                // (rematches) into one, which threw away results, so ranks start over with placements.
+                if (s != null && s.version < 3) season = 0;
             }
         } catch (Exception e) {
             Vantage.LOG.warn("Could not read ranks", e);
@@ -310,6 +315,7 @@ public final class Rank {
             e.free = Profile.freeHit(f);
             e.opp = f.opponent;
             e.end = f.start + Math.max(0, f.durationMs);
+            e.weak = f.weakEnd;
             BY_START.put(e.start, e);
             // keep the ledger in time order (fights almost always arrive newest last)
             int i = LEDGER.size();
@@ -358,7 +364,7 @@ public final class Rank {
         s.season = season;
         for (Entry e : LEDGER) {
             Entry c = new Entry();
-            c.start = e.start; c.mode = e.mode; c.result = e.result; c.score = e.score; c.free = e.free; c.close = e.close; c.opp = e.opp; c.end = e.end;
+            c.start = e.start; c.mode = e.mode; c.result = e.result; c.score = e.score; c.free = e.free; c.close = e.close; c.opp = e.opp; c.end = e.end; c.weak = e.weak;
             s.fights.add(c);
         }
         Io.run(() -> {
@@ -404,6 +410,10 @@ public final class Rank {
 
     /** Is the next fight the same fight carried on: same player, starting within {@link #SAME_FIGHT_MS} of this one's end? */
     private static boolean carriedOn(Entry e, Entry next) {
+        // 1.3.6-beta.5: only a fight that ended on a teleport or vanish alone. A real death or kill message is a
+        // real result, so a quick rematch against the same player is a new fight (beta.1 to beta.4 joined those,
+        // which threw away every result but the last).
+        if (!Boolean.TRUE.equals(e.weak)) return false;
         if (e.opp == null || e.opp.isEmpty() || e.end <= 0 || !e.opp.equalsIgnoreCase(next.opp)) return false;
         return next.start - e.end < SAME_FIGHT_MS;
     }
@@ -468,10 +478,10 @@ public final class Rank {
             int mmrGap = l.mmr - l.position();
             moveMmr(l, e);
             if (l.phase > 0) {
-                // two-phase promotion (HT3 up): TR holds still, points decide it
+                // two-phase promotion (HT3 up): RR holds still, points decide it
                 int[] r = phase(l, won, mmrGap);
                 move = r[0];
-                note = r[1] == 1 ? "Phase " + l.phase + ": " + l.phasePts + "/" + PHASE_POINTS : r[1] == 2 ? "Phase 1 done" : r[1] == 3 ? "Promotion failed, TR halved" : "";
+                note = r[1] == 1 ? "Phase " + l.phase + ": " + l.phasePts + "/" + PHASE_POINTS : r[1] == 2 ? "Phase 1 done" : r[1] == 3 ? "Promotion failed, RR halved" : "";
                 if (move == 1) note = "Promoted";
             } else {
                 delta = points(e.result, mmrGap);
@@ -493,7 +503,7 @@ public final class Rank {
                         note = "MT1 candidacy over";
                     } else note = "MT1 candidate " + l.candidacy + "/" + CANDIDACY;
                 } else if (l.seriesW >= 0) {
-                    // promotion series (up to MT3): TR keeps moving, topping out at 100
+                    // promotion series (up to MT3): RR keeps moving, topping out at 100
                     if (won) l.seriesW++;
                     else l.seriesL++;
                     l.rr = Math.min(100, l.rr);
@@ -501,7 +511,7 @@ public final class Rank {
                         boolean ok = l.rr >= 100;
                         l.seriesW = -1; l.seriesL = 0;
                         if (ok) { enter(l, l.tier + 1, 20); move = 1; note = "Won the promotion series"; }
-                        else note = "Series won but under 100 TR";
+                        else note = "Series won but under 100 RR";
                     } else if (l.seriesL >= SERIES) {
                         l.seriesW = -1; l.seriesL = 0;
                         note = "Lost the promotion series";
@@ -548,7 +558,7 @@ public final class Rank {
     /**
      * One fight in a two-phase promotion. Phase 1: a win is 2 points while your MMR is at your tier (1 below it),
      * and your first loss ends it. Phase 2: a win is 2 points while your MMR is up at the next tier, else 1; a loss
-     * costs a point and your second loss ends it. Failing halves your TR. Returns {move, what happened}.
+     * costs a point and your second loss ends it. Failing halves your RR. Returns {move, what happened}.
      */
     private static int[] phase(Ladder l, boolean won, int mmrGap) {
         int mmr = l.mmr;
@@ -581,7 +591,7 @@ public final class Rank {
         l.rr = l.rr / 2;
     }
 
-    /** Moves into a tier with this much TR, clearing series and defences; Tier 2 hands out a fresh shield. */
+    /** Moves into a tier with this much RR, clearing series and defences; Tier 2 hands out a fresh shield. */
     private static void enter(Ladder l, int tier, int tr) {
         l.tier = Math.max(0, Math.min(TOP, tier));
         l.rr = tr;
@@ -600,12 +610,12 @@ public final class Rank {
         enter(l, t, target(t) * 7 / 10);
     }
 
-    /** Three days below 0 TR in Tier 2 or Tier 1 drops a tier, even without playing. */
+    /** Three days below 0 RR in Tier 2 or Tier 1 drops a tier, even without playing. */
     private static void decay(Ladder l, long now) {
         while (l.tier >= T2 && l.rr < 0 && l.belowSince > 0 && now - l.belowSince >= BELOW_MS) {
             long since = l.belowSince + BELOW_MS;
             drop(l);
-            l.history.add(new Change(since, 0, l.tier, l.rr, FightRecord.ENDED, -1, 0, "3 days below 0 TR"));
+            l.history.add(new Change(since, 0, l.tier, l.rr, FightRecord.ENDED, -1, 0, "3 days below 0 RR"));
             if (l.history.size() > HISTORY) l.history.remove(0);
         }
     }
@@ -627,14 +637,14 @@ public final class Rank {
         return null;
     }
 
-    /** "+15 TR", "-17 TR", "Placement 3/10", "Placed LT3", "+15 TR, Promotion series 1-0", "Promoted to LT2". */
+    /** "+15 RR", "-17 RR", "Placement 3/10", "Placed LT3", "+15 RR, Promotion series 1-0", "Promoted to LT2". */
     public static String changeText(Change c) {
         if (c == null) return "";
         if (c.move == 2) return "Placed " + Profile.TIERS[c.tier];
         if (c.placement > 0) return "Placement " + c.placement + "/" + PLACEMENTS;
         if (c.move == 1) return "Promoted to " + Profile.TIERS[c.tier];
-        if (c.move == -1) return (c.delta != 0 ? signed(c.delta) + " TR, " : "") + "dropped to " + Profile.TIERS[c.tier];
-        String d = c.delta != 0 || c.note.isEmpty() ? signed(c.delta) + " TR" : "";
+        if (c.move == -1) return (c.delta != 0 ? signed(c.delta) + " RR, " : "") + "dropped to " + Profile.TIERS[c.tier];
+        String d = c.delta != 0 || c.note.isEmpty() ? signed(c.delta) + " RR" : "";
         if (c.note.isEmpty()) return d;
         return d.isEmpty() ? c.note : d + ", " + c.note;
     }
@@ -642,7 +652,7 @@ public final class Rank {
     /** "+21", "-12" or "±0". */
     public static String signed(int d) { return d > 0 ? "+" + d : d < 0 ? String.valueOf(d) : "±0"; }
 
-    /** "Sword HT3 · 64 TR (+15 TR)", for the chat line after a fight. */
+    /** "Sword HT3 · 64 RR (+15 RR)", for the chat line after a fight. */
     public static String line(String name, CoachMode kit, long start) {
         Ladder l = of(kit);
         Change c = changeFor(start, kit);

@@ -31,7 +31,7 @@ public final class ProfilePage extends Page {
 
     @Override public Theme.Icon icon() { return Theme.Icon.PEOPLE; }
 
-    @Override public String subtitle() { return "Your rank and tier rating (TR) per kit, and your skill grades"; }
+    @Override public String subtitle() { return "Your rank and rank rating (RR) per kit, and your skill grades"; }
 
     private static CoachMode kit() { return kitSel <= 0 ? null : CoachMode.values()[kitSel - 1]; }
 
@@ -140,7 +140,7 @@ public final class ProfilePage extends Page {
         Rank.Ladder lad = Rank.of(kit);
         pl.card("Rank points", lad.history().isEmpty() ? null : "last " + lad.history().size() + " fights");
         pl.add(new RrBars(lad.history()));
-        pl.add(new Widgets.Note(() -> lad.history().isEmpty() ? "Your TR changes show here after your first fight."
+        pl.add(new Widgets.Note(() -> lad.history().isEmpty() ? "Your RR changes show here after your first fight."
                 : "Points each fight gave or took, oldest on the left. Dots are placement fights; a bright bar is a rank up or down."
                 + (lad.peak().isEmpty() ? "" : " " + lad.peak() + ".")));
         pl.end();
@@ -421,12 +421,12 @@ public final class ProfilePage extends Page {
     }
 
     /** How ranks work, for the notes under them. */
-    static final String RANK_NOTE = "Rank: each tier has tier rating (TR). A win gives about 15 and a loss takes about 17, nudged by "
-            + "your hidden MMR, so you have to win more than you lose to climb. How you played doesn't change TR, that's what Skill is for. "
-            + "Up to MT3, 100 TR starts a promotion series: win 3 before you lose 3 and still be at 100. From HT3 up you need more TR "
-            + "(like 214/250) and then two promotion phases of 4 points each; failing halves your TR. Below 0 is the demotion zone: "
+    static final String RANK_NOTE = "Rank: each tier has rank rating (RR). A win gives about 15 and a loss takes about 17, nudged by "
+            + "your hidden MMR, so you have to win more than you lose to climb. How you played doesn't change RR, that's what Skill is for. "
+            + "Up to MT3, 100 RR starts a promotion series: win 3 before you lose 3 and still be at 100. From HT3 up you need more RR "
+            + "(like 214/250) and then two promotion phases of 4 points each; failing halves your RR. Below 0 is the demotion zone: "
             + "at -25 you defend your tier (win 2 before losing 2), and at -100 you drop. Tier 2 gives you a shield each time you "
-            + "enter it, which takes one loss at 0 TR instead of dropping you. Tier 1 doesn't drop from losses, but 3 days below 0 "
+            + "enter it, which takes one loss at 0 RR instead of dropping you. Tier 1 doesn't drop from losses, but 3 days below 0 "
             + "in Tier 2 or Tier 1 drops a tier. MT1 takes an 8-fight candidacy against different players. "
             + "Real servers look at your opponents' tiers; Vantage uses your hidden MMR for that. "
             + "Only wins and losses count: fights with no result and free hits (AFK, never fought back) don't. "
@@ -503,8 +503,8 @@ public final class ProfilePage extends Page {
 
         @Override public String tooltip(Ctx c) {
             return RANK_NOTE + "\n" + r.played + " ranked fights: " + r.wins + "W " + r.losses + "L"
-                    + (r.mmrLean() > 0 ? "\nYour hidden MMR is above your rank: wins give more TR and losses take less."
-                    : r.mmrLean() < 0 ? "\nYour hidden MMR is below your rank: wins give less TR and losses take more." : "\nYour hidden MMR is around your rank.")
+                    + (r.mmrLean() > 0 ? "\nYour hidden MMR is above your rank: wins give more RR and losses take less."
+                    : r.mmrLean() < 0 ? "\nYour hidden MMR is below your rank: wins give less RR and losses take more." : "\nYour hidden MMR is around your rank.")
                     + "\nConfidence " + r.confidence() + "%: how settled your rating is. It rises as you play."
                     + "\nSkill is the stat-based tier from your skill grades.";
         }
@@ -573,7 +573,7 @@ public final class ProfilePage extends Page {
             Rank.Change ch = pts.get(i);
             String when = n - i == 1 ? "Latest fight" : (n - i - 1) + " fights ago";
             String res = ch.result == FightRecord.WIN ? "Win" : ch.result == FightRecord.LOSS ? "Loss" : "No result";
-            return when + " (" + res + "): " + Rank.changeText(ch) + (ch.tier >= 0 ? "\nAfter: " + Profile.TIERS[ch.tier] + " · " + ch.rr + " TR" : "");
+            return when + " (" + res + "): " + Rank.changeText(ch) + (ch.tier >= 0 ? "\nAfter: " + Profile.TIERS[ch.tier] + " · " + ch.rr + " RR" : "");
         }
     }
 
