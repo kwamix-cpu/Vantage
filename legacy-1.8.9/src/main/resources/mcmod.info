@@ -1,0 +1,13 @@
+[
+  {
+    "modid": "vantage",
+    "name": "Vantage",
+    "description": "PvP HUD, custom crosshair, fight logs, skill tiers and a coach for Hypixel PvP modes.",
+    "version": "${version}",
+    "mcversion": "1.8.9",
+    "authorList": ["KwamiX"],
+    "credits": "",
+    "logoFile": "",
+    "url": "https://github.com/kwamix-cpu/vantage"
+  }
+]
