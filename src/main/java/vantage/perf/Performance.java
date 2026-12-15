@@ -54,6 +54,7 @@ public final class Performance {
 
     /** Once a client tick: notices input (mouse, keys, turning) for the idle cap, and tidies memory on tab-out. */
     public static void tick(Minecraft mc) {
+        tickLeaves();
         long now = System.currentTimeMillis();
         boolean input = false;
         try {
@@ -139,6 +140,80 @@ public final class Performance {
         double dx = pos.getX() + 0.5 - cam.getX(), dy = pos.getY() + 0.5 - cam.getEyeY(), dz = pos.getZ() + 0.5 - cam.getZ();
         int d = Prefs.Performance.BLOCK_ENTITY_DISTANCE.i();
         return dx * dx + dy * dy + dz * dz <= (double) d * d;
+    }
+
+    // ------------------------------------------------------------------ culling (1.3.6-beta.22)
+    // After the ideas in MoreCulling; written for Vantage, none of its code is used.
+
+    /** The leaves setting the chunks were last built with; a change rebuilds them once. */
+    private static int builtLeafMode = -1;
+
+    /** Read on chunk-building threads: 0 off, 1 tops and bottoms, 2 every face against leaves. */
+    public static volatile int leafMode = 1;
+
+    /** Called once a tick: notices a change to the leaves setting and redraws the world for it. */
+    static void tickLeaves() {
+        int m = Prefs.Performance.LEAF_CULL.i();
+        leafMode = m;
+        if (builtLeafMode == -1) { builtLeafMode = m; return; }
+        if (m != builtLeafMode) {
+            builtLeafMode = m;
+            try { vantage.compat.Mc.reloadChunks(); } catch (Throwable ignored) {}
+        }
+    }
+
+    /** True to skip drawing a leaf face pressed against another leaf block. */
+    public static boolean skipLeafFace(net.minecraft.world.level.block.state.BlockState neighbour, net.minecraft.core.Direction side) {
+        int m = leafMode;
+        if (m == 0 || !(neighbour.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock)) return false;
+        return m == 2 || side.getAxis() == net.minecraft.core.Direction.Axis.Y;
+    }
+
+    /** Drops the sign text you can't read: the side facing away, or all of it when the sign is far. */
+    public static void trimSign(net.minecraft.world.level.block.entity.BlockEntity be,
+                                net.minecraft.client.renderer.blockentity.state.SignRenderState s) {
+        if (!Prefs.Performance.SIGN_TEXT_CULL.on() || be == null || s == null) return;
+        net.minecraft.world.phys.Vec3 cam;
+        try { cam = vantage.compat.Mc.cameraPos(); } catch (Throwable t) { return; }
+        if (cam == null) return;
+        var pos = be.getBlockPos();
+        var state = be.getBlockState();
+        double cx = pos.getX() + 0.5, cz = pos.getZ() + 0.5;
+        if (state.getBlock() instanceof net.minecraft.world.level.block.SignBlock sign) {
+            var c = sign.getSignHitboxCenterPosition(state);
+            cx = pos.getX() + c.x;
+            cz = pos.getZ() + c.z;
+        }
+        double dx = cx - cam.x, dy = pos.getY() + 0.5 - cam.y, dz = cz - cam.z;
+        int d = Prefs.Performance.SIGN_TEXT_DISTANCE.i();
+        if (dx * dx + dy * dy + dz * dz > (double) d * d) { s.frontText = null; s.backText = null; return; }
+        if (!(state.getBlock() instanceof net.minecraft.world.level.block.SignBlock sign)) return;
+        // the same test the game uses to pick the side you edit, with a margin so text never pops when seen edge-on
+        float facing = sign.getYRotationDegrees(state);
+        float toCam = (float) (Math.toDegrees(Math.atan2(-dz, -dx)) - 90.0);
+        float diff = Math.abs(net.minecraft.util.Mth.wrapDegrees(facing - toCam));
+        if (diff < 75) s.backText = null;
+        else if (diff > 105) s.frontText = null;
+    }
+
+    /** Drops the item or map in a frame seen from behind or past the distance picked. The frame stays. */
+    public static void trimFrame(net.minecraft.world.entity.decoration.ItemFrame frame,
+                                 net.minecraft.client.renderer.entity.state.ItemFrameRenderState s) {
+        if (!Prefs.Performance.FRAME_CULL.on() || frame == null || s == null) return;
+        if (s.item.isEmpty() && s.mapId == null) return;
+        net.minecraft.world.phys.Vec3 cam;
+        try { cam = vantage.compat.Mc.cameraPos(); } catch (Throwable t) { return; }
+        if (cam == null) return;
+        double dx = cam.x - frame.getX(), dy = cam.y - frame.getY(), dz = cam.z - frame.getZ();
+        int d = Prefs.Performance.FRAME_DISTANCE.i();
+        var dir = s.direction;
+        boolean far = dx * dx + dy * dy + dz * dz > (double) d * d;
+        // behind: the camera is on the wall side of the frame's face
+        boolean behind = dir != null && dx * dir.getStepX() + dy * dir.getStepY() + dz * dir.getStepZ() < -0.1;
+        if (far || behind) {
+            s.item.clear();
+            s.mapId = null;
+        }
     }
 
     /** One click: the game's own settings that cost the most frames, turned down. Returns what changed. */

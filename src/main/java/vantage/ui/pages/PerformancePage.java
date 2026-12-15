@@ -56,6 +56,13 @@ final class PerformancePage extends Page {
                 + "never hidden, so nothing you need in a fight disappears."));
         a.end();
 
+        a.card("Culling", "things you can't see anyway");
+        options(a, Prefs.Performance.LEAF_CULL, Prefs.Performance.SIGN_TEXT_CULL, Prefs.Performance.SIGN_TEXT_DISTANCE,
+                Prefs.Performance.FRAME_CULL, Prefs.Performance.FRAME_DISTANCE);
+        a.add(new Widgets.Note(() -> "Built in, so you don't need MoreCulling, and it works with Sodium. "
+                + "Changing the leaves setting redraws the world once."));
+        a.end();
+
         a.card("Game settings", "one click");
         a.add(new Widgets.ActionRow("Set the game up for FPS", "Clouds and entity shadows off, fewer particles, no biome blend",
                 "Apply", true, () -> { result = vantage.perf.Performance.applyPreset(); s.requestRebuild(); }));

@@ -57,6 +57,9 @@ public final class Mc {
 
     public static boolean cameraReady() { return Minecraft.getInstance().gameRenderer.getMainCamera().isInitialized(); }
 
+    /** Rebuilds every chunk mesh, as the game does when a block-look setting changes. */
+    public static void reloadChunks() { var x = Minecraft.getInstance().levelRenderer; if (x != null) x.allChanged(); }
+
     public static net.minecraft.world.phys.Vec3 cameraPos() { return Minecraft.getInstance().gameRenderer.getMainCamera().position(); }
 
     public static org.joml.Vector3fc cameraForward() { return Minecraft.getInstance().gameRenderer.getMainCamera().forwardVector(); }
