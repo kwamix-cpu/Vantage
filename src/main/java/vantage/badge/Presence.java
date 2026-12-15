@@ -132,7 +132,7 @@ public final class Presence {
         } else {
             see.addAll(online); // keep the ones we already know
         }
-        // your own ranks go with the check-in, so other Vantage players can show your tier
+        // your own skill tiers go with the check-in, so other Vantage players can show your tier
         JsonObject rank = Prefs.Tweaks.SHARE_TIER.on() ? TierTags.mineJson() : null;
         Thread t = new Thread(() -> {
             try {

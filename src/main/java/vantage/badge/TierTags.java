@@ -5,7 +5,6 @@ import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import vantage.coach.CoachMode;
 import vantage.coach.Profile;
-import vantage.coach.Rank;
 import vantage.config.Prefs;
 
 import java.util.HashMap;
@@ -13,21 +12,22 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Vantage ranks next to names, the way tier tag mods show tier lists ("HT3 | Name"). Each Vantage player sends their
- * own ranks with their check-in (overall and every ranked kit); you pick which one shows. Written for Vantage after
+ * Vantage skill tiers next to names, the way tier tag mods show tier lists ("HT3 | Name"). Each Vantage player sends
+ * their own skill tiers with their check-in (overall and every kit they've played); you pick which one shows. Since
+ * 1.3.6-beta.15 these are Skill Tiers (the ranking system with RR is gone). Written for Vantage after
  * the idea of TierTagger; none of its code is used.
  */
 public final class TierTags {
     private TierTags() {}
 
-    /** One player's ranks: overall tier and tier per kit (CoachMode name), as "HT3" etc. */
+    /** One player's skill tiers: overall tier and tier per kit (CoachMode name), as "HT3" etc. */
     public record Tiers(String overall, Map<String, String> kits) {}
 
     private static volatile Map<UUID, Tiers> remote = Map.of();
     private static Tiers mine;
     private static long mineAt;
 
-    /** For the check-in: your own ranks. Call on the client thread. */
+    /** For the check-in: your own skill tiers. Call on the client thread. */
     public static JsonObject mineJson() {
         Tiers t = mine();
         JsonObject o = new JsonObject();
@@ -78,13 +78,11 @@ public final class TierTags {
     private static Tiers mine() {
         long now = System.currentTimeMillis();
         if (mine != null && now - mineAt < 5000) return mine;
-        Rank.Ladder all = Rank.of(null);
+        // your skill tier overall and in each kit you've played (enough fights for a score)
+        int all = Profile.snapshot(null).overall;
         Map<String, String> kits = new HashMap<>();
-        for (CoachMode m : CoachMode.values()) {
-            Rank.Ladder l = Rank.of(m);
-            if (l.ranked()) kits.put(m.name(), l.tierName());
-        }
-        mine = new Tiers(all.ranked() ? all.tierName() : null, Map.copyOf(kits));
+        for (Profile.KitTier t : Profile.kitTiers()) if (t.overall >= 0) kits.put(t.kit.name(), Profile.tier(t.overall));
+        mine = new Tiers(all >= 0 ? Profile.tier(all) : null, Map.copyOf(kits));
         mineAt = now;
         return mine;
     }

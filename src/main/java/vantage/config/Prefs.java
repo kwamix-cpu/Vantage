@@ -254,7 +254,7 @@ public final class Prefs {
                 "What you're playing. Picks which reads and tips the coach gives (heals, totems, pearls, mace drops...)",
                 0, vantage.coach.CoachMode.labels());
         public static final BoolOption AUTO_MODE = new BoolOption("coach.autoMode", "Switch with what I play",
-                "Picks the gamemode for the Coach and Tier Ranking from your kit (armour, weapons, pots, crystals...) and the server's sidebar. Never mid-fight. A mode you pick yourself stays until your kit changes", true);
+                "Picks the gamemode for the Coach and Skill Tier from your kit (armour, weapons, pots, crystals...) and the server's sidebar. Never mid-fight. A mode you pick yourself stays until your kit changes", true);
         public static final ChoiceOption FOCUS = new ChoiceOption("coach.focus", "Focus this session",
                 "Train one habit at a time: only that kind of prompt shows, with a tally for the session", 0, FOCUS_NAMES);
         public static final BoolOption READS = new BoolOption("coach.reads", "Opponent reads",
@@ -347,16 +347,16 @@ public final class Prefs {
         public static final BoolOption TAB_BADGES = new BoolOption("tweaks.tabBadges", "Badges in the tab list",
                 "The Vantage logo before Vantage players' names in the tab list too", true);
         public static final BoolOption SHOW_TIERS = new BoolOption("tweaks.showTiers", "Tiers by names",
-                "Show Vantage players' rank tier before their name, like \"HT3 | Name\", on nametags and in the tab list", true);
+                "Show Vantage players' skill tier before their name, like \"HT3 | Name\", on nametags and in the tab list", true);
         public static final ChoiceOption TIER_SHOWN = new ChoiceOption("tweaks.tierShown", "Tier shown",
-                "Which rank shows by names: their highest kit, their overall rank, or one kit", 0, vantage.badge.TierTags.choices());
+                "Which skill tier shows by names: their highest kit, their overall skill tier, or one kit", 0, vantage.badge.TierTags.choices());
         public static final ChoiceOption TIER_COLORS = new ChoiceOption("tweaks.tierColors", "Tier colour",
                 "How tiers are coloured: gold, silver and bronze by tier, the player's role colour, or white", 0,
                 "Tier colours", "Role colour", "White");
         public static final ChoiceOption TIER_SEPARATOR = new ChoiceOption("tweaks.tierSeparator", "Tier separator",
                 "What goes between the tier and the name", 0, "HT3 | Name", "HT3 • Name", "[HT3] Name", "HT3 Name");
         public static final BoolOption SHARE_TIER = new BoolOption("tweaks.shareTier", "Share my tier",
-                "Send your ranks with your check-in so other Vantage players can see your tier", true);
+                "Send your skill tiers with your check-in so other Vantage players can see your tier", true);
         public static final BoolOption CHECK_IN = new BoolOption("tweaks.checkIn", "Show others you use Vantage",
                 "Check in with the Vantage server (your Minecraft UUID only) so Vantage players see each other's logo", true);
         public static final BoolOption NICK_HIDER = new BoolOption("tweaks.nickHider", "Nick hider",
