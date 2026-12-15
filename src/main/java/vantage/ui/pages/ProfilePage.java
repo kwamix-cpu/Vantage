@@ -102,7 +102,7 @@ public final class ProfilePage extends Page {
                 int half = (rows.size() + 1) / 2;
                 for (int i = 0; i < half; i++) sl.row(rows.get(i), i + half < rows.size() ? rows.get(i + half) : new Layout.Spacer(16));
             } else for (Widget w : rows) sl.add(w);
-            sl.add(new Widgets.Note(() -> "Each kit has its own rank, and your overall rank counts every fight. " + RANK_NOTE));
+            sl.add(new Widgets.Note(() -> "Each kit has its own rank, and your overall rank counts every fight."));
         } else if (wide) {
             // down the left column, then the right, so related skills stay together
             int half = (nSk + 1) / 2;
@@ -114,7 +114,7 @@ public final class ProfilePage extends Page {
         } else {
             for (int i = 0; i < nSk; i++) sl.add(bar(shown[i], sc, recent, old, hasOld));
         }
-        if (kit != null || snap.kits.isEmpty()) sl.add(new Widgets.Note(() -> RANK_NOTE + " Skill tiers come from your skill scores ("
+        if (kit != null || snap.kits.isEmpty()) sl.add(new Widgets.Note(() -> "Skill tiers come from your skill scores ("
                 + Profile.tierTable() + "); arrows compare your last " + WINDOW + " fights with the " + WINDOW + " before them, "
                 + "and scores from only a few fights are pulled toward the middle until there's enough to go on."));
         sl.add(Widgets.option(vantage.hud.Hud.PROFILE.enabled));
@@ -128,6 +128,7 @@ public final class ProfilePage extends Page {
         sl.add(new Widgets.ActionRow("   Tier Ranking HUD settings", "Gamemode, skills, totals, trend, when it shows", "Edit", false,
                 () -> s.open(new ModulePage(vantage.hud.Hud.PROFILE))));
         sl.end();
+        rulesCard(sl);
 
         // progress: each fight's score, oldest to newest
         Layout pl = top == null ? l : top[1];
@@ -420,17 +421,29 @@ public final class ProfilePage extends Page {
         return "Most hits land between 2.5 and 2.8. Push for the edge of reach.";
     }
 
-    /** How ranks work, for the notes under them. */
-    static final String RANK_NOTE = "Rank: each tier has rank rating (RR). A win gives about 15 and a loss takes about 17, nudged by "
-            + "your hidden MMR, so you have to win more than you lose to climb. How you played doesn't change RR, that's what Skill is for. "
-            + "Up to MT3, 100 RR starts a promotion series: win 3 before you lose 3 and still be at 100. From HT3 up you need more RR "
-            + "(like 214/250) and then two promotion phases of 4 points each; failing halves your RR. Below 0 is the demotion zone: "
-            + "at -25 you defend your tier (win 2 before losing 2), and at -100 you drop. Tier 2 gives you a shield each time you "
-            + "enter it, which takes one loss at 0 RR instead of dropping you. Tier 1 doesn't drop from losses, but 3 days below 0 "
-            + "in Tier 2 or Tier 1 drops a tier. MT1 takes an 8-fight candidacy against different players. "
-            + "Real servers look at your opponents' tiers; Vantage uses your hidden MMR for that. "
-            + "Only wins and losses count: fights with no result and free hits (AFK, never fought back) don't. "
-            + "Your first " + Rank.PLACEMENTS + " counted fights in a kit are placements, placed by how many you win (up to MT3).";
+    /** How ranks work, one short line per rule (1.3.6-beta.11), for the "How ranking works" card. */
+    static final String[] RANK_RULES = {
+            "Placements: your first " + Rank.PLACEMENTS + " ranked fights in a kit. Each win moves your starting tier up one step, "
+                    + "from LT5 with no wins to MT3 with " + Rank.PLACE_CAP + " or more.",
+            "RR: a win gives about 15 and a loss takes about 17, so you need to win more than you lose to climb. "
+                    + "Your hidden MMR nudges it: above your rank, wins give more and losses take less.",
+            "Only wins and losses count. Fights with no result, and free hits (they never fought back), don't change your rank.",
+            "Up to MT3: at 100 RR you play a promotion series. Win 3 before you lose 3 to go up a tier.",
+            "HT3 and up: reach the RR shown (like 214/250), then win two promotion phases of 4 points each. "
+                    + "Failing a phase halves your RR.",
+            "Below 0 RR: at -25 you defend your tier (win 2 before you lose 2), and at -100 you drop a tier.",
+            "Tier 2 gives a shield each time you enter it: it takes one loss at 0 RR instead of dropping you. "
+                    + "Tier 1 doesn't drop from losses, but 3 days below 0 RR in Tier 2 or Tier 1 drops a tier.",
+            "MT1: at LT1's target you play 8 fights against 8 different players and take MT1 with a win at the end.",
+            "Skill is separate: it grades how you play, and never changes your RR.",
+    };
+
+    /** A card that explains the rank rules, one line each. */
+    static void rulesCard(Layout l) {
+        l.card("How ranking works", null);
+        for (String r : RANK_RULES) l.add(new Widgets.Note(() -> r));
+        l.end();
+    }
 
     /** A tier's colour: one colour per tier number (5 red, 4 amber, 3 accent, 2 and 1 green), with LT muted, MT in between and HT full. */
     public static int gradeColor(int score) { return tierColor(Profile.tierIndex(score)); }
@@ -471,7 +484,7 @@ public final class ProfilePage extends Page {
             Theme.text(c.g, c.font, label + " " + r.label(), tx, y + 6, Theme.TEXT);
             Rank.Change last = r.last();
             String ch = Rank.changeText(last);
-            if (!ch.isEmpty()) Theme.right(c.g, c.font, "Last fight " + ch, x + w - 6, y + 6,
+            if (!ch.isEmpty()) Theme.right(c.g, c.font, "Last ranked fight " + ch, x + w - 6, y + 6,
                     last.move == 2 || last.placement > 0 ? Theme.DIM : last.delta > 0 ? Theme.GOOD : last.delta < 0 ? Theme.BAD : Theme.DIM);
             // the bar: rank points in the tier, or placements played
             int bx = tx, bw = Math.max(20, w - (tx - x) - 8);
@@ -486,26 +499,19 @@ public final class ProfilePage extends Page {
             if (!t.isEmpty()) { Theme.right(c.g, c.font, t, rx, y + 31, trendColor(recent, before)); rx -= Theme.width(c.font, t + "  "); }
             if (!r.peak().isEmpty() && rx - Theme.width(c.font, r.peak()) > tx + Theme.width(c.font, skill) + 8)
                 Theme.right(c.g, c.font, r.peak(), rx, y + 31, Theme.DIM);
-            // 1.3.6-beta.3: series, phases, demotion zone or shield, and how settled the rating is
-            int conf = r.confidence(), segs = 6, sw = 8;
-            int cx = x + w - 6 - segs * (sw + 1);
-            for (int i = 0; i < segs; i++)
-                Theme.box(c.g, cx + i * (sw + 1), y + 44, sw, 6, conf * segs / 100 > i ? Theme.GOOD : Theme.CONTROL);
-            String cl = "Confidence " + conf + "%";
-            Theme.right(c.g, c.font, cl, cx - 4, y + 43, Theme.DIM);
+            // 1.3.6-beta.3: series, phases, demotion zone or shield (the confidence meter went in beta.11)
             String st = r.status();
             if (!st.isEmpty()) {
                 int stc = st.startsWith("Promotion") || st.startsWith("MT1") || st.equals("Shield up") ? Theme.GOOD
                         : st.startsWith("Defending") || st.startsWith("Demotion") || st.contains("drops") ? Theme.BAD : Theme.DIM;
-                Theme.text(c.g, c.font, Theme.fit(c.font, st, cx - 12 - Theme.width(c.font, cl) - tx), tx, y + 43, stc);
+                Theme.text(c.g, c.font, Theme.fit(c.font, st, w - (tx - x) - 8), tx, y + 43, stc);
             }
         }
 
         @Override public String tooltip(Ctx c) {
-            return RANK_NOTE + "\n" + r.played + " ranked fights: " + r.wins + "W " + r.losses + "L"
+            return r.played + " ranked fights: " + r.wins + "W " + r.losses + "L"
                     + (r.mmrLean() > 0 ? "\nYour hidden MMR is above your rank: wins give more RR and losses take less."
                     : r.mmrLean() < 0 ? "\nYour hidden MMR is below your rank: wins give less RR and losses take more." : "\nYour hidden MMR is around your rank.")
-                    + "\nConfidence " + r.confidence() + "%: how settled your rating is. It rises as you play."
                     + "\nSkill is the stat-based tier from your skill grades.";
         }
     }

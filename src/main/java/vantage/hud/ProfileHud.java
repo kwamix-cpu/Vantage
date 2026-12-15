@@ -46,6 +46,8 @@ public final class ProfileHud extends HudModule {
     /** The numbers drawn, worked out from the saved fights about once a second (not every frame). */
     private static final class Data {
         String kit;
+        /** The newest fight in this kit, so the last rank change only shows when it was that fight's. */
+        long newest;
         int fights, overall = -1, recent = -1, before = -1, best = -1, weakest = -1;
         int[] sc = new int[0];
         int[] show;   // skill indexes for the kit; null = all
@@ -112,6 +114,8 @@ public final class ProfileHud extends HudModule {
         dataRank = rr;
         Data d = new Data();
         d.rank = Rank.of(snap.kit);
+        java.util.List<vantage.data.FightRecord> fs = vantage.coach.Profile.fights(snap.kit);
+        d.newest = fs.isEmpty() ? 0 : fs.get(0).start;
         d.kit = snap.kitName();
         d.show = Profile.visible(snap.kit);
         d.fights = snap.count();
@@ -263,7 +267,8 @@ public final class ProfileHud extends HudModule {
         int sx = tx + Theme.width(f, head + " ");
         text(g, f, pts, sx, y + 3, Theme.TEXT);
         Rank.Change last = rk.last();
-        if (trend.on() && rk.ranked() && last != null && last.placement == 0) {
+        // only the newest fight's change: a fight that wasn't ranked (no result) must not keep showing the one before
+        if (trend.on() && rk.ranked() && last != null && last.placement == 0 && last.start == d.newest) {
             text(g, f, Rank.signed(last.delta), sx + Theme.width(f, pts + " "), y + 3,
                     last.delta > 0 ? Theme.GOOD : last.delta < 0 ? Theme.BAD : Theme.DIM);
         }
