@@ -160,18 +160,22 @@ public final class Profile {
         if (kit == null) return SWORD_SKILLS;
         return switch (kit) {
             case SWORD -> SWORD_SKILLS;
-            case AXE -> cat(SHIELD_SKILLS, SWORD_SKILLS);
-            case NETH_POT, DIA_POT -> cat(POT_SKILLS, new int[]{POT_SPEED, ARMOUR}, SWORD_SKILLS);
+            // 1.3.6-beta.2: each kit is graded only on what its kit has (from the server kits). Axe has a bow and
+            // crossbow; Neth Pot has totems and gaps; SMP has no mace, wind charges, webs or buckets; Dia SMP has no
+            // totems; Spear Mace has a shield, an axe and webs.
+            case AXE -> cat(SHIELD_SKILLS, SWORD_SKILLS, new int[]{PROJECTILES});
+            case NETH_POT -> cat(POT_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, new int[]{POT_SPEED, ARMOUR}, SWORD_SKILLS);
+            case DIA_POT -> cat(POT_SKILLS, new int[]{POT_SPEED, ARMOUR}, SWORD_SKILLS);
             case CRYSTAL -> cat(new int[]{CRYSTALS, CRYSTAL_USE, DTAPS, ANCHORS, ANCHOR_CHARGE}, TOTEM_SKILLS, HEAL_SKILLS,
                     new int[]{SWING_CONTROL, GAMESENSE, ARMOUR, DEFENCE});
-            case SMP -> cat(SHIELD_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, UTIL_SKILLS, new int[]{MACE, SMASH_HEIGHT, WIND},
-                    MELEE_SKILLS, new int[]{SPACING, ARMOUR, CRITS, TRADING, DEFENCE, DAMAGE});
-            case DIA_SMP -> cat(SHIELD_SKILLS, POT_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, UTIL_SKILLS, MELEE_SKILLS,
+            case SMP -> cat(SHIELD_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, MELEE_SKILLS,
+                    new int[]{SPACING, ARMOUR, CRITS, TRADING, DEFENCE, DAMAGE});
+            case DIA_SMP -> cat(SHIELD_SKILLS, POT_SKILLS, HEAL_SKILLS, UTIL_SKILLS, MELEE_SKILLS,
                     new int[]{SPACING, W_TAPS, TAP_TIMING, ARMOUR, CRITS, SPRINT, TRADING, DEFENCE, DAMAGE});
             case MACE -> cat(MACE_SKILLS, SHIELD_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, MELEE_SKILLS,
                     new int[]{CRITS, TRADING, DEFENCE, DAMAGE});
-            case SPEAR_MACE -> cat(new int[]{LUNGES, JABS, LUNGE_HITS}, MACE_SKILLS, TOTEM_SKILLS, HEAL_SKILLS, MELEE_SKILLS,
-                    new int[]{CRITS, TRADING, DEFENCE, DAMAGE});
+            case SPEAR_MACE -> cat(new int[]{LUNGES, JABS, LUNGE_HITS}, MACE_SKILLS, SHIELD_SKILLS, TOTEM_SKILLS, HEAL_SKILLS,
+                    UTIL_SKILLS, MELEE_SKILLS, new int[]{CRITS, TRADING, DEFENCE, DAMAGE});
             case UHC -> cat(SHIELD_SKILLS, HEAL_SKILLS, UTIL_SKILLS, new int[]{PROJECTILES}, SWORD_SKILLS);
         };
     }
