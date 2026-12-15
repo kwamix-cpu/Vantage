@@ -38,6 +38,7 @@ public final class ReplayActor extends AbstractClientPlayer {
     private final UUID skinOf;
     private final boolean camera;
     private State pending;
+    private boolean swingNext, hurtNext;
     /** The HUD line last put on this player (hotbar, hunger, XP, worn items), so it is only redone on a change. */
     private String shownHud;
     /** Watching through this player's eyes: the camera looks where the replay says, every frame (not once a tick). */
@@ -127,11 +128,10 @@ public final class ReplayActor extends AbstractClientPlayer {
             double walked = Math.sqrt(dx * dx + dz * dz);
             if (walked < 2) addWalkedDistance((float) walked * 0.6f);
         }
-        if (effects && s.swing()) swing(InteractionHand.MAIN_HAND);
-        if (effects && s.hurt()) {
-            hurtTime = 10;
-            invulnerableTime = 10; // the hearts flash, as they do for you
-        }
+        // The pose is handed over a tick ahead of the playhead (see Replay3D.tick), so swings and hurt
+        // flashes wait for the next tick: they start when the playhead reaches them, as they did in the fight
+        if (effects && s.swing()) swingNext = true;
+        if (effects && s.hurt()) hurtNext = true;
         if (s.health() >= 0) setHealth(Math.max(0.5f, s.health()));
         if (s.hud() != null && !s.hud().equals(shownHud)) {
             ReplayHud h = ReplayHud.parse(s.hud());
@@ -188,6 +188,12 @@ public final class ReplayActor extends AbstractClientPlayer {
     @Override
     public void tick() {
         if (camera) return; // the camera is placed every frame by the replay screen
+        if (swingNext) swing(InteractionHand.MAIN_HAND);
+        if (hurtNext) {
+            hurtTime = 10;
+            invulnerableTime = 10; // the hearts flash, as they do for you
+        }
+        swingNext = hurtNext = false;
         State s = pending;
         pending = null;
         if (s != null) apply(s, true);
