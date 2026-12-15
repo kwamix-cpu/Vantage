@@ -381,6 +381,11 @@ public final class Prefs {
                 "The thin line at eye height", 0xFFFF0000, false);
 
         // chat and scoreboard
+        // 1.3.6-beta.20: the sound-only parts of Mace Optimizer and Anchor Optimizer (ideas only)
+        public static final BoolOption INSTANT_MACE = new BoolOption("tweaks.instantMace", "Instant mace smash sound",
+                "Hear a mace smash the moment you hit, not after your ping. Only the sound: the hit itself is still the server's call", false);
+        public static final BoolOption INSTANT_ANCHOR = new BoolOption("tweaks.instantAnchor", "Instant anchor charge sound",
+                "Hear a respawn anchor charge the moment you add glowstone, not after your ping. Only the sound: the anchor changes when the server says", false);
         public static final BoolOption STACK_CHAT = new BoolOption("tweaks.stackChat", "Stack repeated messages",
                 "The same message twice in a row shows once with a count, like \"Hello (x3)\"", true);
         public static final BoolOption HIDE_SCORES = new BoolOption("tweaks.hideScores", "Hide scoreboard numbers",
@@ -422,6 +427,11 @@ public final class Prefs {
                 "Don't make particles past the distance below. Big fights and lobbies spawn thousands", false);
         public static final IntOption PARTICLE_DISTANCE = new IntOption("perf.particleDistance", "Particle distance",
                 "How far away particles still show", 24, 8, 64, 4, Performance::blocks);
+        // 1.3.6-beta.20: block entities, after Titanium's block entity culling (LGPL, ideas only)
+        public static final BoolOption BLOCK_ENTITY_CULL = new BoolOption("perf.blockEntityCull", "Hide far chests, signs and heads",
+                "Don't draw chests, signs, heads, banners, beds and other block entities past the distance below. Lobbies are full of them. Beacons always show", false);
+        public static final IntOption BLOCK_ENTITY_DISTANCE = new IntOption("perf.blockEntityDistance", "Chest, sign and head distance",
+                "How far away block entities are still drawn", 32, 8, 96, 4, Performance::blocks);
         public static final BoolOption NAMETAG_CULL = new BoolOption("perf.nametagCull", "Hide far nametags",
                 "Don't draw nametags past the distance below. Busy lobbies have dozens", false);
         public static final IntOption NAMETAG_DISTANCE = new IntOption("perf.nametagDistance", "Nametag distance",

@@ -124,6 +124,23 @@ public final class Performance {
         return distanceSq <= (double) d * d;
     }
 
+    /**
+     * False to skip drawing a block entity (chest, sign, head, banner, bed...) past the distance you picked
+     * (1.3.6-beta.20, after the block entity culling in Titanium, LGPL; ideas only). Beacons always show:
+     * their beam is meant to be seen from far away.
+     */
+    public static boolean blockEntityInRange(net.minecraft.world.level.block.entity.BlockEntity be) {
+        if (!Prefs.Performance.BLOCK_ENTITY_CULL.on() || be == null) return true;
+        if (be instanceof net.minecraft.world.level.block.entity.BeaconBlockEntity) return true;
+        Minecraft mc = Minecraft.getInstance();
+        Entity cam = mc.getCameraEntity();
+        if (cam == null) return true;
+        var pos = be.getBlockPos();
+        double dx = pos.getX() + 0.5 - cam.getX(), dy = pos.getY() + 0.5 - cam.getEyeY(), dz = pos.getZ() + 0.5 - cam.getZ();
+        int d = Prefs.Performance.BLOCK_ENTITY_DISTANCE.i();
+        return dx * dx + dy * dy + dz * dz <= (double) d * d;
+    }
+
     /** One click: the game's own settings that cost the most frames, turned down. Returns what changed. */
     public static String applyPreset() {
         Minecraft mc = Minecraft.getInstance();

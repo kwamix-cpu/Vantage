@@ -26,6 +26,9 @@ public abstract class Page {
 
     public void selectTab(int i) {}
 
+    /** The pages behind the tabs (Settings, Replays), for search; null when the tabs aren't separate pages. */
+    public java.util.List<Page> tabPages() { return null; }
+
     /** Width of a panel fixed on the right of the page (the Mods page's config panel), 0 for none. */
     public int sideWidth() { return 0; }
 

@@ -40,6 +40,8 @@
     "EntityCullMixin",
     "ParticleCullMixin",
     "ParticleAccessor",
+    "BlockEntityCullMixin",
+    "SoundPacketMixin",
     "GuiStateAccessor",
     "HudCacheMixin"
   ],

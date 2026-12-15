@@ -120,6 +120,7 @@ public class Vantage implements ModInitializer {
             if (player == Minecraft.getInstance().player) {
                 try {
                     Combat.onAttack(player, entity);
+                    vantage.tweaks.InstantSounds.onAttack(player, entity);
                 } catch (Throwable t) {
                     LOG.debug("attack capture failed", t);
                 }
@@ -130,6 +131,7 @@ public class Vantage implements ModInitializer {
         // UHC coaching: which webs, blocks and buckets you place (read only; the click always goes through unchanged)
         net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             if (player == Minecraft.getInstance().player) vantage.coach.ShieldCoach.onUseBlock(player, hand, hit);
+            if (player == Minecraft.getInstance().player) vantage.tweaks.InstantSounds.onUseBlock(player, hand, hit);
             return InteractionResult.PASS;
         });
         net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, level, hand) -> {

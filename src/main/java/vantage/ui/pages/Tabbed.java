@@ -32,6 +32,8 @@ class Tabbed extends Page {
 
     @Override public void selectTab(int i) { tab = Math.max(0, Math.min(tabs.length - 1, i)); }
 
+    @Override public List<Page> tabPages() { return List.of(tabs); }
+
     @Override public boolean showsFights() { return tabs[tab].showsFights(); }
 
     @Override public void build(MenuScreen s, Layout l) { tabs[tab].build(s, l); }
