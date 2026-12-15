@@ -16,4 +16,10 @@ public abstract class BlockEntityCullMixin {
     private void vantage$cull(CallbackInfoReturnable<Object> cir, @Local(argsOnly = true) BlockEntity be) {
         if (!Performance.blockEntityInRange(be)) cir.setReturnValue(null);
     }
+
+    /** Sign text you can't read (the far side, or far signs) is dropped (1.3.6-beta.22). */
+    @Inject(method = "tryExtractRenderState", at = @At("RETURN"), require = 0)
+    private void vantage$trimSign(CallbackInfoReturnable<Object> cir, @Local(argsOnly = true) BlockEntity be) {
+        if (cir.getReturnValue() instanceof net.minecraft.client.renderer.blockentity.state.SignRenderState s) Performance.trimSign(be, s);
+    }
 }

@@ -432,6 +432,18 @@ public final class Prefs {
                 "Don't draw chests, signs, heads, banners, beds and other block entities past the distance below. Lobbies are full of them. Beacons always show", false);
         public static final IntOption BLOCK_ENTITY_DISTANCE = new IntOption("perf.blockEntityDistance", "Chest, sign and head distance",
                 "How far away block entities are still drawn", 32, 8, 96, 4, Performance::blocks);
+        // 1.3.6-beta.22: culling after MoreCulling's ideas (none of its code): leaf faces, sign text, item frames
+        public static final ChoiceOption LEAF_CULL = new ChoiceOption("perf.leafCull", "Hide hidden leaf faces",
+                "Leaves keep their see-through look, but faces pressed against other leaves aren't drawn. Tops and bottoms only is hard to spot; all of them is fastest",
+                1, "Off", "Tops and bottoms", "All of them");
+        public static final BoolOption SIGN_TEXT_CULL = new BoolOption("perf.signTextCull", "Hide sign text you can't read",
+                "Don't draw the writing on the side of a sign facing away from you, or on signs past the distance below", true);
+        public static final IntOption SIGN_TEXT_DISTANCE = new IntOption("perf.signTextDistance", "Sign text distance",
+                "How far away the writing on signs still shows", 24, 8, 64, 4, Performance::blocks);
+        public static final BoolOption FRAME_CULL = new BoolOption("perf.frameCull", "Hide items in far item frames",
+                "Don't draw the item or map in an item frame seen from behind, or past the distance below. The frame itself still shows", true);
+        public static final IntOption FRAME_DISTANCE = new IntOption("perf.frameDistance", "Item frame distance",
+                "How far away items and maps in frames still show", 32, 8, 96, 4, Performance::blocks);
         public static final BoolOption NAMETAG_CULL = new BoolOption("perf.nametagCull", "Hide far nametags",
                 "Don't draw nametags past the distance below. Busy lobbies have dozens", false);
         public static final IntOption NAMETAG_DISTANCE = new IntOption("perf.nametagDistance", "Nametag distance",
