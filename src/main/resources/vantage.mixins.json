@@ -33,7 +33,11 @@
     "SessionPlayerInfoAccessor",
     "SessionRemotePlayerMixin",
     "SessionSpectatorMixin",
-    "TitleMenuMixin"
+    "TitleMenuMixin",
+    "FramerateLimitMixin",
+    "EntityCullMixin",
+    "ParticleCullMixin",
+    "ParticleAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

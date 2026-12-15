@@ -43,6 +43,7 @@ public final class Presence {
     private static final Map<UUID, long[]> asks = new HashMap<>();
     private static Object lastConnection;
     private static HttpClient http;
+    private static int ticks = 20;
 
     // for /vantage checkin
     private static volatile String lastResult = "not yet";
@@ -76,6 +77,7 @@ public final class Presence {
         online = Set.of();
         asks.clear();
         lastSync = 0;
+        ticks = 20;
     }
 
     private static void tick(Minecraft mc) {
@@ -83,6 +85,9 @@ public final class Presence {
         String url = Roles.presenceUrl();
         if (conn != lastConnection) { reset(); lastConnection = conn; }
         if (conn == null || mc.player == null || mc.level == null || url == null || !Prefs.Tweaks.CHECK_IN.on()) return;
+        // every timer here is in seconds: looking at the players around you once a second is plenty
+        if (++ticks < 20) return;
+        ticks = 0;
 
         long now = System.currentTimeMillis();
         UUID me = mc.player.getUUID();

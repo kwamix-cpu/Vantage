@@ -19,6 +19,7 @@ public final class Prefs {
         Share.PAGE_URL.get();
         Coach.FOCUS.get();
         Tweaks.TOGGLE_SPRINT.get();
+        Performance.BACKGROUND_FPS.get();
     }
 
     private static String pct(int v) { return v + "%"; }
@@ -362,5 +363,27 @@ public final class Prefs {
 
         /** 0..1439 minutes as "06:30". */
         static String clock(int minutes) { return String.format("%02d:%02d", minutes / 60, minutes % 60); }
+    }
+
+    /** FPS boosts (1.3.5-beta.19); see vantage.perf.Performance. */
+    public static final class Performance {
+        private static String blocks(int v) { return v + " blocks"; }
+
+        public static final BoolOption BACKGROUND_FPS = new BoolOption("perf.backgroundFps", "Lower FPS in the background",
+                "Cap the frame rate while you're tabbed out, so your PC stays cool and fast for when you come back", true);
+        public static final IntOption BACKGROUND_LIMIT = new IntOption("perf.backgroundLimit", "Background FPS",
+                "The frame rate while the game isn't the window you're using", 30, 5, 60, 5, v -> v + " FPS");
+        public static final BoolOption ENTITY_CULL = new BoolOption("perf.entityCull", "Hide far mobs and objects",
+                "Don't draw mobs, dropped items, armour stands and other objects past the distance below. Players and projectiles always show", false);
+        public static final IntOption ENTITY_DISTANCE = new IntOption("perf.entityDistance", "Mob and object distance",
+                "How far away mobs and objects are still drawn", 48, 16, 128, 8, Performance::blocks);
+        public static final BoolOption PARTICLE_CULL = new BoolOption("perf.particleCull", "Hide far particles",
+                "Don't make particles past the distance below. Big fights and lobbies spawn thousands", false);
+        public static final IntOption PARTICLE_DISTANCE = new IntOption("perf.particleDistance", "Particle distance",
+                "How far away particles still show", 24, 8, 64, 4, Performance::blocks);
+        public static final BoolOption NAMETAG_CULL = new BoolOption("perf.nametagCull", "Hide far nametags",
+                "Don't draw nametags past the distance below. Busy lobbies have dozens", false);
+        public static final IntOption NAMETAG_DISTANCE = new IntOption("perf.nametagDistance", "Nametag distance",
+                "How far away nametags still show", 32, 8, 64, 4, Performance::blocks);
     }
 }
