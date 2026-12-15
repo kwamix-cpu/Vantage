@@ -88,13 +88,38 @@ public final class Roles {
         return Presence.isOnline(p.getUUID()) ? Role.MEMBER : null;
     }
 
-    /** The nametag with the logo in front, or the nametag as it was. */
+    /** The logo tinted for a role. */
+    public static Component badge(Role r) {
+        return Component.literal(GLYPH).withStyle(Style.EMPTY.withFont(FONT).withColor(r.color));
+    }
+
+    /**
+     * The nametag with the logo in front, or the nametag as it was. Works for the game's own player tags and for tags
+     * the server draws itself (an armour stand riding or standing over the player; see {@link ServerTags}).
+     */
     public static Component decorate(Entity e, Component name) {
-        if (name == null || !(e instanceof Player p) || !Prefs.Tweaks.ROLE_BADGES.on()) return name;
-        Role r = roleOf(p);
+        if (name == null || !Prefs.Tweaks.ROLE_BADGES.on()) return name;
+        if (e instanceof Player p) {
+            if (ServerTags.hasServerTag(p)) return name; // the logo is in the server's tag already
+            Role r = roleOf(p);
+            if (r == null) return name;
+            return Component.empty().append(badge(r)).append(" ").append(name);
+        }
+        Player owner = ServerTags.ownerOf(e, name);
+        if (owner == null) return name;
+        Role r = roleOf(owner);
         if (r == null) return name;
-        MutableComponent badge = Component.literal(GLYPH).withStyle(Style.EMPTY.withFont(FONT).withColor(r.color));
-        return Component.empty().append(badge).append(" ").append(name);
+        ServerTags.markSeen(owner);
+        return ServerTags.insert(name, owner.getName().getString(), badge(r));
+    }
+
+    /** For a server's text display: the role whose logo goes in it (null for none), and marks the owner as having a server tag. */
+    public static Role roleForTag(Entity e, Component text) {
+        if (text == null || !Prefs.Tweaks.ROLE_BADGES.on()) return null;
+        Player owner = ServerTags.ownerOf(e, text);
+        if (owner == null) return null;
+        ServerTags.markSeen(owner);
+        return roleOf(owner);
     }
 
     private static void fetch() {
@@ -126,6 +151,9 @@ public final class Roles {
             String s = e.getAsString().trim();
             if (s.startsWith("https://")) p = s;
         }
+        // for testing against a local server: -Dvantage.presence=http://127.0.0.1:8787
+        String override = System.getProperty("vantage.presence");
+        if (override != null && !override.isBlank()) p = override.trim();
         presence = p;
     }
 

@@ -7,7 +7,6 @@ import com.google.gson.JsonParser;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.multiplayer.PlayerInfo;
 import vantage.Vantage;
 import vantage.config.Prefs;
 
@@ -16,29 +15,38 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Checks in with the Vantage check-in server (presence/ in the repo) so other Vantage players see your grey logo,
- * and learns which players on your tab list run Vantage. Sends Minecraft UUIDs only. The server's address comes
+ * and learns which players around you run Vantage. Sends Minecraft UUIDs only. The server's address comes
  * from "presence" in roles.json; with none set, nothing is sent.
  */
 public final class Presence {
     private Presence() {}
 
-    private static final long EVERY_MS = 3 * 60 * 1000;   // the server forgets you after 6 minutes
-    private static final long NEW_PLAYER_MS = 20 * 1000;  // someone new on the tab list: ask again, at most this often
+    private static final long EVERY_MS = 2 * 60 * 1000;  // heartbeat; the server forgets you after 6 minutes
+    private static final long MIN_GAP_MS = 10 * 1000;    // never ask more often than this
+    private static final long RETRY_MS = 30 * 1000;      // someone new nearby who isn't on Vantage yet: ask again...
+    private static final int MAX_ASKS = 3;               // ...this many times in all, then wait for the heartbeat
     private static final int MAX_SEE = 300;
 
     private static volatile Set<UUID> online = Set.of();
     private static final AtomicBoolean busy = new AtomicBoolean();
     private static long lastSync;
-    private static Set<UUID> lastAsked = Set.of();
+    /** Per nearby player: how many times we asked, and when to ask next. Reset on every new connection. */
+    private static final Map<UUID, long[]> asks = new HashMap<>();
     private static Object lastConnection;
     private static HttpClient http;
+
+    // for /vantage checkin
+    private static volatile String lastResult = "not yet";
+    private static volatile long lastResultAt;
 
     public static void init() {
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
@@ -55,33 +63,53 @@ public final class Presence {
         return id != null && online.contains(id);
     }
 
+    /** One line for /vantage checkin. */
+    public static String status() {
+        String url = Roles.presenceUrl();
+        if (url == null) return "No check-in server set in roles.json yet.";
+        if (!Prefs.Tweaks.CHECK_IN.on()) return "Check-in is off (Nametags page).";
+        String when = lastResultAt == 0 ? "" : " " + ((System.currentTimeMillis() - lastResultAt) / 1000) + "s ago";
+        return "Server " + url + ". Last check-in" + when + ": " + lastResult + ". Vantage players seen: " + online.size() + ".";
+    }
+
+    private static void reset() {
+        online = Set.of();
+        asks.clear();
+        lastSync = 0;
+    }
+
     private static void tick(Minecraft mc) {
         ClientPacketListener conn = mc.getConnection();
         String url = Roles.presenceUrl();
-        if (conn == null || mc.player == null || url == null || !Prefs.Tweaks.CHECK_IN.on()) {
-            if (conn != lastConnection) { online = Set.of(); lastAsked = Set.of(); lastConnection = conn; }
-            return;
-        }
-        if (conn != lastConnection) { online = Set.of(); lastAsked = Set.of(); lastSync = 0; lastConnection = conn; }
+        if (conn != lastConnection) { reset(); lastConnection = conn; }
+        if (conn == null || mc.player == null || mc.level == null || url == null || !Prefs.Tweaks.CHECK_IN.on()) return;
 
-        Set<UUID> see = new HashSet<>();
-        for (PlayerInfo info : conn.getOnlinePlayers()) {
-            if (see.size() >= MAX_SEE) break;
-            UUID id = info.getProfile().id();
-            if (id != null) see.add(id);
-        }
         long now = System.currentTimeMillis();
-        boolean due = now - lastSync >= EVERY_MS;
-        boolean newcomer = now - lastSync >= NEW_PLAYER_MS && !lastAsked.containsAll(see);
-        if (!due && !newcomer) return;
-        if (!busy.compareAndSet(false, true)) return;
-        lastSync = now;
-        lastAsked = see;
         UUID me = mc.player.getUUID();
+        Set<UUID> near = new HashSet<>();
+        boolean someoneDue = false;
+        for (net.minecraft.world.entity.player.Player p : mc.level.players()) {
+            if (near.size() >= MAX_SEE) break;
+            UUID id = p.getUUID();
+            if (id.equals(me)) continue;
+            near.add(id);
+            long[] a = asks.computeIfAbsent(id, k -> new long[] {0, now});
+            if (a[0] < MAX_ASKS && now >= a[1] && !online.contains(id)) someoneDue = true;
+        }
+        boolean due = now - lastSync >= EVERY_MS || (someoneDue && now - lastSync >= MIN_GAP_MS);
+        if (!due || !busy.compareAndSet(false, true)) return;
+        lastSync = now;
+        for (UUID id : near) {
+            long[] a = asks.get(id);
+            if (a != null && now >= a[1]) { a[0]++; a[1] = now + RETRY_MS; }
+        }
+        if (asks.size() > 2000) asks.keySet().retainAll(near);
         Thread t = new Thread(() -> {
             try {
-                sync(url, me, see);
+                sync(url, me, near);
             } catch (Throwable e) {
+                lastResult = "failed (" + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()) + ")";
+                lastResultAt = System.currentTimeMillis();
                 Vantage.LOG.debug("Vantage check-in failed", e);
             } finally {
                 busy.set(false);
@@ -103,7 +131,8 @@ public final class Presence {
                 .header("content-type", "application/json").header("User-Agent", "Vantage")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
         HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
-        if (res.statusCode() != 200) return;
+        lastResultAt = System.currentTimeMillis();
+        if (res.statusCode() != 200) { lastResult = "HTTP " + res.statusCode(); return; }
         JsonElement j = JsonParser.parseString(res.body());
         if (!j.isJsonObject() || !j.getAsJsonObject().has("online")) return;
         Set<UUID> got = new HashSet<>();
@@ -112,6 +141,7 @@ public final class Presence {
             if (id != null) got.add(id);
         }
         online = Set.copyOf(got);
+        lastResult = "ok";
     }
 
     private static String hex(UUID id) {
