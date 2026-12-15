@@ -97,7 +97,8 @@ public final class Keystrokes extends HudModule {
         }
         if (!label.isEmpty()) {
             int col = Theme.mix(Theme.TEXT, 0xFF0C1219, lit * 0.85f);
-            text(g, f, label, x + (w - Theme.width(f, label)) / 2 + 1, y + (h - 8) / 2 + 1, col);
+            // centred on the letter's ink: its width already counts the shadow, and 8 px is the letter plus shadow
+            text(g, f, label, x + Math.round((w - Theme.width(f, label)) / 2f), y + (h - 8) / 2, col);
         }
     }
 
@@ -106,10 +107,12 @@ public final class Keystrokes extends HudModule {
         int col = Theme.mix(Theme.TEXT, 0xFF0C1219, lit * 0.85f);
         String s = cps + " CPS";
         g.push();
-        g.translate(x + w / 2f, y + 2);
+        // the two lines are 7 + 4 + 7 scaled pixels of ink: centre them in the key. Widths count a trailing pixel
+        // with no ink (no shadow here), so centre on width - 1 to keep the text in the middle of the key.
+        g.translate(x + w / 2f, y + (K - 18 * 0.75f) / 2f);
         g.scale(0.75f, 0.75f);
-        g.text(f, label, -Theme.width(f, label) / 2, 0, col, false);
-        g.text(f, s, -Theme.width(f, s) / 2, 11, Theme.fade(col, 0.8f), false);
+        g.text(f, label, Math.round(-(Theme.width(f, label) - 1) / 2f), 0, col, false);
+        g.text(f, s, Math.round(-(Theme.width(f, s) - 1) / 2f), 11, Theme.fade(col, 0.8f), false);
         g.pop();
     }
 }
