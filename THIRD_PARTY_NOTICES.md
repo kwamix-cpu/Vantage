@@ -70,3 +70,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Dynamic FPS (ideas only)
+
+The frame-rate states on the Performance tab (a lower cap while minimized, in the background or idle, and tidying
+memory when you leave the window, in `vantage.perf.Performance`) follow the idea of Dynamic FPS by Julian Dunskus
+(MIT License). No Dynamic FPS code is used.
