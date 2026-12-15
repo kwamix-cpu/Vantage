@@ -253,6 +253,11 @@ public class Vantage implements ModInitializer {
         }
         BetterHitReg.tick(mc);
         try {
+            vantage.perf.Performance.tick(mc);
+        } catch (Throwable t) {
+            LOG.debug("performance tick failed", t);
+        }
+        try {
             vantage.tweaks.Tweaks.endTick(mc);
         } catch (Throwable t) {
             LOG.debug("tweaks tick failed", t);

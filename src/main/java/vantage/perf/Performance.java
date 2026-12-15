@@ -8,19 +8,89 @@ import net.minecraft.world.entity.projectile.Projectile;
 import vantage.config.Prefs;
 
 /**
- * FPS boosts (1.3.5-beta.19): a lower frame rate while the game is in the background, and not drawing mobs,
+ * FPS boosts (1.3.5-beta.19): a lower frame rate while the game is minimized, in the background or idle, and not drawing mobs,
  * objects, particles and nametags that are far away. Players, what rides them (server nametags) and
  * projectiles (pearls, arrows) are always drawn, so nothing you need in a fight disappears.
  */
 public final class Performance {
     private Performance() {}
 
-    /** The frame-rate cap with the game in the background, or the game's own one. */
+    /**
+     * The frame-rate cap for how the game is being used right now, or the game's own one (1.3.6-beta.18: the states
+     * follow the idea of Dynamic FPS, MIT; none of its code is used): minimized, in the background, or idle.
+     */
     public static int framerateLimit(int vanilla) {
-        if (!Prefs.Performance.BACKGROUND_FPS.on()) return vanilla;
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.isWindowActive()) return vanilla;
-        return Math.min(vanilla, Prefs.Performance.BACKGROUND_LIMIT.i());
+        if (mc == null) return vanilla;
+        int cap = vanilla;
+        try {
+            if (Prefs.Performance.MINIMIZED_PAUSE.on() && mc.getWindow().isMinimized()) cap = Math.min(cap, 1);
+        } catch (Throwable ignored) {
+        }
+        if (Prefs.Performance.BACKGROUND_FPS.on() && !mc.isWindowActive()) cap = Math.min(cap, Prefs.Performance.BACKGROUND_LIMIT.i());
+        if (idle()) cap = Math.min(cap, Prefs.Performance.IDLE_LIMIT.i());
+        return Math.max(1, cap);
+    }
+
+    // ------------------------------------------------------------------ idle and tab-out
+
+    private static long lastInput = System.currentTimeMillis();
+    private static double lastMouseX = Double.NaN, lastMouseY = Double.NaN;
+    private static float lastYaw, lastPitch;
+    private static boolean wasActive = true;
+    private static long lastClean;
+
+    /** Idle: the idle cap is on, no input for the minutes picked, the window in front, and no fight going on. */
+    public static boolean idle() {
+        if (!Prefs.Performance.IDLE_FPS.on() || vantage.combat.FightTracker.active()) return false;
+        // watching a replay or session isn't idle, even with your hands off
+        if (vantage.compat.Mc.screen() instanceof vantage.replay.Replay3DScreen) return false;
+        try {
+            if (vantage.session.SessionPlayer.active() != null) return false;
+        } catch (Throwable ignored) {
+        }
+        return System.currentTimeMillis() - lastInput >= Prefs.Performance.IDLE_MINUTES.i() * 60_000L;
+    }
+
+    /** Once a client tick: notices input (mouse, keys, turning) for the idle cap, and tidies memory on tab-out. */
+    public static void tick(Minecraft mc) {
+        long now = System.currentTimeMillis();
+        boolean input = false;
+        try {
+            double mx = mc.mouseHandler.xpos(), my = mc.mouseHandler.ypos();
+            if (mx != lastMouseX || my != lastMouseY) input = true;
+            lastMouseX = mx;
+            lastMouseY = my;
+        } catch (Throwable ignored) {
+        }
+        if (mc.player != null) {
+            float yaw = mc.player.getYRot(), pitch = mc.player.getXRot();
+            if (yaw != lastYaw || pitch != lastPitch) input = true;
+            lastYaw = yaw;
+            lastPitch = pitch;
+        }
+        var o = mc.options;
+        if (o != null && (o.keyUp.isDown() || o.keyDown.isDown() || o.keyLeft.isDown() || o.keyRight.isDown()
+                || o.keyJump.isDown() || o.keyAttack.isDown() || o.keyUse.isDown())) input = true;
+        boolean active = mc.isWindowActive();
+        if (active && !wasActive) input = true;   // coming back to the game counts as input
+        if (input) lastInput = now;
+        // leaving the window: a good moment for the clean-up the game would otherwise do later, maybe mid-fight
+        if (!active && wasActive && Prefs.Performance.CLEAN_ON_TABOUT.on() && now - lastClean > 60_000) {
+            lastClean = now;
+            Thread t = new Thread(System::gc, "Vantage memory tidy");
+            t.setDaemon(true);
+            t.start();
+        }
+        wasActive = active;
+    }
+
+    /** What the frame rate is held to right now and why, for the Performance page. */
+    public static String state() {
+        Minecraft mc = Minecraft.getInstance();
+        if (idle()) return "Idle: " + Prefs.Performance.IDLE_LIMIT.i() + " FPS until you move";
+        if (mc != null && !mc.isWindowActive() && Prefs.Performance.BACKGROUND_FPS.on()) return "Background: " + Prefs.Performance.BACKGROUND_LIMIT.i() + " FPS";
+        return "Playing: your normal frame rate";
     }
 
     /** False to skip drawing this entity: a mob or object past the distance you picked. */

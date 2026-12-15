@@ -185,7 +185,7 @@ public final class Prefs {
     }
 
     public static final class HitReg {
-        public static final BoolOption TCP_NODELAY = new BoolOption("hitreg.tcpNoDelay", "Optimizer",
+        public static final BoolOption TCP_NODELAY = new BoolOption("hitreg.tcpNoDelay", "Send hits right away",
                 "Keeps vanilla's TCP_NODELAY setting on your own connection if something turns it off. Changes nothing the server sees.", true);
     }
 
@@ -398,6 +398,17 @@ public final class Prefs {
                 "Cap the frame rate while you're tabbed out, so your PC stays cool and fast for when you come back", true);
         public static final IntOption BACKGROUND_LIMIT = new IntOption("perf.backgroundLimit", "Background FPS",
                 "The frame rate while the game isn't the window you're using", 30, 5, 60, 5, v -> v + " FPS");
+        // 1.3.6-beta.18: frame-rate states after Dynamic FPS (MIT, ideas only): minimized, idle, and a clean-up on tab-out
+        public static final BoolOption MINIMIZED_PAUSE = new BoolOption("perf.minimizedPause", "Almost stop when minimized",
+                "Draw 1 frame a second while the game is minimized, instead of the game's 10", true);
+        public static final BoolOption IDLE_FPS = new BoolOption("perf.idleFps", "Lower FPS when idle",
+                "Cap the frame rate when you haven't touched the mouse or keyboard for a while (never during a fight)", true);
+        public static final IntOption IDLE_MINUTES = new IntOption("perf.idleMinutes", "Idle after",
+                "How long without input before the idle cap starts", 3, 1, 15, 1, v -> v + (v == 1 ? " minute" : " minutes"));
+        public static final IntOption IDLE_LIMIT = new IntOption("perf.idleLimit", "Idle FPS",
+                "The frame rate while you're idle", 30, 5, 60, 5, v -> v + " FPS");
+        public static final BoolOption CLEAN_ON_TABOUT = new BoolOption("perf.cleanOnTabOut", "Free memory when you tab out",
+                "Tidy up unused memory once each time you leave the game window, so it isn't done mid-fight later", false);
         public static final BoolOption ENTITY_CULL = new BoolOption("perf.entityCull", "Hide far mobs and objects",
                 "Don't draw mobs, dropped items, armour stands and other objects past the distance below. Players and projectiles always show", false);
         public static final IntOption ENTITY_DISTANCE = new IntOption("perf.entityDistance", "Mob and object distance",

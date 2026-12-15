@@ -62,8 +62,8 @@ public final class ModsPage extends Page {
         m.add(game("Crosshair", "Your own crosshair, coloured by what you aim at", Theme.Icon.CROSSHAIR, Prefs.Crosshair.ENABLED, () -> Pages.CROSSHAIR));
         m.add(game("Nametags", "Size, background, health and ping, badges, tiers, nick hider", Theme.Icon.PEOPLE, null,
                 NametagsPage::new));
-        m.add(game("FPS boost", "More frames: background cap, hide far mobs, particles and nametags", Theme.Icon.BOLT, null,
-                PerformancePage::new));
+        m.add(game("Performance", "FPS boost and the Optimizer, in Settings", Theme.Icon.BOLT, null,
+                () -> Pages.SETTINGS.at(SettingsPage.PERFORMANCE)));
         m.add(game("Time & Weather", "The time and weather only you see", Theme.Icon.SUN, Prefs.Tweaks.TIME,
                 () -> new OptionsPage("Time & Weather", Theme.Icon.SUN, "only you see it", Prefs.Tweaks.TIME, Prefs.Tweaks.TIME_OF_DAY,
                         Prefs.Tweaks.REAL_TIME, Prefs.Tweaks.WEATHER, Prefs.Tweaks.WEATHER_STRENGTH)));
