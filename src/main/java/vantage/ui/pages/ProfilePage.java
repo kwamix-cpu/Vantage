@@ -31,7 +31,7 @@ public final class ProfilePage extends Page {
 
     @Override public Theme.Icon icon() { return Theme.Icon.PEOPLE; }
 
-    @Override public String subtitle() { return "Your rank and rank points per kit, and your skill grades"; }
+    @Override public String subtitle() { return "Your rank and tier rating (TR) per kit, and your skill grades"; }
 
     private static CoachMode kit() { return kitSel <= 0 ? null : CoachMode.values()[kitSel - 1]; }
 
@@ -140,7 +140,7 @@ public final class ProfilePage extends Page {
         Rank.Ladder lad = Rank.of(kit);
         pl.card("Rank points", lad.history().isEmpty() ? null : "last " + lad.history().size() + " fights");
         pl.add(new RrBars(lad.history()));
-        pl.add(new Widgets.Note(() -> lad.history().isEmpty() ? "Your rank points show here after your first fight."
+        pl.add(new Widgets.Note(() -> lad.history().isEmpty() ? "Your TR changes show here after your first fight."
                 : "Points each fight gave or took, oldest on the left. Dots are placement fights; a bright bar is a rank up or down."
                 + (lad.peak().isEmpty() ? "" : " " + lad.peak() + ".")));
         pl.end();
@@ -421,12 +421,16 @@ public final class ProfilePage extends Page {
     }
 
     /** How ranks work, for the notes under them. */
-    static final String RANK_NOTE = "Rank works like Valorant's: each tier has 100 rank points (RR). A win gives about 20 and a loss takes "
-            + "about 20 (10 to 30), nudged by your hidden MMR: win streaks lift it above your rank, so your wins pay more and losses cost less "
-            + "until your rank catches up; losing streaks do the opposite. How you played doesn't change RR, that's what Skill is for. "
-            + "100 ranks you up; dropping below 0 ranks you down, but a loss from above 0 stops at 0 first. HT1 tops out at 100. "
+    static final String RANK_NOTE = "Rank: each tier has tier rating (TR). A win gives about 15 and a loss takes about 17, nudged by "
+            + "your hidden MMR, so you have to win more than you lose to climb. How you played doesn't change TR, that's what Skill is for. "
+            + "Up to MT3, 100 TR starts a promotion series: win 3 before you lose 3 and still be at 100. From HT3 up you need more TR "
+            + "(like 214/250) and then two promotion phases of 4 points each; failing halves your TR. Below 0 is the demotion zone: "
+            + "at -25 you defend your tier (win 2 before losing 2), and at -100 you drop. Tier 2 gives you a shield each time you "
+            + "enter it, which takes one loss at 0 TR instead of dropping you. Tier 1 doesn't drop from losses, but 3 days below 0 "
+            + "in Tier 2 or Tier 1 drops a tier. MT1 takes an 8-fight candidacy against different players. "
+            + "Real servers look at your opponents' tiers; Vantage uses your hidden MMR for that. "
             + "Only wins and losses count: fights with no result and free hits (AFK, never fought back) don't. "
-            + "Your first " + Rank.PLACEMENTS + " counted fights in a kit are placements, placed by how many you win.";
+            + "Your first " + Rank.PLACEMENTS + " counted fights in a kit are placements, placed by how many you win (up to MT3).";
 
     /** A tier's colour: one colour per tier number (5 red, 4 amber, 3 accent, 2 and 1 green), with LT muted, MT in between and HT full. */
     public static int gradeColor(int score) { return tierColor(Profile.tierIndex(score)); }
@@ -454,7 +458,7 @@ public final class ProfilePage extends Page {
         final int score, recent, before;
 
         RankHead(String label, Rank.Ladder r, int score, int recent, int before) {
-            super(46);
+            super(58);
             this.label = label; this.r = r; this.score = score; this.recent = recent; this.before = before;
         }
 
@@ -472,7 +476,7 @@ public final class ProfilePage extends Page {
             // the bar: rank points in the tier, or placements played
             int bx = tx, bw = Math.max(20, w - (tx - x) - 8);
             Theme.box(c.g, bx, y + 19, bw, 6, Theme.CONTROL);
-            int fill = r.ranked() ? Math.min(100, r.rr) : r.placed * 100 / Rank.PLACEMENTS;
+            int fill = r.fill();
             if (fill > 0) Theme.box(c.g, bx, y + 19, Math.max(2, bw * fill / 100), 6, r.ranked() ? col : Theme.DIM);
             String skill = score < 0 ? "Skill -" : "Skill " + Profile.tier(score) + " · " + score + "/100";
             if (r.mmrLean() != 0) skill += r.mmrLean() > 0 ? "  · MMR above rank" : "  · MMR below rank";
@@ -482,12 +486,26 @@ public final class ProfilePage extends Page {
             if (!t.isEmpty()) { Theme.right(c.g, c.font, t, rx, y + 31, trendColor(recent, before)); rx -= Theme.width(c.font, t + "  "); }
             if (!r.peak().isEmpty() && rx - Theme.width(c.font, r.peak()) > tx + Theme.width(c.font, skill) + 8)
                 Theme.right(c.g, c.font, r.peak(), rx, y + 31, Theme.DIM);
+            // 1.3.6-beta.3: series, phases, demotion zone or shield, and how settled the rating is
+            int conf = r.confidence(), segs = 6, sw = 8;
+            int cx = x + w - 6 - segs * (sw + 1);
+            for (int i = 0; i < segs; i++)
+                Theme.box(c.g, cx + i * (sw + 1), y + 44, sw, 6, conf * segs / 100 > i ? Theme.GOOD : Theme.CONTROL);
+            String cl = "Confidence " + conf + "%";
+            Theme.right(c.g, c.font, cl, cx - 4, y + 43, Theme.DIM);
+            String st = r.status();
+            if (!st.isEmpty()) {
+                int stc = st.startsWith("Promotion") || st.startsWith("MT1") || st.equals("Shield up") ? Theme.GOOD
+                        : st.startsWith("Defending") || st.startsWith("Demotion") || st.contains("drops") ? Theme.BAD : Theme.DIM;
+                Theme.text(c.g, c.font, Theme.fit(c.font, st, cx - 12 - Theme.width(c.font, cl) - tx), tx, y + 43, stc);
+            }
         }
 
         @Override public String tooltip(Ctx c) {
             return RANK_NOTE + "\n" + r.played + " ranked fights: " + r.wins + "W " + r.losses + "L"
-                    + (r.mmrLean() > 0 ? "\nYour hidden MMR is above your rank: wins give more RR and losses take less."
-                    : r.mmrLean() < 0 ? "\nYour hidden MMR is below your rank: wins give less RR and losses take more." : "\nYour hidden MMR is around your rank.")
+                    + (r.mmrLean() > 0 ? "\nYour hidden MMR is above your rank: wins give more TR and losses take less."
+                    : r.mmrLean() < 0 ? "\nYour hidden MMR is below your rank: wins give less TR and losses take more." : "\nYour hidden MMR is around your rank.")
+                    + "\nConfidence " + r.confidence() + "%: how settled your rating is. It rises as you play."
                     + "\nSkill is the stat-based tier from your skill grades.";
         }
     }
@@ -505,12 +523,12 @@ public final class ProfilePage extends Page {
         @Override public void render(Ctx c) {
             int col = tierColor(r.tier);
             Theme.text(c.g, c.font, name, x + 4, y + 4, Theme.TEXT);
-            int bx = x + 78, bw = Math.max(20, w - 78 - 110);
+            int bx = x + 78, bw = Math.max(20, w - 78 - 140);
             Theme.box(c.g, bx, y + 5, bw, 6, Theme.CONTROL);
-            int fill = r.ranked() ? Math.min(100, r.rr) : r.placed * 100 / Rank.PLACEMENTS;
+            int fill = r.fill();
             if (fill > 0) Theme.box(c.g, bx, y + 5, Math.max(2, bw * fill / 100), 6, r.ranked() ? col : Theme.DIM);
             Theme.text(c.g, c.font, r.ranked() ? r.tierName() : r.placed + "/" + Rank.PLACEMENTS, bx + bw + 6, y + 4, r.ranked() ? col : Theme.DIM);
-            Theme.text(c.g, c.font, r.ranked() ? r.rr + " RR" : "", bx + bw + 30, y + 4, Theme.DIM);
+            Theme.text(c.g, c.font, r.ranked() ? r.trText() : "", bx + bw + 30, y + 4, Theme.DIM);
             Rank.Change last = r.last();
             if (last != null && r.ranked() && last.placement == 0)
                 Theme.right(c.g, c.font, Rank.signed(last.delta), x + w - 4, y + 4, last.delta > 0 ? Theme.GOOD : last.delta < 0 ? Theme.BAD : Theme.DIM);
@@ -555,7 +573,7 @@ public final class ProfilePage extends Page {
             Rank.Change ch = pts.get(i);
             String when = n - i == 1 ? "Latest fight" : (n - i - 1) + " fights ago";
             String res = ch.result == FightRecord.WIN ? "Win" : ch.result == FightRecord.LOSS ? "Loss" : "No result";
-            return when + " (" + res + "): " + Rank.changeText(ch) + (ch.tier >= 0 ? "\nAfter: " + Profile.TIERS[ch.tier] + " · " + ch.rr + " RR" : "");
+            return when + " (" + res + "): " + Rank.changeText(ch) + (ch.tier >= 0 ? "\nAfter: " + Profile.TIERS[ch.tier] + " · " + ch.rr + " TR" : "");
         }
     }
 
@@ -748,7 +766,7 @@ public final class ProfilePage extends Page {
             Theme.centered(c.g, c.font, r.ranked() ? r.tierName() : "?", x + 15, y + 7, r.ranked() ? col : Theme.DIM);
             Theme.text(c.g, c.font, name, x + 30, y + 7, Theme.TEXT);
             Theme.text(c.g, c.font, Theme.fit(c.font, detail, w - 170), x + 100, y + 7, Theme.DIM);
-            Theme.right(c.g, c.font, r.ranked() ? r.rr + " RR" : r.label(), x + w - 6, y + 7, r.ranked() ? col : Theme.DIM);
+            Theme.right(c.g, c.font, r.ranked() ? r.trText() : r.label(), x + w - 6, y + 7, r.ranked() ? col : Theme.DIM);
         }
 
         @Override public boolean click(Ctx c, int b) {

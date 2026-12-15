@@ -30,7 +30,7 @@ public final class ProfileHud extends HudModule {
     final BoolOption twoCols = own(new BoolOption("hud.profile.cols", "Two columns", "Skills side by side in two columns, so the panel is shorter", true));
     final BoolOption scores = own(new BoolOption("hud.profile.scores", "Skill scores", "The 0-100 score next to each skill's tier", false));
     final BoolOption totals = own(new BoolOption("hud.profile.totals", "Totals", "Record, win rate, hit accuracy and average reach", true));
-    final BoolOption trend = own(new BoolOption("hud.profile.trend", "Last fight's points", "The rank points your last fight gave or took, like +21", true));
+    final BoolOption trend = own(new BoolOption("hud.profile.trend", "Last fight's points", "The tier rating (TR) your last fight gave or took, like +15", true));
     final BoolOption header = own(new BoolOption("hud.profile.header", "Header", "\"Tier Ranking\" and the gamemode at the top", true));
     final ChoiceOption when = own(new ChoiceOption("hud.profile.when", "Show", "When the panel is on screen", 0, WHEN));
 
@@ -76,7 +76,7 @@ public final class ProfileHud extends HudModule {
     private int dataRank;
 
     ProfileHud() {
-        super("profile", "Tier Ranking", "Your rank and rank points, kit ranks, skill tiers and totals from the Tier Ranking page", false, 2, -6, 30, true, 0);
+        super("profile", "Tier Ranking", "Your rank and tier rating (TR), kit ranks, skill tiers and totals from the Tier Ranking page", false, 2, -6, 30, true, 0);
     }
 
     @Override public Theme.Icon icon() { return Theme.Icon.PEOPLE; }
@@ -260,7 +260,7 @@ public final class ProfileHud extends HudModule {
         int tx = PAD + 30;
         String head = head(d);
         text(g, f, head, tx, y + 3, Theme.LABEL);
-        String pts = rk.ranked() ? rk.rr + " RR" : rk.label();
+        String pts = rk.ranked() ? rk.trText() : rk.label();
         int sx = tx + Theme.width(f, head + " ");
         text(g, f, pts, sx, y + 3, Theme.TEXT);
         Rank.Change last = rk.last();
@@ -270,7 +270,7 @@ public final class ProfileHud extends HudModule {
         }
         text(g, f, d.fights + (d.fights == 1 ? " fight" : " fights") + (d.overall < 0 ? "" : " · Skill " + Profile.tier(d.overall)), tx, y + 13, Theme.DIM);
         // rank points (or placements played) as a thin bar
-        int bw = w - PAD - tx, fill = rk.ranked() ? Math.min(100, rk.rr) : rk.placed * 100 / Rank.PLACEMENTS;
+        int bw = w - PAD - tx, fill = rk.fill();
         g.fill(tx, y + 22, tx + bw, y + 24, Theme.CONTROL);
         if (fill > 0) g.fill(tx, y + 22, tx + Math.max(1, bw * fill / 100), y + 24, rk.ranked() ? col : Theme.DIM);
         y += 26;

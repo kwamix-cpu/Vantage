@@ -69,9 +69,9 @@ public final class FightSummary extends HudModule {
                         "Reg", Theme.pct(r.regOk, r.regOk + r.regFail)}};
     }
 
-    /** "+21 RR" (or "Placement 3/10", "Placed LT3") for the fight's kit, or "". */
+    /** "+15 TR", "+15 TR, Promotion series 1-0" (or "Placement 3/10", "Placed LT3") for the fight's kit, or "". */
     private static String rrText(FightRecord r, boolean preview) {
-        if (preview) return "+21 RR";
+        if (preview) return "+15 TR";
         try {
             vantage.coach.CoachMode kit = vantage.coach.Profile.kitOf(r);
             if (kit == null) return "";
@@ -80,7 +80,7 @@ public final class FightSummary extends HudModule {
             vantage.coach.Rank.Change c = vantage.coach.Rank.changeFor(r.start, kit);
             if (c == null) return "";
             if (c.move == 2 || c.placement > 0) return vantage.coach.Rank.changeText(c);
-            return vantage.coach.Rank.signed(c.delta) + " RR" + (c.move == 1 ? " \u25b2" : c.move == -1 ? " \u25bc" : "");
+            return vantage.coach.Rank.changeText(c) + (c.move == 1 ? " \u25b2" : c.move == -1 ? " \u25bc" : "");
         } catch (Throwable t) {
             return "";
         }
