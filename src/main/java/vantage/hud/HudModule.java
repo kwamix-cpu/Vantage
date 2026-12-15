@@ -25,8 +25,6 @@ public abstract class HudModule {
 
     public final String id, name, description;
     public final BoolOption enabled;
-    /** What this element drew last, for HUD caching (Hud.renderModules). Render thread only. */
-    vantage.compat.HudCache.Entry cache;
     public final IntOption scale;
     public final ChoiceOption anchor;
     public final IntOption offX, offY;

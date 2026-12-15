@@ -416,7 +416,7 @@ public final class Prefs {
                 "Tidy up unused memory once each time you leave the game window, so it isn't done mid-fight later", false);
         // 1.3.6-beta.19: HUD caching. Index 0 is every frame; the rest are refreshes per second
         public static final ChoiceOption HUD_REFRESH = new ChoiceOption("perf.hudRefresh", "HUD refresh rate",
-                "How often Vantage's HUD is worked out again. In between, the last one is drawn as it was, which is much faster at high FPS",
+                "How often Vantage's HUD is drawn again. It's drawn as one picture, and in between the game just shows that picture, which costs almost nothing",
                 2, "Every frame", "240 a second", "120 a second", "60 a second");
         public static int hudRefreshHz() { return switch (HUD_REFRESH.i()) { case 1 -> 240; case 2 -> 120; case 3 -> 60; default -> 0; }; }
         public static final BoolOption ENTITY_CULL = new BoolOption("perf.entityCull", "Hide far mobs and objects",

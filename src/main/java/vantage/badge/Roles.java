@@ -98,7 +98,6 @@ public final class Roles {
         var profile = info.getProfile();
         if (profile == null) return shown;
         Role r = roleOf(profile.id(), profile.name());
-        String name = profile.name();
         // the tab list asks for every name every frame while it's open: build each decorated name once
         Component own = label(r, profile.id());
         Deco d = tabDeco.get(info);
@@ -110,10 +109,11 @@ public final class Roles {
             // its text just shows their name. Look for a Vantage player's name in it.
             String lower = shown.getString().toLowerCase(Locale.ROOT);
             for (Map.Entry<String, Named> e : textNames.entrySet()) {
-                if (ServerTags.indexOfName(lower, e.getKey()) >= 0) { use = label(e.getValue().role, e.getValue().id); name = e.getKey(); break; }
+                if (ServerTags.indexOfName(lower, e.getKey()) >= 0) { use = label(e.getValue().role, e.getValue().id); break; }
             }
         }
-        Component out = use == null ? shown : ServerTags.insert(shown, name, use);
+        // 1.3.6-beta.23: the logo leads the whole entry, in front of any server rank, so it lines up for everyone
+        Component out = use == null ? shown : Component.empty().append(use).append(shown);
         if (tabDeco.size() > 2048) tabDeco.clear();
         tabDeco.put(info, new Deco(shown, own, ver, out));
         return out;

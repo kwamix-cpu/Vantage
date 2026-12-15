@@ -43,8 +43,8 @@ final class PerformancePage extends Page {
 
         a.card("Vantage HUD", "less work every frame");
         options(a, Prefs.Performance.HUD_REFRESH);
-        a.add(new Widgets.Note(() -> "Your HUD's numbers change a few times a second, but it was worked out again every "
-                + "frame. Now it's worked out this often and reused in between. 120 looks the same as every frame."));
+        a.add(new Widgets.Note(() -> "Your whole HUD is drawn into one picture this often, and every other frame the game only "
+                + "shows that picture. 120 looks the same as every frame. Every frame turns the picture off."));
         a.end();
 
         a.card("Draw less", "far away only; players always show");
