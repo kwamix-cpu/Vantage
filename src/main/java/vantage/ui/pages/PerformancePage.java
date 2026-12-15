@@ -50,7 +50,8 @@ final class PerformancePage extends Page {
         a.card("Draw less", "far away only; players always show");
         options(a, Prefs.Performance.ENTITY_CULL, Prefs.Performance.ENTITY_DISTANCE,
                 Prefs.Performance.PARTICLE_CULL, Prefs.Performance.PARTICLE_DISTANCE,
-                Prefs.Performance.NAMETAG_CULL, Prefs.Performance.NAMETAG_DISTANCE);
+                Prefs.Performance.NAMETAG_CULL, Prefs.Performance.NAMETAG_DISTANCE,
+                Prefs.Performance.BLOCK_ENTITY_CULL, Prefs.Performance.BLOCK_ENTITY_DISTANCE);
         a.add(new Widgets.Note(() -> "Players, what they ride (server nametags) and projectiles like pearls and arrows are "
                 + "never hidden, so nothing you need in a fight disappears."));
         a.end();

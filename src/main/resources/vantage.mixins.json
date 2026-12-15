@@ -40,6 +40,7 @@
     "EntityCullMixin",
     "ParticleCullMixin",
     "ParticleAccessor",
+    "BlockEntityCullMixin",
     "GuiStateAccessor",
     "HudCacheMixin"
   ],

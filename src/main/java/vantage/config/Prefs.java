@@ -422,6 +422,11 @@ public final class Prefs {
                 "Don't make particles past the distance below. Big fights and lobbies spawn thousands", false);
         public static final IntOption PARTICLE_DISTANCE = new IntOption("perf.particleDistance", "Particle distance",
                 "How far away particles still show", 24, 8, 64, 4, Performance::blocks);
+        // 1.3.6-beta.20: block entities, after Titanium's block entity culling (LGPL, ideas only)
+        public static final BoolOption BLOCK_ENTITY_CULL = new BoolOption("perf.blockEntityCull", "Hide far chests, signs and heads",
+                "Don't draw chests, signs, heads, banners, beds and other block entities past the distance below. Lobbies are full of them. Beacons always show", false);
+        public static final IntOption BLOCK_ENTITY_DISTANCE = new IntOption("perf.blockEntityDistance", "Chest, sign and head distance",
+                "How far away block entities are still drawn", 32, 8, 96, 4, Performance::blocks);
         public static final BoolOption NAMETAG_CULL = new BoolOption("perf.nametagCull", "Hide far nametags",
                 "Don't draw nametags past the distance below. Busy lobbies have dozens", false);
         public static final IntOption NAMETAG_DISTANCE = new IntOption("perf.nametagDistance", "Nametag distance",

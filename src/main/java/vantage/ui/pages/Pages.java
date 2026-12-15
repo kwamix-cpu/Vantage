@@ -28,6 +28,19 @@ public final class Pages {
 
     public static List<Page> main() { return List.of(HUD, COACH, OVERVIEW, PROFILE, FIGHT_LOGS, SETTINGS); }
 
+    /**
+     * Pages that open from a card on the HUD page (each HUD element, Nametags, Time & Weather and the rest), for search:
+     * the name to show and how to make the page. Performance is left out: it's a Settings tab, searched there.
+     */
+    public static List<java.util.Map.Entry<String, java.util.function.Supplier<Page>>> cardPages() {
+        List<java.util.Map.Entry<String, java.util.function.Supplier<Page>>> out = new java.util.ArrayList<>();
+        for (ModsPage.Mod m : ModsPage.mods()) {
+            if (m.page == null || "Performance".equals(m.name)) continue;
+            out.add(java.util.Map.entry(m.name, m.page));
+        }
+        return out;
+    }
+
     public static boolean startsGroup(Page p) { return GROUP_LABELS.containsKey(p); }
 
     /** The label above this page's group, or null when it doesn't start one. */
