@@ -98,18 +98,60 @@ public final class Roles {
         var profile = info.getProfile();
         if (profile == null) return shown;
         Role r = roleOf(profile.id(), profile.name());
-        if (r == null) return shown;
+        String name = profile.name();
         // the tab list asks for every name every frame while it's open: build each decorated name once
         Deco d = tabDeco.get(info);
-        if (d != null && d.role == r && (d.key == shown || d.key.equals(shown))) return d.out;
+        long ver = textNamesVersion();
+        if (d != null && d.ver == ver && d.ownRole == r && (d.key == shown || d.key.equals(shown))) return d.out;
+        Role use = r;
+        if (use == null) {
+            // Many servers fill the tab list with their own entries (custom layouts): the entry isn't the player,
+            // its text just shows their name. Look for a Vantage player's name in it.
+            String lower = shown.getString().toLowerCase(Locale.ROOT);
+            for (Map.Entry<String, Role> e : textNames.entrySet()) {
+                if (ServerTags.indexOfName(lower, e.getKey()) >= 0) { use = e.getValue(); name = e.getKey(); break; }
+            }
+        }
+        Component out = use == null ? shown : ServerTags.insert(shown, name, badge(use));
         if (tabDeco.size() > 2048) tabDeco.clear();
-        Component out = ServerTags.insert(shown, profile.name(), badge(r));
-        tabDeco.put(info, new Deco(shown, r, out));
+        tabDeco.put(info, new Deco(shown, r, ver, out));
         return out;
     }
 
     /** A decorated name, kept while what it was built from stays the same. Render thread only. */
-    private record Deco(Object key, Role role, Component out) {}
+    private record Deco(Object key, Role ownRole, long ver, Component out) {}
+
+    /** Lower-case names of everyone who should show a logo (you, listed roles, checked-in players), rebuilt each second. */
+    private static Map<String, Role> textNames = Map.of();
+    private static long textNamesAt;
+    private static long textNamesVer;
+
+    private static long textNamesVersion() {
+        long now = System.currentTimeMillis();
+        if (now - textNamesAt < 1000) return textNamesVer;
+        textNamesAt = now;
+        Map<String, Role> m = new java.util.HashMap<>(byName);
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) m.putIfAbsent(mc.player.getName().getString().toLowerCase(Locale.ROOT), Role.MEMBER);
+        var conn = mc.getConnection();
+        for (java.util.UUID id : Presence.onlineIds()) {
+            String n = null;
+            if (conn != null) {
+                var pi = conn.getPlayerInfo(id);
+                if (pi != null && pi.getProfile() != null) n = pi.getProfile().name();
+            }
+            if (n == null && mc.level != null) {
+                var pl = mc.level.getPlayerByUUID(id);
+                if (pl != null) n = pl.getName().getString();
+            }
+            if (n != null && !n.isEmpty()) m.putIfAbsent(n.toLowerCase(Locale.ROOT), Role.MEMBER);
+        }
+        if (!m.equals(textNames)) {
+            textNames = Map.copyOf(m);
+            textNamesVer++;
+        }
+        return textNamesVer;
+    }
     private static final Map<Object, Deco> tabDeco = new java.util.WeakHashMap<>();
     private static final Map<Object, Deco> tagDeco = new java.util.WeakHashMap<>();
     private static final Component[] BADGES = new Component[Role.values().length];
@@ -142,10 +184,10 @@ public final class Roles {
         ServerTags.markSeen(owner);
         if (key == null) return ServerTags.insert(name, owner.getName().getString(), badge(r));
         Deco d = tagDeco.get(e);
-        if (d != null && d.key == key && d.role == r) return d.out;
+        if (d != null && d.key == key && d.ownRole == r) return d.out;
         if (tagDeco.size() > 4096) tagDeco.clear();
         Component out = ServerTags.insert(name, owner.getName().getString(), badge(r));
-        tagDeco.put(e, new Deco(key, r, out));
+        tagDeco.put(e, new Deco(key, r, 0, out));
         return out;
     }
 
