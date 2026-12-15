@@ -74,3 +74,11 @@ jar {
     from('LICENSE') { rename { "LICENSE_${project.archives_base_name}" } }
     from('THIRD_PARTY_NOTICES.md')
 }
+
+// Plain unit tests for rules that don't need the game (Tier Ranking's points)
+dependencies {
+    testImplementation platform("org.junit:junit-bom:5.11.4")
+    testImplementation "org.junit.jupiter:junit-jupiter"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+test { useJUnitPlatform() }

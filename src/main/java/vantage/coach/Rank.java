@@ -34,7 +34,7 @@ import java.util.Map;
  * instead of dropping you. Without one, you drop. Tier 1 doesn't drop from losses.</li>
  * <li>In Tier 2 and Tier 1, three days below 0 RR drops you a tier, even without playing.</li>
  * <li>MT1 comes from an 8-fight candidacy at LT1's target, each against a different player, still at the target
- * after the last. HT1 is a two-phase promotion from MT1.</li>
+ * after the last, and taken only on a win (1.3.6-beta.11: a loss never promotes). HT1 is a two-phase promotion from MT1.</li>
  * </ul>
  *
  * <p>The tier rules on real servers look at your opponents' tiers. Vantage only sees your own fights, so it uses your
@@ -197,17 +197,6 @@ public final class Rank {
             if (rr < 0) return "Demotion zone: at " + DEFEND_AT + " RR you defend your tier";
             if (tier >= T2 && tier < T1) return shield() ? "Shield up" : "No shield";
             return "";
-        }
-
-        /**
-         * How settled the rating is, 0-100: it rises as you play ranked fights, and long streaks (your rating still
-         * moving) take a little off.
-         */
-        public int confidence() {
-            if (tier < 0) return Math.min(30, placed * 3);
-            double c = 1 - Math.pow(0.92, played);
-            c -= Math.min(0.3, Math.max(0, Math.abs(streak) - 2) * 0.05);
-            return (int) Math.round(Math.max(0, Math.min(1, c)) * 100);
         }
 
         /** -1, 0 or 1: is your hidden MMR clearly below, around or above your rank? */
@@ -458,7 +447,7 @@ public final class Rank {
         l.mmr = (int) Math.round(Math.max(0, Math.min(TOP * 100 + 100, l.mmr + k * ((won ? 1 : 0) - expect))));
     }
 
-    private static void apply(Ladder l, Entry e) {
+    static void apply(Ladder l, Entry e) {
         l.played++;
         boolean won = e.result == FightRecord.WIN;
         if (won) l.wins++;
@@ -494,7 +483,10 @@ public final class Rank {
                     // MT1 candidacy: 8 fights, each a different player, still at LT1's target after the last
                     l.candidacy++;
                     if (e.opp != null) l.candidates.add(e.opp.toLowerCase(java.util.Locale.ROOT));
-                    if (l.candidacy >= CANDIDACY) {
+                    if (l.candidacy >= CANDIDACY && !won && l.rr >= target(l.tier)) {
+                        // 1.3.6-beta.11: never promoted on a loss; the candidacy waits for your next win
+                        note = "MT1 candidate: win your next fight to take MT1";
+                    } else if (l.candidacy >= CANDIDACY) {
                         boolean ok = l.rr >= target(l.tier) && l.candidates.size() >= CANDIDACY;
                         l.candidacy = -1;
                         l.candidates.clear();
