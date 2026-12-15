@@ -381,6 +381,11 @@ public final class Prefs {
                 "The thin line at eye height", 0xFFFF0000, false);
 
         // chat and scoreboard
+        // 1.3.6-beta.20: the sound-only parts of Mace Optimizer and Anchor Optimizer (ideas only)
+        public static final BoolOption INSTANT_MACE = new BoolOption("tweaks.instantMace", "Instant mace smash sound",
+                "Hear a mace smash the moment you hit, not after your ping. Only the sound: the hit itself is still the server's call", false);
+        public static final BoolOption INSTANT_ANCHOR = new BoolOption("tweaks.instantAnchor", "Instant anchor charge sound",
+                "Hear a respawn anchor charge the moment you add glowstone, not after your ping. Only the sound: the anchor changes when the server says", false);
         public static final BoolOption STACK_CHAT = new BoolOption("tweaks.stackChat", "Stack repeated messages",
                 "The same message twice in a row shows once with a count, like \"Hello (x3)\"", true);
         public static final BoolOption HIDE_SCORES = new BoolOption("tweaks.hideScores", "Hide scoreboard numbers",

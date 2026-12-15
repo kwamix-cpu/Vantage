@@ -72,6 +72,8 @@ public final class ModsPage extends Page {
                         Prefs.Tweaks.HITBOX_TARGET, Prefs.Tweaks.HITBOX_HURT, Prefs.Tweaks.HITBOX_EYES)));
         m.add(game("Chat", "Repeated messages stack into one line", Theme.Icon.LIST, Prefs.Tweaks.STACK_CHAT,
                 () -> new OptionsPage("Chat", Theme.Icon.LIST, null, Prefs.Tweaks.STACK_CHAT)));
+        m.add(game("Instant sounds", "Mace smash and anchor charge sounds without waiting for your ping", Theme.Icon.BOLT, null,
+                () -> new OptionsPage("Instant sounds", Theme.Icon.BOLT, "sound only, nothing sent", Prefs.Tweaks.INSTANT_MACE, Prefs.Tweaks.INSTANT_ANCHOR)));
         m.add(game("Scoreboard", "Hide the red numbers on the sidebar", Theme.Icon.LIST, Prefs.Tweaks.HIDE_SCORES,
                 () -> new OptionsPage("Scoreboard", Theme.Icon.LIST, null, Prefs.Tweaks.HIDE_SCORES)));
         m.add(game("Damage tint", "The flash when something takes damage", Theme.Icon.POTION, Prefs.Tweaks.TINT,
