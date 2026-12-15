@@ -132,7 +132,7 @@ public final class ServerTags {
     }
 
     /** Where the whole name starts in the text (not inside a longer name), or -1. */
-    static int indexOfName(String lowerText, String lowerName) {
+    public static int indexOfName(String lowerText, String lowerName) {
         if (lowerName.isEmpty()) return -1;
         int from = 0;
         while (true) {

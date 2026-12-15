@@ -60,6 +60,11 @@ public final class Presence {
     }
 
     /** True if this player checked in from Vantage recently. */
+    /** Everyone the check-in server says runs Vantage right now. */
+    public static Set<UUID> onlineIds() {
+        return online;
+    }
+
     public static boolean isOnline(UUID id) {
         return id != null && online.contains(id);
     }
