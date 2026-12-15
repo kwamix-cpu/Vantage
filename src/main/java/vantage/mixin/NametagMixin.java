@@ -13,6 +13,7 @@ import vantage.tweaks.Tweaks;
 public abstract class NametagMixin {
     @Inject(method = "shouldShowName(Lnet/minecraft/world/entity/Entity;D)Z", at = @At("RETURN"), cancellable = true, require = 0)
     private void vantage$nametag(Entity entity, double distance, CallbackInfoReturnable<Boolean> cir) {
+        if (!vantage.perf.Performance.nametagInRange(entity, distance)) { cir.setReturnValue(false); return; }
         Boolean show = Tweaks.nametag(entity);
         if (show != null) cir.setReturnValue(show);
     }

@@ -85,7 +85,7 @@ public final class Roles {
     }
 
     public static Role roleOf(java.util.UUID id, String name) {
-        Role r = name == null ? null : byName.get(name.toLowerCase(Locale.ROOT));
+        Role r = name == null ? null : byName.get(name); // case-insensitive map: no lower-case copy every frame
         if (r != null) return r;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && mc.player.getUUID().equals(id)) return Role.MEMBER;
@@ -99,12 +99,26 @@ public final class Roles {
         if (profile == null) return shown;
         Role r = roleOf(profile.id(), profile.name());
         if (r == null) return shown;
-        return ServerTags.insert(shown, profile.name(), badge(r));
+        // the tab list asks for every name every frame while it's open: build each decorated name once
+        Deco d = tabDeco.get(info);
+        if (d != null && d.role == r && (d.key == shown || d.key.equals(shown))) return d.out;
+        if (tabDeco.size() > 2048) tabDeco.clear();
+        Component out = ServerTags.insert(shown, profile.name(), badge(r));
+        tabDeco.put(info, new Deco(shown, r, out));
+        return out;
     }
+
+    /** A decorated name, kept while what it was built from stays the same. Render thread only. */
+    private record Deco(Object key, Role role, Component out) {}
+    private static final Map<Object, Deco> tabDeco = new java.util.WeakHashMap<>();
+    private static final Map<Object, Deco> tagDeco = new java.util.WeakHashMap<>();
+    private static final Component[] BADGES = new Component[Role.values().length];
 
     /** The logo tinted for a role. */
     public static Component badge(Role r) {
-        return Component.literal(GLYPH).withStyle(Style.EMPTY.withFont(FONT).withColor(r.color));
+        Component b = BADGES[r.ordinal()];
+        if (b == null) BADGES[r.ordinal()] = b = Component.literal(GLYPH).withStyle(Style.EMPTY.withFont(FONT).withColor(r.color));
+        return b;
     }
 
     /**
@@ -119,18 +133,26 @@ public final class Roles {
             if (r == null) return name;
             return Component.empty().append(badge(r)).append(" ").append(name);
         }
-        Player owner = ServerTags.ownerOf(e, name);
+        // named mobs, armour stands and other tags: their custom name stays the same object until it changes
+        Component key = e.getCustomName();
+        Player owner = ServerTags.ownerOf(e, key, name);
         if (owner == null) return name;
         Role r = roleOf(owner);
         if (r == null) return name;
         ServerTags.markSeen(owner);
-        return ServerTags.insert(name, owner.getName().getString(), badge(r));
+        if (key == null) return ServerTags.insert(name, owner.getName().getString(), badge(r));
+        Deco d = tagDeco.get(e);
+        if (d != null && d.key == key && d.role == r) return d.out;
+        if (tagDeco.size() > 4096) tagDeco.clear();
+        Component out = ServerTags.insert(name, owner.getName().getString(), badge(r));
+        tagDeco.put(e, new Deco(key, r, out));
+        return out;
     }
 
     /** For a server's text display: the role whose logo goes in it (null for none), and marks the owner as having a server tag. */
     public static Role roleForTag(Entity e, Component text) {
         if (text == null || !Prefs.Tweaks.ROLE_BADGES.on()) return null;
-        Player owner = ServerTags.ownerOf(e, text);
+        Player owner = ServerTags.ownerOf(e, text, text);
         if (owner == null) return null;
         ServerTags.markSeen(owner);
         return roleOf(owner);
@@ -173,7 +195,7 @@ public final class Roles {
 
     /** { "owner": ["Name"], "dev": [...], ... }. A name in two lists keeps the higher role. */
     static Map<String, Role> parse(JsonElement json) {
-        Map<String, Role> out = new HashMap<>();
+        Map<String, Role> out = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         if (json == null || !json.isJsonObject()) return out;
         JsonObject o = json.getAsJsonObject();
         Role[] all = Role.values();
@@ -184,6 +206,6 @@ public final class Roles {
                 if (n.isJsonPrimitive()) out.put(n.getAsString().trim().toLowerCase(Locale.ROOT), all[i]);
             }
         }
-        return Map.copyOf(out);
+        return java.util.Collections.unmodifiableMap(out);
     }
 }

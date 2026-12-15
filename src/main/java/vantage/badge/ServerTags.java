@@ -24,9 +24,51 @@ public final class ServerTags {
     private static final Map<UUID, Long> seen = new ConcurrentHashMap<>();
     private static final long FRESH_MS = 1500;
 
+    /** What we last worked out for one tag. Render thread only. */
+    private static final class Owner {
+        Object key;
+        Entity vehicle;
+        Player owner;
+        long checkAt;
+    }
+
+    /** Tag entity to its owner, so the name search runs a few times a second instead of every frame. */
+    private static final Map<Entity, Owner> owners = new java.util.WeakHashMap<>();
+    /** A tag that isn't riding anyone can move next to a different player: look again this often. */
+    private static final long RECHECK_MS = 500;
+
     /** The player this server-made tag belongs to, or null if it isn't one. */
     public static Player ownerOf(Entity tag, Component text) {
+        return ownerOf(tag, text, text);
+    }
+
+    /**
+     * As {@link #ownerOf(Entity, Component)}, remembered per tag. key is an object that stays the same while the
+     * tag's text does (the entity's custom name, or the text display's text), so the answer is reused until it changes.
+     */
+    public static Player ownerOf(Entity tag, Object key, Component text) {
         if (tag == null || tag instanceof Player || text == null) return null;
+        long now = System.currentTimeMillis();
+        Entity vehicle = tag.getVehicle();
+        Owner o = owners.get(tag);
+        if (o != null && key != null && o.key == key && o.vehicle == vehicle && (vehicle != null || now < o.checkAt)
+                && (o.owner == null || !o.owner.isRemoved())) {
+            return o.owner;
+        }
+        Player p = find(tag, text);
+        if (o == null) {
+            if (owners.size() > 4096) owners.clear();
+            o = new Owner();
+            owners.put(tag, o);
+        }
+        o.key = key;
+        o.vehicle = vehicle;
+        o.owner = p;
+        o.checkAt = now + RECHECK_MS;
+        return p;
+    }
+
+    private static Player find(Entity tag, Component text) {
         String plain = text.getString();
         if (plain.length() > 256) return null;
         String lower = plain.toLowerCase(Locale.ROOT);

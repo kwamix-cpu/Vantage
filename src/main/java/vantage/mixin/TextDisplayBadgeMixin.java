@@ -29,8 +29,11 @@ public abstract class TextDisplayBadgeMixin {
         try {
             Display.TextDisplay.TextRenderState st = display.textRenderState();
             Component text = st == null ? null : st.text();
-            role = Roles.roleForTag(display, text);
-            if (role != null) owner = ServerTags.ownerOf(display, text).getName().getString();
+            role = Roles.roleForTag(display, text); // remembered per display, so cheap every frame
+            if (role != null) {
+                var p = ServerTags.ownerOf(display, text, text);
+                if (p == null) role = null; else owner = p.getName().getString();
+            }
             if (vantage$built.get(display) != role) {
                 ((TextDisplayCacheAccessor) display).vantage$setClientDisplayCache(null);
                 if (role == null) vantage$built.remove(display); else vantage$built.put(display, role);
