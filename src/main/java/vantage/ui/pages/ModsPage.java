@@ -60,9 +60,8 @@ public final class ModsPage extends Page {
         for (HudModule h : Hud.MODULES) m.add(hud(h, combat.contains(h) ? COMBAT : coaching.contains(h) ? COACHING : INFO));
         // 1.3.4-beta.13: what changes how the game looks, each with its own card (the Tweaks page before)
         m.add(game("Crosshair", "Your own crosshair, coloured by what you aim at", Theme.Icon.CROSSHAIR, Prefs.Crosshair.ENABLED, () -> Pages.CROSSHAIR));
-        m.add(game("Nametags", "Your own nametag in F5, Vantage badges, nick hider", Theme.Icon.PEOPLE, null,
-                () -> new OptionsPage("Nametags", Theme.Icon.PEOPLE, null, Prefs.Tweaks.OWN_NAMETAG, Prefs.Tweaks.HIDE_NAMETAGS, Prefs.Tweaks.ROLE_BADGES, Prefs.Tweaks.TAB_BADGES, Prefs.Tweaks.SHOW_TIERS, Prefs.Tweaks.TIER_SHOWN, Prefs.Tweaks.SHARE_TIER, Prefs.Tweaks.CHECK_IN,
-                        Prefs.Tweaks.NICK_HIDER, Prefs.Tweaks.NICK, Prefs.Tweaks.SERVER_NICK, Prefs.Tweaks.HIDE_SKIN)));
+        m.add(game("Nametags", "Size, background, health and ping, badges, tiers, nick hider", Theme.Icon.PEOPLE, null,
+                NametagsPage::new));
         m.add(game("FPS boost", "More frames: background cap, hide far mobs, particles and nametags", Theme.Icon.BOLT, null,
                 PerformancePage::new));
         m.add(game("Time & Weather", "The time and weather only you see", Theme.Icon.SUN, Prefs.Tweaks.TIME,

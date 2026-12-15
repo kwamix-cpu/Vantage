@@ -177,16 +177,27 @@ public final class Roles {
      * Null for no role.
      */
     public static Component label(Role r, java.util.UUID id) {
+        return r == null ? null : label(r, TierTags.shown(id));
+    }
+
+    /** The logo and, when given, a tier: "logo HT3 | ". */
+    public static Component label(Role r, String tier) {
         if (r == null) return null;
-        String tier = TierTags.shown(id);
-        String key = r.ordinal() + ":" + (tier == null ? "" : tier);
+        int colors = Prefs.Tweaks.TIER_COLORS.i(), sep = Prefs.Tweaks.TIER_SEPARATOR.i();
+        String key = r.ordinal() + ":" + (tier == null ? "" : tier) + ":" + colors + ":" + sep;
         Component c = LABELS.get(key);
         if (c != null) return c;
         net.minecraft.network.chat.MutableComponent m = Component.empty().append(badge(r)).append(" ");
         if (tier != null) {
-            int col = TierTags.color(tier);
-            m.append(Component.literal(tier).withStyle(Style.EMPTY.withColor(col)))
-             .append(Component.literal(" | ").withStyle(Style.EMPTY.withColor(0xAAAAAA)));
+            int col = colors == 1 ? r.color : colors == 2 ? 0xFFFFFF : TierTags.color(tier);
+            Style ts = Style.EMPTY.withColor(col), gray = Style.EMPTY.withColor(0xAAAAAA);
+            switch (sep) {
+                case 1 -> m.append(Component.literal(tier).withStyle(ts)).append(Component.literal(" \u2022 ").withStyle(gray));
+                case 2 -> m.append(Component.literal("[").withStyle(gray)).append(Component.literal(tier).withStyle(ts))
+                        .append(Component.literal("] ").withStyle(gray));
+                case 3 -> m.append(Component.literal(tier + " ").withStyle(ts));
+                default -> m.append(Component.literal(tier).withStyle(ts)).append(Component.literal(" | ").withStyle(gray));
+            }
         }
         LABELS.put(key, m);
         return m;

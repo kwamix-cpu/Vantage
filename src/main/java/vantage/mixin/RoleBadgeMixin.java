@@ -15,7 +15,7 @@ public abstract class RoleBadgeMixin {
     @Inject(method = "getNameTag(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/network/chat/Component;", at = @At("RETURN"), cancellable = true, require = 0)
     private void vantage$badge(Entity entity, CallbackInfoReturnable<Component> cir) {
         try {
-            Component tagged = Roles.decorate(entity, cir.getReturnValue());
+            Component tagged = vantage.tweaks.NameTagStyle.withStats(entity, Roles.decorate(entity, cir.getReturnValue()));
             if (tagged != cir.getReturnValue()) cir.setReturnValue(tagged);
         } catch (Throwable t) {
             vantage.Vantage.LOG.debug("role badge failed", t);

@@ -328,6 +328,20 @@ public final class Prefs {
                 "Show your nametag above you in third person (F5)", false);
         public static final BoolOption HIDE_NAMETAGS = new BoolOption("tweaks.hideNametags", "Hide all nametags",
                 "Hide the names above players and mobs", false);
+        public static final IntOption TAG_SCALE = new IntOption("tweaks.tagScale", "Size",
+                "How big nametags are", 100, 50, 200, 5, Prefs::pct);
+        public static final IntOption TAG_BG_OPACITY = new IntOption("tweaks.tagBgOpacity", "Background opacity",
+                "How see-through the box behind names is; 0 hides it", 25, 0, 100, 5, Prefs::pct);
+        public static final ColorOption TAG_BG_COLOR = new ColorOption("tweaks.tagBgColor", "Background colour",
+                "The colour of the box behind names", 0xFF000000, true);
+        public static final BoolOption TAG_SHADOW = new BoolOption("tweaks.tagShadow", "Text shadow",
+                "A shadow under nametag text, so it reads on any background", false);
+        public static final BoolOption TAG_THROUGH_WALLS = new BoolOption("tweaks.tagThroughWalls", "See through walls",
+                "Faintly show names behind blocks, like the game does", true);
+        public static final BoolOption TAG_HEALTH = new BoolOption("tweaks.tagHealth", "Show health",
+                "Players' health after their name", false);
+        public static final BoolOption TAG_PING = new BoolOption("tweaks.tagPing", "Show ping",
+                "Players' ping after their name", false);
         public static final BoolOption ROLE_BADGES = new BoolOption("tweaks.roleBadges", "Vantage badges",
                 "The Vantage logo next to the names of Vantage players, coloured by their role", true);
         public static final BoolOption TAB_BADGES = new BoolOption("tweaks.tabBadges", "Badges in the tab list",
@@ -336,6 +350,11 @@ public final class Prefs {
                 "Show Vantage players' rank tier before their name, like \"HT3 | Name\", on nametags and in the tab list", true);
         public static final ChoiceOption TIER_SHOWN = new ChoiceOption("tweaks.tierShown", "Tier shown",
                 "Which rank shows by names: their highest kit, their overall rank, or one kit", 0, vantage.badge.TierTags.choices());
+        public static final ChoiceOption TIER_COLORS = new ChoiceOption("tweaks.tierColors", "Tier colour",
+                "How tiers are coloured: gold, silver and bronze by tier, the player's role colour, or white", 0,
+                "Tier colours", "Role colour", "White");
+        public static final ChoiceOption TIER_SEPARATOR = new ChoiceOption("tweaks.tierSeparator", "Tier separator",
+                "What goes between the tier and the name", 0, "HT3 | Name", "HT3 • Name", "[HT3] Name", "HT3 Name");
         public static final BoolOption SHARE_TIER = new BoolOption("tweaks.shareTier", "Share my tier",
                 "Send your ranks with your check-in so other Vantage players can see your tier", true);
         public static final BoolOption CHECK_IN = new BoolOption("tweaks.checkIn", "Show others you use Vantage",
