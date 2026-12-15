@@ -260,7 +260,7 @@ public final class ProfileHud extends HudModule {
         int tx = PAD + 30;
         String head = head(d);
         text(g, f, head, tx, y + 3, Theme.LABEL);
-        String pts = rk.ranked() ? rk.rr + " RR" : rk.label();
+        String pts = rk.ranked() ? rk.trText() : rk.label();
         int sx = tx + Theme.width(f, head + " ");
         text(g, f, pts, sx, y + 3, Theme.TEXT);
         Rank.Change last = rk.last();
@@ -270,7 +270,7 @@ public final class ProfileHud extends HudModule {
         }
         text(g, f, d.fights + (d.fights == 1 ? " fight" : " fights") + (d.overall < 0 ? "" : " · Skill " + Profile.tier(d.overall)), tx, y + 13, Theme.DIM);
         // rank points (or placements played) as a thin bar
-        int bw = w - PAD - tx, fill = rk.ranked() ? Math.min(100, rk.rr) : rk.placed * 100 / Rank.PLACEMENTS;
+        int bw = w - PAD - tx, fill = rk.fill();
         g.fill(tx, y + 22, tx + bw, y + 24, Theme.CONTROL);
         if (fill > 0) g.fill(tx, y + 22, tx + Math.max(1, bw * fill / 100), y + 24, rk.ranked() ? col : Theme.DIM);
         y += 26;

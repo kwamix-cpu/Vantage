@@ -38,7 +38,7 @@ public final class You {
     private static String badge;
     private static long badgeAt;
 
-    /** "Sword LT3 64 RR" from your rank in the gamemode you play, "Sword placements 2/10", or "Unranked" before your first fight. */
+    /** "Sword LT3 64 TR" from your rank in the gamemode you play, "Sword placements 2/10", or "Unranked" before your first fight. */
     public static String badge() {
         long now = System.currentTimeMillis();
         if (badge != null && now - badgeAt < 2000) return badge;
@@ -46,7 +46,7 @@ public final class You {
         try {
             CoachMode kit = CoachMode.current();
             vantage.coach.Rank.Ladder r = vantage.coach.Rank.of(kit);
-            badge = r.ranked() ? kit.label + " " + r.tierName() + " " + r.rr + " RR"
+            badge = r.ranked() ? kit.label + " " + r.tierName() + " " + r.trText()
                     : r.placed > 0 ? kit.label + " placements " + r.placed + "/" + vantage.coach.Rank.PLACEMENTS : "Unranked";
         } catch (Throwable t) {
             badge = "Unranked";
