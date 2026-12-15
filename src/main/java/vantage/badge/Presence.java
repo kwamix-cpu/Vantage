@@ -80,6 +80,7 @@ public final class Presence {
 
     private static void reset() {
         online = Set.of();
+        TierTags.clear();
         asks.clear();
         lastSync = 0;
         ticks = 20;
@@ -126,9 +127,11 @@ public final class Presence {
         } else {
             see.addAll(online); // keep the ones we already know
         }
+        // your own ranks go with the check-in, so other Vantage players can show your tier
+        JsonObject rank = Prefs.Tweaks.SHARE_TIER.on() ? TierTags.mineJson() : null;
         Thread t = new Thread(() -> {
             try {
-                sync(url, me, see);
+                sync(url, me, see, rank);
             } catch (Throwable e) {
                 lastResult = "failed (" + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()) + ")";
                 lastResultAt = System.currentTimeMillis();
@@ -141,13 +144,14 @@ public final class Presence {
         t.start();
     }
 
-    private static void sync(String url, UUID me, Set<UUID> see) throws Exception {
+    private static void sync(String url, UUID me, Set<UUID> see, JsonObject rank) throws Exception {
         if (http == null) http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         JsonObject body = new JsonObject();
         body.addProperty("me", hex(me));
         JsonArray arr = new JsonArray();
         for (UUID id : see) arr.add(hex(id));
         body.add("see", arr);
+        if (rank != null) body.add("rank", rank);
         String base = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
         HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/sync")).timeout(Duration.ofSeconds(15))
                 .header("content-type", "application/json").header("User-Agent", "Vantage")
@@ -163,12 +167,15 @@ public final class Presence {
             if (id != null) got.add(id);
         }
         online = Set.copyOf(got);
+        if (j.getAsJsonObject().get("tiers") instanceof JsonElement tj && tj.isJsonObject()) TierTags.read(tj.getAsJsonObject(), online);
         lastResult = "ok";
     }
 
     private static String hex(UUID id) {
         return id.toString().replace("-", "");
     }
+
+    static UUID parseId(String s) { return parse(s); }
 
     private static UUID parse(String s) {
         if (s == null || s.length() != 32) return null;

@@ -17,7 +17,7 @@ import java.util.WeakHashMap;
 @Mixin(DisplayRenderer.TextDisplayRenderer.class)
 public abstract class TextDisplayBadgeMixin {
     /** The role each text display's cached lines were built with, so a change rebuilds them. */
-    private static final Map<Display.TextDisplay, Roles.Role> vantage$built = new WeakHashMap<>();
+    private static final Map<Display.TextDisplay, Component> vantage$built = new WeakHashMap<>();
 
     @WrapOperation(method = "extractRenderState(Lnet/minecraft/world/entity/Display$TextDisplay;Lnet/minecraft/client/renderer/entity/state/TextDisplayEntityRenderState;F)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Display$TextDisplay;cacheDisplay(Lnet/minecraft/world/entity/Display$TextDisplay$LineSplitter;)Lnet/minecraft/world/entity/Display$TextDisplay$CachedInfo;"),
@@ -26,26 +26,27 @@ public abstract class TextDisplayBadgeMixin {
                                                          Operation<Display.TextDisplay.CachedInfo> original) {
         Roles.Role role = null;
         String owner = null;
+        Component label = null;
         try {
             Display.TextDisplay.TextRenderState st = display.textRenderState();
             Component text = st == null ? null : st.text();
             role = Roles.roleForTag(display, text); // remembered per display, so cheap every frame
             if (role != null) {
                 var p = ServerTags.ownerOf(display, text, text);
-                if (p == null) role = null; else owner = p.getName().getString();
+                if (p == null) role = null; else { owner = p.getName().getString(); label = Roles.label(role, p.getUUID()); }
             }
-            if (vantage$built.get(display) != role) {
+            if (vantage$built.get(display) != label) {
                 ((TextDisplayCacheAccessor) display).vantage$setClientDisplayCache(null);
-                if (role == null) vantage$built.remove(display); else vantage$built.put(display, role);
+                if (label == null) vantage$built.remove(display); else vantage$built.put(display, label);
             }
         } catch (Throwable t) {
             vantage.Vantage.LOG.debug("role badge on a text display failed", t);
             role = null;
         }
-        if (role == null) return original.call(display, splitter);
-        Roles.Role r = role;
+        if (label == null) return original.call(display, splitter);
+        Component l = label;
         String name = owner;
         return original.call(display, (Display.TextDisplay.LineSplitter) (input, width) ->
-                splitter.split(ServerTags.insert(input, name, Roles.badge(r)), width));
+                splitter.split(ServerTags.insert(input, name, l), width));
     }
 }

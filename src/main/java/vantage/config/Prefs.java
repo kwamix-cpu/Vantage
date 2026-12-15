@@ -332,6 +332,12 @@ public final class Prefs {
                 "The Vantage logo next to the names of Vantage players, coloured by their role", true);
         public static final BoolOption TAB_BADGES = new BoolOption("tweaks.tabBadges", "Badges in the tab list",
                 "The Vantage logo before Vantage players' names in the tab list too", true);
+        public static final BoolOption SHOW_TIERS = new BoolOption("tweaks.showTiers", "Tiers by names",
+                "Show Vantage players' rank tier before their name, like \"HT3 | Name\", on nametags and in the tab list", true);
+        public static final ChoiceOption TIER_SHOWN = new ChoiceOption("tweaks.tierShown", "Tier shown",
+                "Which rank shows by names: their highest kit, their overall rank, or one kit", 0, vantage.badge.TierTags.choices());
+        public static final BoolOption SHARE_TIER = new BoolOption("tweaks.shareTier", "Share my tier",
+                "Send your ranks with your check-in so other Vantage players can see your tier", true);
         public static final BoolOption CHECK_IN = new BoolOption("tweaks.checkIn", "Show others you use Vantage",
                 "Check in with the Vantage server (your Minecraft UUID only) so Vantage players see each other's logo", true);
         public static final BoolOption NICK_HIDER = new BoolOption("tweaks.nickHider", "Nick hider",
