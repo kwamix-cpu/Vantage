@@ -67,7 +67,7 @@ public final class Kit {
         if (any(f, "pop:", "plan:retotem", "totem:")) return m.has(CoachMode.Flag.TOTEM);
         if (any(f, "pearl:", "plan:pearled")) return m.has(CoachMode.Flag.PEARL);
         if (any(f, "crystal:")) return m == CoachMode.CRYSTAL;
-        if (any(f, "range:")) return ranged(m);
+        if (any(f, "range:")) return false; // Bow and rod isn't coached since 1.3.6-beta.24
         return true;
     }
 
