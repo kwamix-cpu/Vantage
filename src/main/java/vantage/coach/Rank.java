@@ -77,6 +77,25 @@ public final class Rank {
         long end;
         /** Ended by a teleport or vanish alone (1.3.6-beta.5); null on older entries. Only these can be joined. */
         Boolean weak;
+        /**
+         * The rules version this fight is ranked under (1.3.6-beta.14); null on older entries, see {@link #rules}.
+         * Ranks are the ledger played back, so without this a rules change re-ranked every old fight too.
+         */
+        Integer rules;
+    }
+
+    /**
+     * The current rules version (1.3.6-beta.14). From 13: winning a promotion series always promotes, and a fight is
+     * never joined to the next one, so a counted result can't be taken back by a later fight.
+     */
+    static final int RULES = 13;
+    /** Fights before this (2026-12-15 14:00 UTC, when beta.13 came out) with no rules version keep the old rules. */
+    static final long RULES_13_FROM = 1797343200000L;
+
+    /** The rules a fight is ranked under: its own version, or by when it was played for older entries. */
+    static int rules(Entry e) {
+        if (e.rules != null) return e.rules;
+        return e.start >= RULES_13_FROM ? 13 : 12;
     }
 
     /**
@@ -308,6 +327,7 @@ public final class Rank {
             e.opp = f.opponent;
             e.end = f.start + Math.max(0, f.durationMs);
             e.weak = f.weakEnd;
+            e.rules = RULES;
             BY_START.put(e.start, e);
             // keep the ledger in time order (fights almost always arrive newest last)
             int i = LEDGER.size();
@@ -358,7 +378,7 @@ public final class Rank {
         s.season = season;
         for (Entry e : LEDGER) {
             Entry c = new Entry();
-            c.start = e.start; c.mode = e.mode; c.result = e.result; c.score = e.score; c.free = e.free; c.close = e.close; c.opp = e.opp; c.end = e.end; c.weak = e.weak;
+            c.start = e.start; c.mode = e.mode; c.result = e.result; c.score = e.score; c.free = e.free; c.close = e.close; c.opp = e.opp; c.end = e.end; c.weak = e.weak; c.rules = e.rules;
             s.fights.add(c);
         }
         Io.run(() -> {
@@ -416,6 +436,10 @@ public final class Rank {
         // real result, so a quick rematch against the same player is a new fight (beta.1 to beta.4 joined those,
         // which threw away every result but the last).
         if (!Boolean.TRUE.equals(e.weak)) return false;
+        // 1.3.6-beta.14: never from rules 13. A duel rematch a few seconds after a loss that ended on a teleport
+        // was joined to it, which threw the loss away after it had counted: a lost series (2-3) turned into 2-2,
+        // and the rematch win then promoted.
+        if (rules(e) >= 13) return false;
         if (e.opp == null || e.opp.isEmpty() || e.end <= 0 || !e.opp.equalsIgnoreCase(next.opp)) return false;
         return next.start - e.end < SAME_FIGHT_MS;
     }
@@ -518,9 +542,12 @@ public final class Rank {
                     if (l.seriesW >= SERIES) {
                         // 1.3.6-beta.13: winning the series always promotes. Before, the last win also had to bring
                         // RR back to 100, so a W-L-L-W-W series ended at 96 RR with no promotion and the next win
-                        // started the series over at 100.
+                        // started the series over at 100. Older fights keep that rule (rules 12), so updating
+                        // doesn't re-rank a series played before.
+                        boolean ok = rules(e) >= 13 || l.rr >= 100;
                         l.seriesW = -1; l.seriesL = 0;
-                        enter(l, l.tier + 1, 20); move = 1; note = "Won the promotion series";
+                        if (ok) { enter(l, l.tier + 1, 20); move = 1; note = "Won the promotion series"; }
+                        else note = "Series won but under 100 RR";
                     } else if (l.seriesL >= SERIES) {
                         l.seriesW = -1; l.seriesL = 0;
                         note = "Lost the promotion series";
