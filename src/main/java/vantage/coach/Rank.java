@@ -23,8 +23,8 @@ import java.util.Map;
  * result and free hits don't. Your first {@link #PLACEMENTS} counted fights in a kit (and overall) are placements.
  *
  * <ul>
- * <li>Up to MT3 a tier is 0-100 RR. At 100 a promotion series starts: win 3 before you lose 3, and the final win
- * promotes you if you're still at 100 RR.</li>
+ * <li>Up to MT3 a tier is 0-100 RR. At 100 a promotion series starts: win 3 before you lose 3 to go up a tier. RR still
+ * moves in it (capped at 100), so a lost series leaves you below 100 to climb back.</li>
  * <li>From HT3 up you need more RR to qualify ({@link #target}), then a two-phase promotion of 4 points each. Phase 1:
  * a win is 2 points (1 if your MMR is below your tier) and your first loss ends it. Phase 2: a win is 2 points if your
  * MMR is up at the next tier, else 1; a loss costs a point and your second loss ends it. Failing halves your RR.</li>
@@ -516,10 +516,11 @@ public final class Rank {
                     else l.seriesL++;
                     l.rr = Math.min(100, l.rr);
                     if (l.seriesW >= SERIES) {
-                        boolean ok = l.rr >= 100;
+                        // 1.3.6-beta.13: winning the series always promotes. Before, the last win also had to bring
+                        // RR back to 100, so a W-L-L-W-W series ended at 96 RR with no promotion and the next win
+                        // started the series over at 100.
                         l.seriesW = -1; l.seriesL = 0;
-                        if (ok) { enter(l, l.tier + 1, 20); move = 1; note = "Won the promotion series"; }
-                        else note = "Series won but under 100 RR";
+                        enter(l, l.tier + 1, 20); move = 1; note = "Won the promotion series";
                     } else if (l.seriesL >= SERIES) {
                         l.seriesW = -1; l.seriesL = 0;
                         note = "Lost the promotion series";
