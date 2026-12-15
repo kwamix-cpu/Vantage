@@ -1,0 +1,253 @@
+package vantage.coach;
+
+import org.junit.jupiter.api.Test;
+import vantage.data.FightRecord;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Simulated fights through the rank rules: placements, per-kit ranks, series, phases, demotion and joined fights. */
+class RankRulesTest {
+    private static final int W = FightRecord.WIN, L = FightRecord.LOSS, NONE = FightRecord.ENDED;
+    private long t = 1_000_000L;
+
+    private Rank.Entry fight(String mode, int result) { return fight(mode, result, "p" + (t / 60_000), false); }
+
+    private Rank.Entry fight(String mode, int result, String opp, boolean weak) {
+        Rank.Entry e = new Rank.Entry();
+        e.start = t;
+        e.end = t + 20_000;
+        e.mode = mode;
+        e.result = result;
+        e.opp = opp;
+        e.weak = weak;
+        t += 60_000;
+        return e;
+    }
+
+    /** A ranked ladder whose hidden MMR sits right at its rank, so points are the plain 15 / 17. */
+    private static Rank.Ladder at(int tier, int rr) {
+        Rank.Ladder l = new Rank.Ladder();
+        l.tier = tier;
+        l.rr = rr;
+        l.mmr = l.position();
+        return l;
+    }
+
+    private Rank.Change apply(Rank.Ladder l, int result) {
+        Rank.apply(l, fight("SWORD", result));
+        l.mmr = l.position(); // keep the MMR at the rank so each step is predictable
+        return l.last();
+    }
+
+    @Test
+    void placementsCountOnlyFinishedWinsAndLossesForEveryKit() {
+        Random rnd = new Random(7);
+        List<Rank.Entry> ledger = new ArrayList<>();
+        Map<CoachMode, Integer> counted = new EnumMap<>(CoachMode.class);
+        int all = 0;
+        for (int i = 0; i < 400; i++) {
+            CoachMode m = CoachMode.values()[rnd.nextInt(CoachMode.values().length)];
+            int r = rnd.nextInt(10) < 3 ? NONE : rnd.nextBoolean() ? W : L;
+            Rank.Entry e = fight(m.name(), r);
+            e.free = rnd.nextInt(10) == 0;
+            ledger.add(e);
+            if (r != NONE && !e.free) { counted.merge(m, 1, Integer::sum); all++; }
+        }
+        Map<CoachMode, Rank.Ladder> by = new EnumMap<>(CoachMode.class);
+        Rank.Ladder overall = Rank.play(ledger, 0, t, by);
+        assertEquals(all, overall.played, "overall counts every finished fight");
+        for (CoachMode m : CoachMode.values()) {
+            int n = counted.getOrDefault(m, 0);
+            Rank.Ladder l = by.get(m);
+            if (n == 0) { assertNull(l, m + " has no counted fights"); continue; }
+            assertEquals(n, l.played, m + " counts only its own finished fights");
+            assertEquals(n, l.wins + l.losses, m + " wins + losses");
+            assertEquals(Math.min(n, Rank.PLACEMENTS), n >= Rank.PLACEMENTS ? Rank.PLACEMENTS : l.placed, m + " placements");
+            assertEquals(n >= Rank.PLACEMENTS, l.ranked(), m + " ranked after exactly " + Rank.PLACEMENTS + " fights");
+        }
+    }
+
+    @Test
+    void placementTierFollowsWins() {
+        for (int wins = 0; wins <= Rank.PLACEMENTS; wins++) {
+            Rank.Ladder l = new Rank.Ladder();
+            for (int i = 0; i < Rank.PLACEMENTS; i++) {
+                Rank.apply(l, fight("SWORD", i < wins ? W : L));
+                if (i < Rank.PLACEMENTS - 1) {
+                    assertFalse(l.ranked());
+                    assertEquals(0, l.last().delta, "placements give no RR");
+                }
+            }
+            assertTrue(l.ranked());
+            assertEquals(Math.min(wins, Rank.PLACE_CAP), l.tier);
+            assertEquals(25, l.rr);
+        }
+    }
+
+    @Test
+    void fightsBeforeTheSeasonDontCount() {
+        List<Rank.Entry> ledger = new ArrayList<>();
+        for (int i = 0; i < 5; i++) ledger.add(fight("SWORD", W));
+        long season = t;
+        for (int i = 0; i < 3; i++) ledger.add(fight("SWORD", W));
+        Rank.Ladder o = Rank.play(ledger, season, t, new EnumMap<>(CoachMode.class));
+        assertEquals(3, o.played);
+        assertEquals(3, o.placed);
+    }
+
+    @Test
+    void onlyATeleportEndingIsJoinedToTheNextFight() {
+        // a weak (teleport) ending followed 2 s later by the same player: one fight, last piece's result
+        List<Rank.Entry> ledger = new ArrayList<>();
+        Rank.Entry a = fight("SWORD", W, "Bob", true);
+        Rank.Entry b = fight("SWORD", L, "Bob", false);
+        b.start = a.end + 2000;
+        ledger.add(a);
+        ledger.add(b);
+        Rank.Ladder o = Rank.play(ledger, 0, t, new EnumMap<>(CoachMode.class));
+        assertEquals(1, o.played);
+        assertEquals(1, o.losses);
+        // a real death ending (or a rematch after 5 s) is its own fight
+        a.weak = false;
+        assertEquals(2, Rank.play(ledger, 0, t, new EnumMap<>(CoachMode.class)).played);
+        a.weak = true;
+        b.start = a.end + Rank.SAME_FIGHT_MS + 1;
+        assertEquals(2, Rank.play(ledger, 0, t, new EnumMap<>(CoachMode.class)).played);
+        // another player is never joined
+        b.start = a.end + 1000;
+        b.opp = "Cid";
+        assertEquals(2, Rank.play(ledger, 0, t, new EnumMap<>(CoachMode.class)).played);
+    }
+
+    @Test
+    void promotionSeriesWinsPromote() {
+        Rank.Ladder l = at(3, 90);
+        Rank.Change c = apply(l, W);
+        assertEquals(100, l.rr);
+        assertEquals(0, l.seriesW);
+        assertTrue(c.note.startsWith("Promotion series"), c.note);
+        c = apply(l, W);
+        assertEquals("Promotion series 1-0", c.note);
+        c = apply(l, L);
+        assertEquals("Promotion series 1-1", c.note);
+        assertTrue(c.delta < 0);
+        c = apply(l, W);
+        assertEquals("Promotion series 2-1", c.note);
+        c = apply(l, W);
+        assertEquals(1, c.move, c.note);
+        assertEquals(4, l.tier);
+        assertEquals(20, l.rr, "a promotion starts the tier at 20 RR");
+        assertEquals(-1, l.seriesW);
+        // RR moves normally after the series
+        c = apply(l, W);
+        assertEquals(15, c.delta);
+        assertEquals(35, l.rr);
+        c = apply(l, L);
+        assertEquals(-17, c.delta);
+        assertEquals(18, l.rr);
+    }
+
+    @Test
+    void promotionSeriesLossesEndIt() {
+        Rank.Ladder l = at(2, 95);
+        apply(l, W);
+        assertEquals(0, l.seriesW);
+        apply(l, L);
+        apply(l, L);
+        Rank.Change c = apply(l, L);
+        assertEquals("Lost the promotion series", c.note);
+        assertEquals(2, l.tier);
+        assertEquals(-1, l.seriesW);
+        assertEquals(100 - 17 * 3, l.rr, "RR carries on from the losses");
+        // RR moves normally after a lost series, and 100 again starts a new one
+        c = apply(l, W);
+        assertEquals(15, c.delta);
+        assertEquals(-1, l.seriesW);
+    }
+
+    @Test
+    void demotionZoneAndDefence() {
+        Rank.Ladder l = at(4, 5);
+        Rank.Change c = apply(l, L);
+        assertEquals(-12, l.rr);
+        assertEquals("Demotion zone", c.note);
+        c = apply(l, L);
+        assertEquals(-29, l.rr);
+        assertEquals("Defend your tier: win 2 before losing 2", c.note);
+        assertEquals(0, l.defendW);
+        apply(l, W);
+        c = apply(l, W);
+        assertEquals("Defended your tier", c.note);
+        assertEquals(4, l.tier);
+        assertTrue(l.rr >= 0);
+        // losing a defence drops a tier, to 70% of the lower tier's target
+        l = at(4, -20);
+        apply(l, L);
+        assertEquals(0, l.defendW);
+        apply(l, L);
+        c = apply(l, L);
+        assertEquals(-1, c.move, c.note);
+        assertEquals(3, l.tier);
+        assertEquals(70, l.rr);
+    }
+
+    @Test
+    void tierTwoShieldTakesOneLoss() {
+        Rank.Ladder l = at(Rank.T2, 0);
+        l.shield = true;
+        Rank.Change c = apply(l, L);
+        assertEquals("Shield broke", c.note);
+        assertEquals(Rank.T2, l.tier);
+        c = apply(l, L);
+        assertEquals(-1, c.move);
+        assertEquals(Rank.T2 - 1, l.tier);
+    }
+
+    @Test
+    void failedPhaseShowsTheRrItCost() {
+        Rank.Ladder l = at(Rank.HIGH, Rank.target(Rank.HIGH) - 5);
+        apply(l, W);
+        assertEquals(1, l.phase);
+        int before = l.rr;
+        Rank.Change c = apply(l, L);
+        assertEquals(0, l.phase);
+        assertEquals(before / 2, l.rr);
+        assertEquals(l.rr - before, c.delta, "the halving shows as a loss of RR");
+    }
+
+    @Test
+    void randomSeasonsKeepEveryRule() {
+        Random rnd = new Random(1234);
+        for (int run = 0; run < 300; run++) {
+            Rank.Ladder l = new Rank.Ladder();
+            double rate = 0.25 + rnd.nextDouble() * 0.6;
+            for (int i = 0; i < 800; i++) {
+                int r = rnd.nextDouble() < rate ? W : L;
+                int tier = l.tier, rr = l.rr;
+                Rank.apply(l, fight("SWORD", r, "p" + rnd.nextInt(30), false));
+                Rank.Change c = l.last();
+                String at = "run " + run + " fight " + i + " " + tier + "/" + rr + " -> " + l.tier + "/" + l.rr + " " + c.note;
+                assertTrue(l.tier >= -1 && l.tier <= 14, at);
+                if (tier < 0) continue;
+                if (r == W) {
+                    assertTrue(c.delta >= 0, "a win took RR at " + at);
+                    assertTrue(l.tier >= tier, "a win dropped a tier at " + at);
+                    if (l.tier == tier) assertTrue(l.rr >= rr, "a win lowered RR at " + at);
+                } else {
+                    assertTrue(c.delta <= 0, "a loss gave RR at " + at);
+                    assertTrue(l.tier <= tier, "a loss raised a tier at " + at);
+                    if (l.tier == tier) assertTrue(l.rr <= rr, "a loss raised RR at " + at);
+                }
+                if (tier < Rank.HIGH && l.tier == tier) assertTrue(l.rr <= 100, "RR over 100 below HT3 at " + at);
+                assertTrue(l.rr > -100 || l.tier == 0, "RR at -100 without a drop at " + at);
+                assertEquals(c.rr, l.rr);
+            }
+        }
+    }
+}

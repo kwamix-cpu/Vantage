@@ -485,12 +485,14 @@ public final class FightTracker {
             return;
         }
         // The kill message often arrives just after the fight was filed as ENDED
-        if (lastFiled != null && System.currentTimeMillis() - lastFiledAt < 10000 && lastFiled.result == FightRecord.ENDED) {
+        if (lastFiled != null && System.currentTimeMillis() - lastFiledAt < 10000 && (lastFiled.result == FightRecord.ENDED || lastFiled.weakEnd)) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null) return;
             int r = readChat(text, mc.player.getName().getString(), lastFiled.opponent);
             if (r != FightRecord.ENDED) {
                 lastFiled.result = r;
+                // 1.3.6-beta.12: a kill message backs up a teleport or vanish ending, so it's a real result now
+                lastFiled.weakEnd = false;
                 // bump the fights revision too, so the rank counts this result now and not on your next fight
                 Store.fightChanged();
             }
