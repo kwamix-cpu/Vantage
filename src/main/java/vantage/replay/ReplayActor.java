@@ -103,6 +103,7 @@ public final class ReplayActor extends AbstractClientPlayer {
     /** Teleports straight to a state (after a seek), with no smoothing from the old spot. */
     public void snapNow(State s) {
         pending = null;
+        swingNext = hurtNext = false; // 1.3.6-beta.12: a swing from before a seek doesn't play after it
         apply(s, false);
         xo = getX();
         yo = getY();

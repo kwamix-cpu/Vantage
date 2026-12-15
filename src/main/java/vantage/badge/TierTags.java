@@ -97,7 +97,8 @@ public final class TierTags {
         if (t == null) return null;
         int pick = Prefs.Tweaks.TIER_SHOWN.i();
         if (pick == 1) return t.overall;
-        if (pick >= 2) return t.kits.get(CoachMode.values()[pick - 2].name());
+        // 1.3.6-beta.12: a saved choice past the kit list (an older or newer version's) falls back to Highest
+        if (pick >= 2 && pick - 2 < CoachMode.values().length) return t.kits.get(CoachMode.values()[pick - 2].name());
         // highest of any kit (or overall)
         String best = t.overall;
         for (String s : t.kits.values()) if (index(s) > index(best)) best = s;

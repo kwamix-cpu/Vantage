@@ -139,7 +139,7 @@ public final class ProfilePage extends Page {
         if (wide) pl.add(new Widgets.Note(() -> "Each fight's score, oldest on the left."));
         pl.end();
         Rank.Ladder lad = Rank.of(kit);
-        pl.card("Rank points", lad.history().isEmpty() ? null : "last " + lad.history().size() + " fights");
+        pl.card("RR per fight", lad.history().isEmpty() ? null : "last " + lad.history().size() + " fights");
         pl.add(new RrBars(lad.history()));
         pl.add(new Widgets.Note(() -> lad.history().isEmpty() ? "Your RR changes show here after your first fight."
                 : "Points each fight gave or took, oldest on the left. Dots are placement fights; a bright bar is a rank up or down."
@@ -428,10 +428,13 @@ public final class ProfilePage extends Page {
             "RR: a win gives about 15 and a loss takes about 17, so you need to win more than you lose to climb. "
                     + "Your hidden MMR nudges it: above your rank, wins give more and losses take less.",
             "Only wins and losses count. Fights with no result, and free hits (they never fought back), don't change your rank.",
-            "Up to MT3: at 100 RR you play a promotion series. Win 3 before you lose 3 to go up a tier.",
+            "Up to MT3: at 100 RR you play a promotion series. RR keeps moving in it (capped at 100). Win 3 before you "
+                    + "lose 3, and be back at 100 RR on that last win, to go up a tier. Lose 3 and you carry on from your RR.",
             "HT3 and up: reach the RR shown (like 214/250), then win two promotion phases of 4 points each. "
                     + "Failing a phase halves your RR.",
-            "Below 0 RR: at -25 you defend your tier (win 2 before you lose 2), and at -100 you drop a tier.",
+            "A promotion starts the new tier at 20 RR. Dropping a tier puts you at 70% of the tier below's target.",
+            "Below 0 RR (up to HT3) is the demotion zone: at -25 you defend your tier (win 2 before you lose 2), "
+                    + "and at -100 you drop a tier.",
             "Tier 2 gives a shield each time you enter it: it takes one loss at 0 RR instead of dropping you. "
                     + "Tier 1 doesn't drop from losses, but 3 days below 0 RR in Tier 2 or Tier 1 drops a tier.",
             "MT1: at LT1's target you play 8 fights against 8 different players and take MT1 with a win at the end.",
@@ -483,9 +486,14 @@ public final class ProfilePage extends Page {
             int tx = x + 44;
             Theme.text(c.g, c.font, label + " " + r.label(), tx, y + 6, Theme.TEXT);
             Rank.Change last = r.last();
-            String ch = Rank.changeText(last);
-            if (!ch.isEmpty()) Theme.right(c.g, c.font, "Last ranked fight " + ch, x + w - 6, y + 6,
-                    last.move == 2 || last.placement > 0 ? Theme.DIM : last.delta > 0 ? Theme.GOOD : last.delta < 0 ? Theme.BAD : Theme.DIM);
+            // 1.3.6-beta.12: the last fight's line goes on the title row only when it fits beside the title, else on a
+            // row of its own under the status (a long note like "Defend your tier: ..." ran over "Sword Rank MT3")
+            Last lf = lastFight(c.font);
+            if (lf != null) {
+                int lc = last.move == 2 || last.placement > 0 ? Theme.DIM : last.delta > 0 ? Theme.GOOD : last.delta < 0 ? Theme.BAD : Theme.DIM;
+                if (lf.row == 0) Theme.right(c.g, c.font, lf.text, x + w - 6, y + 6, lc);
+                else Theme.text(c.g, c.font, Theme.fit(c.font, lf.text, w - (tx - x) - 8), tx, y + lf.row, lc);
+            }
             // the bar: rank points in the tier, or placements played
             int bx = tx, bw = Math.max(20, w - (tx - x) - 8);
             Theme.box(c.g, bx, y + 19, bw, 6, Theme.CONTROL);
@@ -506,6 +514,24 @@ public final class ProfilePage extends Page {
                         : st.startsWith("Defending") || st.startsWith("Demotion") || st.contains("drops") ? Theme.BAD : Theme.DIM;
                 Theme.text(c.g, c.font, Theme.fit(c.font, st, w - (tx - x) - 8), tx, y + 43, stc);
             }
+        }
+
+        /** Where the last fight's line goes: its text and row (0 = right of the title, else a y offset). */
+        private record Last(String text, int row) {}
+
+        private Last lastFight(net.minecraft.client.gui.Font f) {
+            String ch = Rank.changeText(r.last());
+            if (ch.isEmpty()) return null;
+            int tx = 44;
+            int room = w - tx - 6 - Theme.width(f, label + " " + r.label()) - 12;
+            for (String s : new String[]{"Last ranked fight " + ch, "Last fight " + ch})
+                if (Theme.width(f, s) <= room) return new Last(s, 0);
+            return new Last("Last ranked fight " + ch, r.status().isEmpty() ? 43 : 55);
+        }
+
+        @Override public void measure(net.minecraft.client.gui.Font f) {
+            Last lf = lastFight(f);
+            h = lf != null && lf.row == 55 ? 70 : 58;
         }
 
         @Override public String tooltip(Ctx c) {

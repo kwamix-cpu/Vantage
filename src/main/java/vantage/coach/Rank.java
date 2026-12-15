@@ -321,6 +321,8 @@ public final class Rank {
         if (f.mode != null && !f.mode.equals(e.mode)) { e.mode = f.mode; ch = true; }
         boolean free = Profile.freeHit(f);
         if (free != e.free) { e.free = free; ch = true; }
+        // 1.3.6-beta.12: a kill message after a teleport ending makes it a real result, so it's never joined to a rematch
+        if (Boolean.TRUE.equals(e.weak) && !f.weakEnd) { e.weak = false; ch = true; }
         if (e.opp == null && f.opponent != null && !f.opponent.isEmpty()) {
             e.opp = f.opponent;
             e.end = f.start + Math.max(0, f.durationMs);
@@ -375,12 +377,23 @@ public final class Rank {
     // ------------------------------------------------------------------ playing the ledger back
 
     private static void rebuildLadders() {
-        Ladder all = new Ladder();
         Map<CoachMode, Ladder> by = new EnumMap<>(CoachMode.class);
-        for (int i = 0; i < LEDGER.size(); i++) {
-            Entry e = LEDGER.get(i);
+        overall = play(LEDGER, season, System.currentTimeMillis(), by);
+        kits = by;
+        revision++;
+    }
+
+    /**
+     * Plays a ledger back in order (1.3.6-beta.12: split out so tests can run it): the overall rank is returned and
+     * each kit's rank goes into {@code by}. Only wins and losses from this season count; free hits and the earlier
+     * pieces of a fight that carried on don't.
+     */
+    static Ladder play(List<Entry> ledger, long season, long now, Map<CoachMode, Ladder> by) {
+        Ladder all = new Ladder();
+        for (int i = 0; i < ledger.size(); i++) {
+            Entry e = ledger.get(i);
             // a piece of a fight that carried on: only the last piece counts, with its result (1.3.6-beta.1)
-            if (i + 1 < LEDGER.size() && carriedOn(e, LEDGER.get(i + 1))) continue;
+            if (i + 1 < ledger.size() && carriedOn(e, ledger.get(i + 1))) continue;
             // only wins and losses count; fights with no result and free hits don't use a placement or move RR
             if (e.result != FightRecord.WIN && e.result != FightRecord.LOSS || e.free || e.start < season) continue;
             decay(all, e.start);
@@ -392,16 +405,13 @@ public final class Rank {
                 apply(l, e);
             }
         }
-        long now = System.currentTimeMillis();
         decay(all, now);
         for (Ladder l : by.values()) decay(l, now);
-        overall = all;
-        kits = by;
-        revision++;
+        return all;
     }
 
     /** Is the next fight the same fight carried on: same player, starting within {@link #SAME_FIGHT_MS} of this one's end? */
-    private static boolean carriedOn(Entry e, Entry next) {
+    static boolean carriedOn(Entry e, Entry next) {
         // 1.3.6-beta.5: only a fight that ended on a teleport or vanish alone. A real death or kill message is a
         // real result, so a quick rematch against the same player is a new fight (beta.1 to beta.4 joined those,
         // which threw away every result but the last).
@@ -471,8 +481,11 @@ public final class Rank {
             moveMmr(l, e);
             if (l.phase > 0) {
                 // two-phase promotion (HT3 up): RR holds still, points decide it
+                int before = l.rr;
                 int[] r = phase(l, won, mmrGap);
                 move = r[0];
+                // 1.3.6-beta.12: a failed promotion shows the RR it cost (halved), not ±0
+                if (r[1] == 3) delta = l.rr - before;
                 note = r[1] == 1 ? "Phase " + l.phase + ": " + l.phasePts + "/" + PHASE_POINTS : r[1] == 2 ? "Phase 1 done" : r[1] == 3 ? "Promotion failed, RR halved" : "";
                 if (move == 1) note = "Promoted";
             } else {
