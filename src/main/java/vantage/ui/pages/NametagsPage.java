@@ -81,7 +81,7 @@ final class NametagsPage extends Page {
                 Roles.Role r = Roles.roleOf(id, name);
                 if (r == null) r = Roles.Role.MEMBER;
                 String tier = id != null ? vantage.badge.TierTags.shown(id) : null;
-                if (tier == null && Prefs.Tweaks.SHOW_TIERS.on()) tier = "HT3"; // an example, until you have a rank
+                if (tier == null && Prefs.Tweaks.SHOW_TIERS.on()) tier = "HT3"; // an example, until you have a skill tier
                 m.append(Roles.label(r, tier));
             }
             m.append(Component.literal(name));

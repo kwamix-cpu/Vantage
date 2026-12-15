@@ -69,23 +69,6 @@ public final class FightSummary extends HudModule {
                         "Reg", Theme.pct(r.regOk, r.regOk + r.regFail)}};
     }
 
-    /** "+15 RR", "+15 RR, Promotion series 1-0" (or "Placement 3/10", "Placed LT3") for the fight's kit, or "". */
-    private static String rrText(FightRecord r, boolean preview) {
-        if (preview) return "+15 RR";
-        try {
-            vantage.coach.CoachMode kit = vantage.coach.Profile.kitOf(r);
-            if (kit == null) return "";
-            if (vantage.coach.Profile.freeHit(r)) return "Free hit, not ranked";
-            if (r.result != FightRecord.WIN && r.result != FightRecord.LOSS) return "Not ranked";
-            vantage.coach.Rank.Change c = vantage.coach.Rank.changeFor(r.start, kit);
-            if (c == null) return "";
-            if (c.move == 2 || c.placement > 0) return vantage.coach.Rank.changeText(c);
-            return vantage.coach.Rank.changeText(c) + (c.move == 1 ? " \u25b2" : c.move == -1 ? " \u25bc" : "");
-        } catch (Throwable t) {
-            return "";
-        }
-    }
-
     @Override public int height(Font f) { return size.i() == 0 ? 52 : 78; }
 
     @Override public boolean active() {
@@ -131,12 +114,6 @@ public final class FightSummary extends HudModule {
         text(g, f, r.opponent, nx + Theme.width(f, "vs "), 7, Theme.fade(Theme.TEXT, a));
         String clock = Theme.clock(r.durationMs);
         right(g, f, clock, w - 8, 7, Theme.fade(Theme.DIM, a));
-        // the rank points this fight gave or took (1.3.5)
-        String rrs = rrText(r, p);
-        if (!rrs.isEmpty()) {
-            int rc = rrs.startsWith("+") ? Theme.GOOD : rrs.startsWith("-") ? Theme.BAD : Theme.DIM;
-            right(g, f, rrs, w - 8 - Theme.width(f, clock) - 8, 7, Theme.fade(rc, a));
-        }
         g.fill(1, 19, w - 1, 20, Theme.fade(Theme.LINE, a));
 
         String[][] cells = cellsOf(r);

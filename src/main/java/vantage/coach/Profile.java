@@ -148,7 +148,7 @@ public final class Profile {
     }
 
     /**
-     * Skills that are tracked and coached but no longer graded in Tier Ranking (1.3.4-beta.13): Sprint hits,
+     * Skills that are tracked and coached but no longer graded in Skill Tier (1.3.4-beta.13): Sprint hits,
      * Knockback and Defence; Damage trade, Trading, Crits, First hits, Armour and Pot speed too (1.3.5). Coaching
      * tips about the ungraded ones still show, so {@link #applies} keeps them.
      * Combos and Swing control stop being graded in 1.3.6-beta.3.
@@ -997,31 +997,21 @@ public final class Profile {
 
     /**
      * After a fight (before it's saved): the same numbers the Profile page will show once it is, for the kit the
-     * fight was tagged with. The headline is the kit's rank and the points this fight gave or took (1.3.5), then
-     * the skill score: the overall tier over all your fights in that kit, with how this
+     * fight was tagged with. The headline is the skill score: the overall tier over all your fights in that kit, with how this
      * fight moved it; then your last 10 against the 10 before (the page's arrows); then your best and weakest skill.
      */
     public static String afterFight(FightRecord r) {
         CoachMode kit = kitOf(r);
         if (kit == null) kit = CoachMode.current();
-        if (freeHit(r)) {
-            Rank.record(r);
-            return "Free hit (you didn't fight back): not counted for your " + kit.label + " Rank or Skill.";
-        }
+        if (freeHit(r)) return "Free hit (you didn't fight back): not counted for your " + kit.label + " Skill.";
         List<FightRecord> prev = recent(kit);
         prev.remove(r);
         List<FightRecord> now = new ArrayList<>(prev.size() + 1);
         now.add(r);
         now.addAll(prev);
         Snapshot was = new Snapshot(kit, prev), is = new Snapshot(kit, now);
-        // 1.3.5: the rank (Valorant-style points) leads; the skill score follows
-        Rank.record(r);
-        int kitsPlayed = 1;
-        for (KitTier t : kitTiers()) if (t.kit != kit) kitsPlayed++;
-        String rank = Rank.line(kit.label + " Rank:", kit, r.start)
-                + (r.result == FightRecord.WIN || r.result == FightRecord.LOSS ? "" : " (no result, not ranked)");
-        String overallRank = kitsPlayed < 2 ? "" : " | " + Rank.line("Overall", null, r.start);
-        if (is.overall < 0) return rank + overallRank + ".";
+        // 1.3.6-beta.15: ranks (RR) are gone; the skill tier is the headline
+        if (is.overall < 0) return kit.label + " Skill: not enough fights yet.";
         int a = is.overall, b = was.overall;
         String change = b < 0 ? "" : a > b ? " (+" + (a - b) + ")" : a < b ? " (" + (a - b) + ")" : " (no change)";
         String lastTen = is.recentOverall < 0 || is.count() < 2 ? ""
@@ -1029,6 +1019,6 @@ public final class Profile {
                 + (is.hasTrend() ? " " + trend(is.recentOverall, is.beforeOverall) : "");
         String tail = is.best < 0 ? "" : " | best " + SKILLS[is.best] + " " + tier(is.sc[is.best])
                 + ", weakest " + SKILLS[is.weakest] + " " + tier(is.sc[is.weakest]);
-        return rank + overallRank + " | Skill " + tier(a) + " (" + a + "/100)" + change + lastTen + tail + ".";
+        return kit.label + " Skill " + tier(a) + " (" + a + "/100)" + change + lastTen + tail + ".";
     }
 }
