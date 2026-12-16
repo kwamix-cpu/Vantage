@@ -39,14 +39,14 @@ public final class Combat {
         }
     }
 
-    /** You attacked an entity (Fabric AttackEntityCallback, before vanilla resets the attack charge). */
+    /**
+     * You attacked an entity (Fabric AttackEntityCallback, before vanilla resets the attack charge and sends the
+     * attack). Only what has to be read before the attack (charge, sprint, crit, reach, aim) is read here; the
+     * recording runs after the attack has gone out (AttackQueue), so it never delays the packet.
+     */
     public static void onAttack(Player self, Entity target) {
         if (!(target instanceof LivingEntity)) {
-            try {
-                KitStats.onAttack(self, target);   // end crystals
-            } catch (Throwable t) {
-                vantage.Vantage.LOG.debug("kit attack read failed", t);
-            }
+            AttackQueue.later(() -> KitStats.onAttack(self, target));   // end crystals
             return;
         }
         float charge = self.getAttackStrengthScale(0.5f);
@@ -64,15 +64,22 @@ public final class Combat {
         double reach = Math.sqrt(target.getBoundingBox().distanceToSqr(self.getEyePosition()));
         HitQuality q = HitQuality.grade(charged, crit, charged && sprinting, reach, Prefs.Combat.THREE_BLOCK.i() / 100.0);
         int zone = aimZone(self, target);
+        int cell = lastCell;
+        boolean real = target instanceof Player p && p != self && FightTracker.isRealPlayer(p);
+        double dmg = real ? DamageEstimate.hit(self, (Player) target, charge, crit) : -1;
+        // a sweep: a charged sword hit from the ground, not sprinting and not a crit (the weakest knockback)
+        boolean sweep = real && charged && !sprinting && !crit && self.onGround() && DamageEstimate.holdingSword(self);
+        boolean sprintHit = charged && sprinting;
 
-        HudEvents.hit(q, reach);
-        HitSounds.play(q);
-        if (target instanceof Player p && p != self && FightTracker.isRealPlayer(p)) {
+        AttackQueue.later(() -> {
+            HudEvents.hit(q, reach);
+            HitSounds.play(q);
+            if (!real) return;
+            Player p = (Player) target;
             FightTracker.onHit(p, q, reach, zone);
-            FightTracker.addDamage(DamageEstimate.hit(self, p, charge, crit), charge);
-            // a sweep: a charged sword hit from the ground, not sprinting and not a crit (the weakest knockback)
-            if (charged && !sprinting && !crit && self.onGround() && DamageEstimate.holdingSword(self)) FightTracker.addSweep();
-            FightTracker.noteHit(lastCell, reach);
+            FightTracker.addDamage(dmg, charge);
+            if (sweep) FightTracker.addSweep();
+            FightTracker.noteHit(cell, reach);
             try {
                 KitStats.onAttack(self, p);
             } catch (Throwable t) {
@@ -80,9 +87,9 @@ public final class Combat {
             }
             AimTrack.swing(self, p, true);
             vantage.coach.Coach.onMyHit(p, q);
-            vantage.coach.ShieldCoach.onAttack(self, p, crit, charged && sprinting);
+            vantage.coach.ShieldCoach.onAttack(self, p, crit, sprintHit);
             perHitChat(q, reach);
-        }
+        });
     }
 
     /**
