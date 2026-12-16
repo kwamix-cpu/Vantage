@@ -729,6 +729,16 @@ public class MenuScreen extends VScreen {
         confirmDone = false;
     }
 
+    /** What the right-clicked text belongs to: what it was drawn with, else the setting row under the mouse. */
+    private String editKeyAt(double mx, double my) {
+        String k = MenuEdits.hoveredKey();
+        if (k != null) return k;
+        List<Widget> list = sw > 0 && Theme.inside(mx, my, sx, sy, sw, sh) ? side : widgets;
+        double py = my + Math.round(list == side ? sideScroll : scroll);
+        for (Widget w : list) if (w instanceof Widgets.LabelRow r && r.editKey != null && Theme.inside(mx, py, w.x, w.y, w.w, w.h)) return r.editKey;
+        return null;
+    }
+
     /** Where a dragged sidebar page or card would go: the index among the others. */
     private int dropIndex(int[] tops, int[] heights, int from, double y) {
         int j = 0;
@@ -1010,7 +1020,7 @@ public class MenuScreen extends VScreen {
                 String hov = MenuEdits.hovered();
                 if (hov != null) {
                     Widgets.TextBox.focused = null;
-                    openPopover(new RenamePopover(hov, MenuEdits.hoveredKey(), (int) mx + 4, (int) my + 4));
+                    openPopover(new RenamePopover(hov, editKeyAt(mx, my), (int) mx + 4, (int) my + 4, MenuEdits.hoveredHud(), null));
                     return true;
                 }
             }

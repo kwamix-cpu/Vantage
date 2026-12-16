@@ -7,6 +7,7 @@ import vantage.config.Settings;
 import vantage.ui.MenuScreen;
 import vantage.ui.Theme;
 import vantage.ui.Widget;
+import vantage.ui.Widgets;
 import vantage.ui.pages.ModulePage;
 import vantage.compat.Gfx;
 import vantage.compat.Mc;
@@ -52,14 +53,34 @@ public class HudEditorScreen extends VScreen {
         return mx >= b.x() + b.w() - HANDLE && mx < b.x() + b.w() + 3 && my >= b.y() + b.h() - HANDLE && my < b.y() + b.h() + 3;
     }
 
-    private int doneX() { return width / 2 - 92; }
-    private int resetX() { return width / 2 - 28; }
-    private int menuX() { return width / 2 + 36; }
+    /** The owner's buttons (Edit text, then Save and Stop while editing) push the row left. */
+    private int shift() { return !vantage.ui.MenuEdits.allowed() ? 0 : vantage.ui.MenuEdits.editing() ? 64 : 32; }
+    private int doneX() { return width / 2 - 92 - shift(); }
+    private int resetX() { return width / 2 - 28 - shift(); }
+    private int menuX() { return width / 2 + 36 - shift(); }
+    private int editX() { return width / 2 + 100 - shift(); }
+    private int stopX() { return width / 2 + 164 - shift(); }
+
+    // ------------------------------------------------------------------ owner: HUD text for everyone (1.3.7-beta.4)
+
+    private vantage.ui.RenamePopover pop;
+    private final Widget.Ctx ctx = new Widget.Ctx();
+
+    private Widget.Ctx ctx(Gfx g, double mx, double my) {
+        ctx.g = g;
+        ctx.font = font;
+        ctx.mx = (int) mx;
+        ctx.my = (int) my;
+        ctx.dt = 0.016f;
+        return ctx;
+    }
     private int btnY() { return height - 26; }
 
     @Override
     protected void draw(Gfx g, int mx, int my, float delta) {
         drawVanilla(g, mx, my, delta);
+        boolean texts = vantage.ui.MenuEdits.editing();
+        vantage.ui.MenuEdits.frame(mx, my);
         // faint thirds grid: modules snap to the nearest screen point when dropped
         for (int i = 1; i < 3; i++) {
             g.fill(width * i / 3, 0, width * i / 3 + 1, height, 0x10FFFFFF);
@@ -73,10 +94,13 @@ public class HudEditorScreen extends VScreen {
         Hud.stack(font, width, height, true);
         HudModule hover = moduleAt(mx, my);
         for (HudModule m : Hud.MODULES) {
+            if (!m.listed()) continue;
             HudModule.Box b = box(m);
             boolean on = m.enabled.on();
+            vantage.ui.MenuEdits.probing(texts && pop == null);
             if (on) m.render(g, font, width, height, true);
             else Theme.box(g, b.x(), b.y(), b.w(), b.h(), 0x22FFFFFF);
+            vantage.ui.MenuEdits.probing(false);
             boolean active = m == selected || m == dragging || m == hover;
             g.outline(b.x() - 2, b.y() - 2, b.w() + 4, b.h() + 4, active ? Theme.accent() : on ? 0x66FFFFFF : 0x33FFFFFF);
             if (active) {
@@ -84,17 +108,24 @@ public class HudEditorScreen extends VScreen {
                 g.fill(hx, hy, hx + HANDLE, hy + HANDLE, Theme.accent());
                 g.fill(hx + 2, hy + 2, hx + HANDLE - 1, hy + HANDLE - 1, Theme.TEXT);
             }
-            String tag = m.name + "  " + m.scale.i() + "%" + (on ? "" : "  (hidden)");
+            String tag = m.displayName() + "  " + m.scale.i() + "%" + (on ? "" : "  (hidden)");
             int ty = b.y() - 12 < 26 ? b.y() + b.h() + 4 : b.y() - 12;
             Theme.text(g, font, tag, b.x(), ty, on ? (active ? Theme.TEXT : Theme.LABEL) : Theme.DIM);
         }
 
-        String help = "Drag to move · corner or scroll: size · double-click: settings · right-click: hide · Shift+R: reset";
+        String hov = texts && pop == null ? vantage.ui.MenuEdits.hovered() : null;
+        if (hov != null) {
+            float[] hb = vantage.ui.MenuEdits.hoveredBox();
+            int x1 = (int) Math.floor(hb[0]) - 2, y1 = (int) Math.floor(hb[1]) - 2, x2 = (int) Math.ceil(hb[2]) + 2, y2 = (int) Math.ceil(hb[3]) + 2;
+            g.outline(x1, y1, x2 - x1, y2 - y1, Theme.WARN);
+        }
+        String help = texts ? "Editing HUD text for everyone: click any word on an element to rename it, then Save"
+                : "Drag to move · corner or scroll: size · double-click: settings · right-click: hide · Shift+R: reset";
         int hw = Theme.width(font, help) + 16;
         Theme.frame(g, width / 2 - hw / 2, 6, hw, 16, Theme.overlayFill(), Theme.BORDER);
         Theme.centered(g, font, help, width / 2, 10, Theme.TEXT);
         if (selected != null) {
-            String sel = selected.name + " · " + selected.scale.i() + "% · " + HudModule.ANCHORS[selected.anchor.i()]
+            String sel = selected.displayName() + " · " + selected.scale.i() + "% · " + HudModule.ANCHORS[selected.anchor.i()]
                     + " · arrows nudge, + / - size, 0 = 100%";
             int sw = Theme.width(font, sel) + 16;
             Theme.frame(g, width / 2 - sw / 2, btnY() - 22, sw, 16, Theme.overlayFill(), Theme.BORDER);
@@ -103,6 +134,20 @@ public class HudEditorScreen extends VScreen {
         button(g, doneX(), "Done", true, mx, my);
         button(g, resetX(), "Reset all", false, mx, my);
         button(g, menuX(), "Settings", false, mx, my);
+        if (vantage.ui.MenuEdits.allowed()) {
+            if (!texts) button(g, editX(), "Edit text", false, mx, my);
+            else {
+                button(g, editX(), vantage.ui.MenuEdits.saving() ? "Saving" : "Save", vantage.ui.MenuEdits.dirty(), mx, my);
+                button(g, stopX(), "Stop", false, mx, my);
+            }
+        }
+        String msg = vantage.ui.MenuEdits.message;
+        if (msg != null && System.currentTimeMillis() - vantage.ui.MenuEdits.messageAt < 6000) {
+            int mw = Theme.width(font, msg) + 16;
+            Theme.frame(g, width / 2 - mw / 2, btnY() - 44, mw, 16, Theme.overlayFill(), Theme.alpha(Theme.WARN, 0x80));
+            Theme.centered(g, font, msg, width / 2, btnY() - 40, Theme.WARN);
+        }
+        if (pop != null) pop.render(ctx(g, mx, my));
     }
 
     private void button(Gfx g, int x, String text, boolean primary, int mx, int my) {
@@ -119,6 +164,7 @@ public class HudEditorScreen extends VScreen {
     private HudModule moduleAt(double mx, double my) {
         for (int i = Hud.MODULES.size() - 1; i >= 0; i--) {
             HudModule m = Hud.MODULES.get(i);
+            if (!m.listed()) continue;
             if (box(m).contains(mx, my) || (m == selected && onHandle(m, mx, my))) return m;
         }
         return null;
@@ -129,6 +175,32 @@ public class HudEditorScreen extends VScreen {
     @Override
     protected boolean onClick(double evX, double evY, int evB, boolean doubled) {
         double mx = evX, my = evY;
+        if (pop != null) {
+            if (pop.over(ctx(null, mx, my))) pop.click(ctx, evB);
+            else { pop = null; Widgets.TextBox.focused = null; }
+            return true;
+        }
+        if (evB == 0 && vantage.ui.MenuEdits.allowed()) {
+            if (Theme.inside(mx, my, editX(), btnY(), 60, 18)) {
+                Widget.clickSound();
+                if (!vantage.ui.MenuEdits.editing()) vantage.ui.MenuEdits.start();
+                else if (vantage.ui.MenuEdits.dirty()) vantage.ui.MenuEdits.save();
+                return true;
+            }
+            if (vantage.ui.MenuEdits.editing() && Theme.inside(mx, my, stopX(), btnY(), 60, 18)) {
+                Widget.clickSound();
+                vantage.ui.MenuEdits.stop();
+                return true;
+            }
+        }
+        if (vantage.ui.MenuEdits.editing() && (evB == 0 || evB == 1) && vantage.ui.MenuEdits.hovered() != null
+                && !Theme.inside(mx, my, doneX(), btnY(), stopX() + 60 - doneX(), 18)) {
+            pop = new vantage.ui.RenamePopover(vantage.ui.MenuEdits.hovered(), null, (int) mx + 4, (int) my + 4, true,
+                    () -> pop = null);
+            pop.x = Math.max(4, Math.min(width - pop.w - 4, pop.x));
+            pop.y = Math.max(4, Math.min(height - pop.h - 4, pop.y));
+            return true;
+        }
         if (evB == 0) {
             if (Theme.inside(mx, my, doneX(), btnY(), 60, 18)) { Widget.clickSound(); onClose(); return true; }
             if (Theme.inside(mx, my, resetX(), btnY(), 60, 18)) { Widget.clickSound(); Hud.resetAllLayouts(); return true; }
@@ -238,6 +310,7 @@ public class HudEditorScreen extends VScreen {
 
     @Override
     protected boolean onKey(int key) {
+        if (pop != null) { if (key == 256) { pop = null; Widgets.TextBox.focused = null; return true; } return pop.key(ctx, key); }
         // Shift+R resets every layout (1.3.6-beta.16: R alone did, so one stray key press lost your whole layout)
         if (key == 82 && (vantage.replay.Replay3DScreen.phys(340) || vantage.replay.Replay3DScreen.phys(344))) { Hud.resetAllLayouts(); return true; }
         if (selected != null) {
@@ -260,4 +333,7 @@ public class HudEditorScreen extends VScreen {
         }
         return false;
     }
+
+    @Override
+    protected boolean onChar(int codepoint) { return pop != null && pop.typed(ctx, codepoint); }
 }

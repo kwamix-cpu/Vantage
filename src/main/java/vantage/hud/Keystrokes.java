@@ -111,6 +111,7 @@ public final class Keystrokes extends HudModule {
         // with no ink (no shadow here), so centre on width - 1 to keep the text in the middle of the key.
         g.translate(x + w / 2f, y + (K - 18 * 0.75f) / 2f);
         g.scale(0.75f, 0.75f);
+        label = vantage.ui.MenuEdits.t(label);
         g.text(f, label, Math.round(-(Theme.width(f, label) - 1) / 2f), 0, col, false);
         g.text(f, s, Math.round(-(Theme.width(f, s) - 1) / 2f), 11, Theme.fade(col, 0.8f), false);
         g.pop();

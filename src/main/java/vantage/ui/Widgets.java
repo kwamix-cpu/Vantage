@@ -90,9 +90,13 @@ public final class Widgets {
 
     private static Widget row(Option<?> o) {
         // locked for everyone by the Vantage team (client.json): show what it's locked to instead of a control
-        if (o.locked()) return new InfoRow(o.label, o.description + " Locked by the Vantage team for now"
-                + (o.lockNote() != null ? ": " + o.lockNote() : "."),
-                () -> "Locked: " + shown(o), () -> Theme.DIM);
+        if (o.locked()) {
+            InfoRow r = new InfoRow(o.label, o.description + " Locked by the Vantage team for now"
+                    + (o.lockNote() != null ? ": " + o.lockNote() : "."),
+                    () -> "Locked: " + shown(o), () -> Theme.DIM);
+            r.editKey = "opt:" + o.id;
+            return r;
+        }
         if (o instanceof BoolOption b) return new BoolRow(b);
         if (o instanceof IntOption i) return new SliderRow(i);
         if (o instanceof ChoiceOption ch) return new ChoiceRow(ch);
@@ -114,6 +118,8 @@ public final class Widgets {
     abstract static class LabelRow extends Widget {
         final String label, desc;
         final Option<?> option;      // for the reset button, may be null
+        /** What the owner's menu edit mode offers for this row's label: "opt:id" to set it for everyone. */
+        String editKey;
         int controlW;
 
         LabelRow(String label, String desc, Option<?> option, int h) {
@@ -121,6 +127,7 @@ public final class Widgets {
             this.label = label;
             this.desc = desc == null ? "" : desc;
             this.option = option;
+            this.editKey = option != null ? "opt:" + option.id : null;
         }
 
         java.util.List<String> lines = java.util.List.of();
@@ -151,7 +158,9 @@ public final class Widgets {
 
         void drawFrame(Ctx c) {
             Theme.card(c.g, x, y, w, h, hoverColor(c, Theme.ROW, Theme.ROW_HOVER), hover > 0.5f);
+            MenuEdits.key(editKey);
             Theme.text(c.g, c.font, Theme.fit(c.font, label, textW()), x + PAD, y + (lines.isEmpty() ? (h - 8) / 2 : 6), Theme.TEXT);
+            MenuEdits.key(null);
             for (int i = 0; i < lines.size(); i++) Theme.text(c.g, c.font, lines.get(i), x + PAD, y + 17 + i * 10, Theme.DIM);
             if (option != null && !option.isDefault()) {
                 Theme.icon(c.g, Theme.Icon.RESET, resetX() + 2, y + (h - 8) / 2, overReset(c) ? Theme.TEXT : Theme.DIM);

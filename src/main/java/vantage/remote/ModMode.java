@@ -20,6 +20,11 @@ public final class ModMode {
     /** Built tags by role, colour and text. Render thread. */
     private static final java.util.Map<String, Component> TAGS = new java.util.HashMap<>();
 
+    /** Each staff player's line and what it was made from. Render thread. */
+    private record Made(Roles.Role role, Roles.ModTag style, Component tag) {}
+
+    private static final java.util.Map<java.util.UUID, Made> MADE = new java.util.HashMap<>();
+
     /** True when you are staff and have Mod Mode on. */
     public static boolean active() {
         return Prefs.Updates.MOD_MODE.on() && Roles.isStaff(Roles.mine());
@@ -47,6 +52,9 @@ public final class ModMode {
         Roles.Role r = Roles.roleOf(p);
         if (!Roles.isStaff(r)) return null;
         Roles.ModTag style = Roles.modTag(p.getName().getString());
+        // 1.3.7-beta.4: asked for every staff nametag every frame, so the line they had last frame comes straight back
+        Made last = MADE.get(p.getUUID());
+        if (last != null && last.role == r && last.style == style) return last.tag;
         String text = style != null ? style.text() : "MOD MODE";
         int color = style != null && style.color() >= 0 ? style.color() : r.color;
         String key = r.ordinal() + ":" + color + ":" + text;
@@ -57,6 +65,8 @@ public final class ModMode {
                     .append(Component.literal(text).withStyle(Style.EMPTY.withColor(color).withBold(true)));
             TAGS.put(key, t);
         }
+        if (MADE.size() > 256) MADE.clear();
+        MADE.put(p.getUUID(), new Made(r, style, t));
         return t;
     }
 

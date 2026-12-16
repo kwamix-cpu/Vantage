@@ -71,12 +71,14 @@ public final class Remote {
         t.start();
     }
 
+    /** One client for every fetch: each new one starts its own threads, which then hang around until collected. */
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+
     private static void fetch() {
         try {
-            HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
             HttpRequest req = HttpRequest.newBuilder(URI.create(URL + "?t=" + System.currentTimeMillis() / 60000))
                     .timeout(Duration.ofSeconds(15)).header("User-Agent", "Vantage").GET().build();
-            HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> res = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
             if (res.statusCode() == 404) { use(new JsonObject()); return; } // no client.json: nothing locked
             if (res.statusCode() != 200) return;
             JsonElement j = JsonParser.parseString(res.body());
@@ -211,12 +213,20 @@ public final class Remote {
     }
 
     private static String toldMin;
+    /** The min_version last compared with this version, and whether this version is older: compared once, not every tick. */
+    private static String checkedMin;
+    private static boolean belowMin;
 
     /** Clients older than "min_version" are asked to update once per version, and checked for one straight away. */
     private static void minVersion(Minecraft mc) {
         if (mc.player == null) return;
         String min = str(current, "min_version");
-        if (min == null || min.equals(toldMin) || !Updater.newer(min, Vantage.VERSION)) return;
+        if (min == null || min.equals(toldMin)) return;
+        if (!min.equals(checkedMin)) {
+            checkedMin = min;
+            belowMin = Updater.newer(min, Vantage.VERSION);
+        }
+        if (!belowMin) return;
         toldMin = min;
         String why = str(current, "min_text");
         Mc.chat(Component.literal("§5[Vantage] §cThis Vantage is out of date. §f"

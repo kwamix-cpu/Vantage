@@ -60,6 +60,8 @@ public final class StaffPage extends Page {
     private static String addName = "";
     private static int addRole = Roles.Role.MOD.ordinal();
     // Mod Mode tab
+    /** The slot open in Your HUD elements. */
+    private static int customSlot;
     private static String tagName = "", tagText = "";
     private static int tagColor;
     // News tab
@@ -126,7 +128,29 @@ public final class StaffPage extends Page {
             vantage.ui.MenuEdits.start();
             s.toast("Editing the menu. Right-click any text to rename it, drag pages, cards and HUD tiles to move them.");
         }));
-        a.add(new Widgets.Note(() -> "Live now: " + vantage.ui.MenuEdits.summaryLive() + ". Needs Mod Mode on, and your GitHub token to save."));
+        a.add(new Widgets.Note(() -> "Live now: " + vantage.ui.MenuEdits.summaryLive() + ". Needs Mod Mode on, and your GitHub token to save. "
+                + "HUD words: Edit layout, then Edit text."));
+        a.end();
+
+        a.card("Your HUD elements", "new for every player");
+        String[] slots = new String[vantage.ui.MenuEdits.SLOTS];
+        for (int i = 0; i < slots.length; i++) slots[i] = (vantage.ui.MenuEdits.custom(i, 1).isBlank() ? "+" : "") + (i + 1);
+        a.add(new Widgets.Chips(slots, () -> customSlot, i -> { customSlot = i; Widgets.TextBox.focused = null; s.requestRebuild(); }));
+        int slot = customSlot;
+        a.add(new Widgets.TextBox("staff.customName" + slot, "Name in the menu, like Server info",
+                () -> vantage.ui.MenuEdits.custom(slot, 0), v -> { if (!vantage.ui.MenuEdits.setCustom(slot, 0, v)) s.toast("Turn Mod Mode on first."); },
+                32, Theme.Icon.HUD));
+        a.add(new Widgets.TextBox("staff.customText" + slot, "Text, like Ping {ping} ms | {server}",
+                () -> vantage.ui.MenuEdits.custom(slot, 1), v -> { if (!vantage.ui.MenuEdits.setCustom(slot, 1, v)) s.toast("Turn Mod Mode on first."); },
+                160, Theme.Icon.PAGE));
+        a.add(new Widgets.TextBox("staff.customDesc" + slot, "What it's for (shown when pointing at it)",
+                () -> vantage.ui.MenuEdits.custom(slot, 2), v -> { if (!vantage.ui.MenuEdits.setCustom(slot, 2, v)) s.toast("Turn Mod Mode on first."); },
+                120, Theme.Icon.BULB));
+        a.row(new Widgets.Button(() -> "Remove element " + (slot + 1), Theme.Icon.TRASH, false,
+                () -> !vantage.ui.MenuEdits.custom(slot, 1).isBlank(), () -> { vantage.ui.MenuEdits.clearCustom(slot); s.requestRebuild(); }));
+        a.add(new Widgets.Note(() -> "Each element is a new HUD element for every player, on by default, with its own size, colour, background "
+                + "and place they can change (and you can set those for everyone from its settings page). | starts a new line. Values: {"
+                + String.join("} {", vantage.hud.CustomText.VALUES) + "}. Typing starts editing; Save for everyone at the top sends it."));
         a.end();
 
         b.card("Mod Mode tags", "roles.json");
