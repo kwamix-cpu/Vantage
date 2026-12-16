@@ -6,13 +6,13 @@
   "manager": [
     "yCryptic"
   ],
-  "dev": [],
+  "dev": [
+    "NovaX23_"
+  ],
   "admin": [
     "Avsalom"
   ],
-  "mod": [
-    "NovaX23_"
-  ],
+  "mod": [],
   "creator": [],
   "member": []
 }
