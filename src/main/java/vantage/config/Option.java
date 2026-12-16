@@ -14,6 +14,10 @@ public abstract class Option<T> {
     protected T value;
     /** A value the Vantage team locked this option to for everyone (client.json "locks"), or null. Your own value is kept underneath. */
     private volatile T forced;
+    /** A soft lock only changes the default: players who picked their own value keep it. */
+    private volatile boolean soft;
+    /** Why the Vantage team locked it, shown on the locked row, or null. */
+    private volatile String note;
 
     protected Option(String id, String label, String description, T defaultValue) {
         this.id = id;
@@ -27,11 +31,25 @@ public abstract class Option<T> {
     /** The value in use: the locked one while the Vantage team has locked this option, otherwise yours. */
     public T get() {
         T f = forced;
-        return f != null ? f : value;
+        if (f == null) return value;
+        return soft && !value.equals(defaultValue) ? value : f;
     }
 
     /** True while the Vantage team has locked this option for everyone. */
-    public boolean locked() { return forced != null; }
+    public boolean locked() { return forced != null && !soft; }
+
+    /** True while the Vantage team has changed this option's default for everyone who hasn't picked their own. */
+    public boolean remoteDefault() { return forced != null && soft; }
+
+    /** The Vantage team's reason for the lock, or null. */
+    public String lockNote() { return note; }
+
+    /** Locks (soft false) or changes the default (soft true), with an optional note for players. */
+    public void lock(JsonElement e, boolean soft, String note) {
+        lock(e);
+        this.soft = soft;
+        this.note = note == null || note.isBlank() ? null : note;
+    }
 
     /** Your own value, saved to your settings file, even while the option is locked. */
     public T own() { return value; }

@@ -3,12 +3,19 @@ package vantage.ui.pages;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import net.minecraft.client.Minecraft;
+import vantage.badge.Presence;
 import vantage.badge.Roles;
 import vantage.compat.Mc;
+import vantage.config.BoolOption;
+import vantage.config.ChoiceOption;
+import vantage.config.ColorOption;
+import vantage.config.IntOption;
 import vantage.config.Option;
 import vantage.config.Prefs;
 import vantage.config.Settings;
+import vantage.config.TextOption;
 import vantage.remote.GitHubFiles;
 import vantage.remote.ModMode;
 import vantage.remote.Remote;
@@ -22,15 +29,25 @@ import vantage.ui.Widgets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 /**
- * Staff page, only in the sidebar for Vantage staff (roles.json). Staff get the Mod Mode switch. The owner also gets
- * live control of every Vantage client: roles and badges, announcements, and locking any setting for everyone, saved
- * straight to roles.json and client.json in the repo with the owner's own GitHub token.
+ * Staff page, only in the sidebar for Vantage staff (roles.json). Staff get the Mod Mode switch. The owner gets tabs
+ * for live control of every Vantage client, saved straight to roles.json and client.json in the repo with the owner's
+ * own GitHub token: Mod Mode tags, Vantage players on your server, roles, setting locks, news and updates.
  */
 public final class StaffPage extends Page {
     private static final Roles.Role[] ROLES = Roles.Role.values();
     private static final String[] ROLE_NAMES = {"Owner", "Manager", "Dev", "Admin", "Mod", "Creator", "Member"};
+    private static final String[] OWNER_TABS = {"Mod Mode", "Players", "Roles", "Locks", "News", "Updates"};
+    private static final int MOD = 0, PLAYERS = 1, ROLES_TAB = 2, LOCKS = 3, NEWS = 4, UPDATES = 5;
+    private static final String[] MC = {"All versions", "1.21.11", "26.2"};
+    private static final String[] EXPIRES = {"Never", "1 hour", "1 day", "7 days", "30 days"};
+    private static final long[] EXPIRES_MS = {0, 3_600_000L, 86_400_000L, 7 * 86_400_000L, 30 * 86_400_000L};
+    private static final String[] TAG_COLORS = {"Role colour", "Red", "Gold", "Green", "Aqua", "Purple", "White"};
+    private static final int[] TAG_COLOR_RGB = {-1, 0xFF5555, 0xFFAA00, 0x55FF55, 0x55FFFF, 0xAA55FF, 0xFFFFFF};
+
+    private int tab;
 
     // what's loaded from GitHub and being edited (game thread, except where the worker hands results back)
     private static JsonObject roles, client;
@@ -39,27 +56,59 @@ public final class StaffPage extends Page {
     private static volatile boolean working;
     private static volatile String status = "";
 
-    private static String addName = "", announce = "", lockQuery = "";
+    // Roles tab
+    private static String addName = "";
     private static int addRole = Roles.Role.MOD.ordinal();
+    // Mod Mode tab
+    private static String tagName = "", tagText = "";
+    private static int tagColor;
+    // News tab
+    private static String announce = "", minVersion = "", minText = "";
+    private static int newsStyle, newsMc, newsExpires;
+    // Locks tab: the lock being edited
+    private static String lockQuery = "";
+    private static Option<?> editing;
+    private static JsonElement draftValue;
+    private static int draftMode, draftMc, draftWho, draftExpires;
+    private static long draftKeepUntil;
+    private static String draftBelow = "", draftNote = "";
 
     @Override public String title() { return "Staff"; }
 
     @Override public Theme.Icon icon() { return Theme.Icon.SHIELD; }
 
-    @Override public String subtitle() {
-        return owner() ? "Mod Mode and live control of every Vantage client" : "Mod Mode";
-    }
+    @Override public String subtitle() { return owner() ? "Mod Mode and live control of every Vantage client" : "Mod Mode"; }
+
+    @Override public List<String> tabs() { return owner() ? List.of(OWNER_TABS) : null; }
+
+    @Override public int selectedTab() { return owner() ? tab : 0; }
+
+    @Override public void selectTab(int i) { tab = Math.max(0, Math.min(OWNER_TABS.length - 1, i)); }
 
     static boolean visible() { return Roles.isStaff(Roles.mine()); }
 
     private static boolean owner() { return Roles.mine() == Roles.Role.OWNER; }
 
     @Override public void build(MenuScreen s, Layout l) {
+        if (!owner()) { modMode(s, l); return; }
+        if (tab != MOD && tab != UPDATES) githubBar(s, l);
+        switch (tab) {
+            case PLAYERS -> players(s, l);
+            case ROLES_TAB -> roles(s, l);
+            case LOCKS -> locks(s, l);
+            case NEWS -> news(s, l);
+            case UPDATES -> updates(s, l);
+            default -> modMode(s, l);
+        }
+    }
+
+    // ------------------------------------------------------------------ Mod Mode
+
+    private void modMode(MenuScreen s, Layout l) {
         Layout[] c = l.columns();
         Layout a = c[0], b = c[1];
-
         a.card("Mod Mode", "seen by every Vantage player");
-        a.add(new Widgets.ActionRow("Mod Mode", "Shows MOD MODE above your name to Vantage players. Also /vantage modmode.",
+        a.add(new Widgets.ActionRow("Mod Mode", "Shows a tag above your name to Vantage players. Also /vantage modmode.",
                 Prefs.Updates.MOD_MODE.on() ? "Turn off" : "Turn on", !Prefs.Updates.MOD_MODE.on(), () -> {
             ModMode.set(!Prefs.Updates.MOD_MODE.on());
             s.toast(Prefs.Updates.MOD_MODE.on() ? "Mod Mode on." : "Mod Mode off.");
@@ -67,89 +116,371 @@ public final class StaffPage extends Page {
         }));
         a.add(new Widgets.Note(() -> "Others see it at their next check-in (within about two minutes). Only players listed as staff in roles.json can show it."));
         a.end();
+        if (!owner()) { l.join(a, b); return; }
 
-        if (!owner()) {
-            l.join(a, b);
-            return;
-        }
-
-        a.card("GitHub", "owner only");
-        a.add(new Widgets.InfoRow("Token", "A GitHub token that can write to " + Updater.REPO + ". Kept only on this PC.",
-                () -> GitHubFiles.hasToken() ? "Saved" : "Not set", () -> GitHubFiles.hasToken() ? 0xFF55FF55 : Theme.DIM));
-        a.row(new Widgets.Button("Paste token", Theme.Icon.KEYS, !GitHubFiles.hasToken(), () -> {
-                    String t = Minecraft.getInstance().keyboardHandler.getClipboard().trim();
-                    if (!t.startsWith("github_pat_") && !t.startsWith("ghp_")) { s.toast("Copy a GitHub token first (starts with github_pat_)."); return; }
-                    try {
-                        GitHubFiles.saveToken(t);
-                        Minecraft.getInstance().keyboardHandler.setClipboard("");
-                        s.toast("Token saved. Press Load to start editing.");
-                    } catch (Exception e) {
-                        s.toast("Couldn't save the token: " + e.getMessage());
-                    }
-                    s.requestRebuild();
-                }),
-                new Widgets.Button("Forget token", Theme.Icon.TRASH, false, () -> {
-                    try { GitHubFiles.forgetToken(); } catch (Exception ignored) {}
-                    s.toast("Token removed from this PC.");
-                    s.requestRebuild();
-                }));
-        a.row(new Widgets.Button(() -> roles == null ? "Load from GitHub" : "Reload", Theme.Icon.RESET, roles == null,
-                        () -> !working && GitHubFiles.hasToken(), StaffPage::load),
-                new Widgets.Button(() -> "Save to GitHub" + (rolesChanged || clientChanged ? " *" : ""), Theme.Icon.PAGE, true,
-                        () -> !working && (rolesChanged || clientChanged), StaffPage::save));
-        a.add(new Widgets.Note(() -> status.isEmpty()
-                ? "Make a fine-grained token on GitHub (Settings > Developer settings) with Contents: Read and write on " + Updater.REPO + " only, copy it, then press Paste token."
-                : status));
-        a.end();
-
-        a.card("Updates", "every player");
-        a.add(new Widgets.InfoRow("This client", "Players on auto-update get each release you publish when they next restart.",
-                () -> vantage.Vantage.VERSION));
-        a.add(new Widgets.ActionRow("Latest release", Updater.status(), "Check", false, () -> {
-            Updater.checkNow();
-            s.toast("Checking GitHub for the latest release...");
-        }));
-        a.end();
-
+        b.card("Mod Mode tags", "roles.json");
         if (roles == null) {
-            b.card("Live control");
-            b.add(new Widgets.Note(() -> "Load from GitHub to edit roles, announcements and setting locks. Changes reach every Vantage player within about 10 minutes, no new jar needed."));
+            b.add(new Widgets.Note(() -> "Load from GitHub (on the Players, Roles, Locks or News tab) to give a staff member their own tag text and colour."));
             b.end();
             l.join(a, b);
             return;
         }
+        if (tagName.isEmpty()) tagName = Minecraft.getInstance().getUser().getName();
+        b.add(new Widgets.TextBox("staff.tagName", "Staff member", () -> tagName, v -> tagName = v.trim(), 16, Theme.Icon.PEOPLE));
+        b.add(new Widgets.TextBox("staff.tagText", "Tag text, like OWNER MODE", () -> tagText, v -> tagText = v, 24, Theme.Icon.PAGE));
+        b.add(new Widgets.Chips(TAG_COLORS, () -> tagColor, i -> { tagColor = i; s.requestRebuild(); }));
+        b.row(new Widgets.Button(() -> "Set tag", Theme.Icon.SHIELD, true, () -> !tagName.isEmpty(), () -> {
+                    JsonObject m = roles.get("modmode") instanceof JsonObject x ? x : new JsonObject();
+                    JsonObject t = new JsonObject();
+                    t.addProperty("text", tagText.isBlank() ? "MOD MODE" : tagText.trim());
+                    if (TAG_COLOR_RGB[tagColor] >= 0) t.addProperty("color", String.format("#%06X", TAG_COLOR_RGB[tagColor]));
+                    removeKey(m, tagName);
+                    m.add(tagName, t);
+                    roles.add("modmode", m);
+                    rolesChanged = true;
+                    s.toast("Tag set for " + tagName + " (not saved yet).");
+                    s.requestRebuild();
+                }),
+                new Widgets.Button(() -> "Back to MOD MODE", Theme.Icon.RESET, false, () -> !tagName.isEmpty(), () -> {
+                    if (roles.get("modmode") instanceof JsonObject m) { removeKey(m, tagName); rolesChanged = true; }
+                    s.requestRebuild();
+                }));
+        b.add(new Widgets.Note(() -> "Save to GitHub on another tab to send tag changes."));
+        if (roles.get("modmode") instanceof JsonObject m) {
+            for (var e : m.entrySet()) {
+                String name = e.getKey();
+                String text = e.getValue() instanceof JsonObject o && o.has("text") ? o.get("text").getAsString() : "MOD MODE";
+                b.add(new Widgets.ActionRow(name, text, "Edit", false, () -> {
+                    tagName = name;
+                    tagText = text;
+                    s.requestRebuild();
+                }));
+            }
+        }
+        b.end();
+        l.join(a, b);
+    }
 
-        // roles and badges
-        b.card("Roles & badges", "roles.json");
-        b.add(new Widgets.TextBox("staff.addName", "Player name", () -> addName, v -> addName = v.trim(), 16, Theme.Icon.PEOPLE));
-        b.add(new Widgets.Chips(ROLE_NAMES, () -> addRole, i -> { addRole = i; s.requestRebuild(); }));
-        b.add(new Widgets.Button(() -> addName.isEmpty() ? "Type a name to add" : "Make " + addName + " " + ROLE_NAMES[addRole],
+    private static void removeKey(JsonObject o, String name) {
+        for (String k : new ArrayList<>(o.keySet())) if (k.equalsIgnoreCase(name)) o.remove(k);
+    }
+
+    // ------------------------------------------------------------------ GitHub bar
+
+    private static void githubBar(MenuScreen s, Layout l) {
+        l.card("GitHub", GitHubFiles.hasToken() ? "token saved on this PC" : "no token yet");
+        if (!GitHubFiles.hasToken()) {
+            l.add(new Widgets.Note(() -> "Make a fine-grained token on GitHub (Settings > Developer settings) with Contents: Read and write on "
+                    + Updater.REPO + " only, copy it, then press Paste token. It stays on this PC."));
+        }
+        l.row(new Widgets.Button(() -> GitHubFiles.hasToken() ? "Forget token" : "Paste token", Theme.Icon.KEYS, !GitHubFiles.hasToken(), () -> true, () -> {
+                    if (GitHubFiles.hasToken()) {
+                        try { GitHubFiles.forgetToken(); } catch (Exception ignored) {}
+                        s.toast("Token removed from this PC.");
+                    } else {
+                        String t = Minecraft.getInstance().keyboardHandler.getClipboard().trim();
+                        if (!t.startsWith("github_pat_") && !t.startsWith("ghp_")) { s.toast("Copy a GitHub token first (starts with github_pat_)."); return; }
+                        try {
+                            GitHubFiles.saveToken(t);
+                            Minecraft.getInstance().keyboardHandler.setClipboard("");
+                            s.toast("Token saved. Press Load to start editing.");
+                        } catch (Exception e) {
+                            s.toast("Couldn't save the token: " + e.getMessage());
+                        }
+                    }
+                    s.requestRebuild();
+                }),
+                new Widgets.Button(() -> roles == null ? "Load from GitHub" : "Reload", Theme.Icon.RESET, roles == null,
+                        () -> !working, StaffPage::load),
+                new Widgets.Button(() -> "Save to GitHub" + (rolesChanged || clientChanged ? " *" : ""), Theme.Icon.PAGE, true,
+                        () -> !working && GitHubFiles.hasToken() && (rolesChanged || clientChanged), StaffPage::save));
+        if (!status.isEmpty()) l.add(new Widgets.Note(() -> status));
+        l.end();
+    }
+
+    private static boolean needLoad(Layout l, String what) {
+        if (roles != null) return false;
+        l.card(what);
+        l.add(new Widgets.Note(() -> "Press Load from GitHub above to start. Changes reach every Vantage player within about 10 minutes, no new jar needed."));
+        l.end();
+        return true;
+    }
+
+    // ------------------------------------------------------------------ Players
+
+    /** Vantage players you can see right now: you, plus everyone the check-in server says runs Vantage. */
+    private void players(MenuScreen s, Layout l) {
+        l.card("Vantage players here", "you and everyone checked in around you");
+        Minecraft mc = Minecraft.getInstance();
+        List<String[]> rows = new ArrayList<>(); // name, uuid
+        if (mc.player != null) rows.add(new String[]{mc.player.getName().getString(), mc.player.getUUID().toString()});
+        var conn = mc.getConnection();
+        for (UUID id : Presence.onlineIds()) {
+            String n = null;
+            if (conn != null && conn.getPlayerInfo(id) != null) n = conn.getPlayerInfo(id).getProfile().name();
+            if (n == null && mc.level != null && mc.level.getPlayerByUUID(id) != null) n = mc.level.getPlayerByUUID(id).getName().getString();
+            if (n != null) rows.add(new String[]{n, id.toString()});
+        }
+        if (rows.isEmpty()) l.add(new Widgets.Note(() -> "Join a server to see the Vantage players around you."));
+        String[] choices = new String[ROLE_NAMES.length + 1];
+        System.arraycopy(ROLE_NAMES, 0, choices, 0, ROLE_NAMES.length);
+        choices[ROLE_NAMES.length] = "None";
+        for (String[] r : rows) {
+            String name = r[0];
+            UUID id = UUID.fromString(r[1]);
+            Roles.Role role = listedRole(name);
+            boolean mod = Presence.isMod(id) || (mc.player != null && mc.player.getUUID().equals(id) && ModMode.active());
+            l.add(new Widgets.InfoRow(name, (role != null ? ROLE_NAMES[role.ordinal()] : "Vantage player") + (mod ? ", Mod Mode on" : ""),
+                    () -> role != null ? ROLE_NAMES[role.ordinal()] : "No role", () -> role == null ? Theme.DIM : 0xFF000000 | role.color));
+            if (roles != null) {
+                l.add(new Widgets.Chips(choices, () -> {
+                    Roles.Role lr = listedRole(name);
+                    return lr == null ? ROLE_NAMES.length : lr.ordinal();
+                }, i -> {
+                    setRole(name, i >= ROLES.length ? null : ROLES[i]);
+                    s.toast(name + (i >= ROLES.length ? " has no role" : " is now " + ROLE_NAMES[i]) + " (not saved yet).");
+                    s.requestRebuild();
+                }));
+            }
+        }
+        if (roles == null && !rows.isEmpty()) l.add(new Widgets.Note(() -> "Load from GitHub above to change roles from here."));
+        l.end();
+    }
+
+    /** The role a name has in the loaded roles.json (or the live list when nothing's loaded), or null. */
+    private static Roles.Role listedRole(String name) {
+        if (roles == null) return Roles.listed(name);
+        for (Roles.Role r : ROLES) {
+            if (!(roles.get(r.key) instanceof JsonArray arr)) continue;
+            for (JsonElement n : arr) if (n.isJsonPrimitive() && n.getAsString().equalsIgnoreCase(name)) return r;
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ Roles
+
+    private void roles(MenuScreen s, Layout l) {
+        if (needLoad(l, "Roles & badges")) return;
+        l.card("Roles & badges", "roles.json");
+        l.add(new Widgets.TextBox("staff.addName", "Player name", () -> addName, v -> addName = v.trim(), 16, Theme.Icon.PEOPLE));
+        l.add(new Widgets.Chips(ROLE_NAMES, () -> addRole, i -> { addRole = i; s.requestRebuild(); }));
+        l.add(new Widgets.Button(() -> addName.isEmpty() ? "Type a name to add" : "Make " + addName + " " + ROLE_NAMES[addRole],
                 Theme.Icon.PEOPLE, true, () -> !addName.isEmpty(), () -> {
             setRole(addName, ROLES[addRole]);
             s.toast(addName + " is now " + ROLE_NAMES[addRole] + " (not saved yet).");
             addName = "";
             s.requestRebuild();
         }));
+        l.end();
+        Layout[] c = l.columns();
+        int i = 0;
         for (Roles.Role r : ROLES) {
-            if (!(roles.get(r.key) instanceof JsonArray arr)) continue;
+            if (!(roles.get(r.key) instanceof JsonArray arr) || arr.isEmpty()) continue;
+            Layout col = c[i++ % c.length];
+            col.card(ROLE_NAMES[r.ordinal()], arr.size() + (arr.size() == 1 ? " player" : " players"));
             for (JsonElement n : arr) {
                 if (!n.isJsonPrimitive()) continue;
                 String name = n.getAsString();
-                b.add(new Widgets.ActionRow(name, ROLE_NAMES[r.ordinal()], "Remove", false, () -> {
+                col.add(new Widgets.ActionRow(name, ROLE_NAMES[r.ordinal()], "Remove", false, () -> {
                     setRole(name, null);
                     s.toast(name + " removed (not saved yet).");
                     s.requestRebuild();
                 }));
             }
+            col.end();
         }
-        b.end();
+        l.join(c);
+    }
 
-        // announcement
-        b.card("Announcement", "client.json");
-        String now = Remote.announcement();
-        b.add(new Widgets.Note(() -> now == null ? "No announcement right now." : "Now: " + now));
-        b.add(new Widgets.TextBox("staff.announce", "Type a message, or paste one", () -> announce, v -> announce = v, 240, Theme.Icon.PAGE));
-        b.row(new Widgets.Button("Paste", Theme.Icon.PAGE, false, () -> {
+    // ------------------------------------------------------------------ Locks
+
+    private void locks(MenuScreen s, Layout l) {
+        if (needLoad(l, "Lock a setting for everyone")) return;
+        JsonObject locks = client.get("locks") instanceof JsonObject o ? o : new JsonObject();
+        if (editing != null) lockEditor(s, l, locks);
+
+        l.card("Find a setting", "then lock it or change its default");
+        l.add(new Widgets.TextBox("staff.lockQuery", "Search settings", () -> lockQuery, v -> { lockQuery = v; s.requestRebuild(); }, 32, Theme.Icon.SEARCH));
+        for (Option<?> o : matches()) {
+            boolean has = locks.has(o.id);
+            l.add(new Widgets.ActionRow(o.label, has ? summary(Remote.Lock.parse(locks.get(o.id))) : "Yours: " + Widgets.shown(o),
+                    has ? "Edit" : "Lock", !has, () -> { edit(o, locks.get(o.id)); s.requestRebuild(); }));
+        }
+        if (lockQuery.isBlank()) l.add(new Widgets.Note(() -> "Type part of a setting's name, like watermark or crosshair."));
+        l.end();
+
+        l.card("Locked for everyone", locks.size() + (locks.size() == 1 ? " setting" : " settings"));
+        if (locks.size() == 0) l.add(new Widgets.Note(() -> "Nothing is locked."));
+        for (var e : locks.entrySet()) {
+            Option<?> o = option(e.getKey());
+            Remote.Lock lk = Remote.Lock.parse(e.getValue());
+            l.add(new Widgets.ActionRow(o != null ? o.label : e.getKey(), summary(lk), o != null ? "Edit" : "Remove", false, () -> {
+                if (o != null) edit(o, e.getValue());
+                else { locks.remove(e.getKey()); putLocks(locks); }
+                s.requestRebuild();
+            }));
+        }
+        l.end();
+    }
+
+    /** What a lock does, in one line. */
+    private static String summary(Remote.Lock lk) {
+        if (lk == null) return "Not a valid lock";
+        StringBuilder b = new StringBuilder(lk.soft() ? "Default " : "Locked at ").append(lk.value());
+        if (!lk.mc().isEmpty()) b.append(", ").append(String.join("/", lk.mc()));
+        if (lk.playersOnly()) b.append(", not staff");
+        if (lk.below() != null) b.append(", below ").append(lk.below());
+        if (lk.until() > 0) {
+            long left = lk.until() - System.currentTimeMillis();
+            b.append(left <= 0 ? ", expired" : ", ends in " + duration(left));
+        }
+        if (lk.note() != null) b.append(" (").append(lk.note()).append(")");
+        return b.toString();
+    }
+
+    private static String duration(long ms) {
+        long h = ms / 3_600_000L;
+        if (h >= 48) return (h / 24) + " days";
+        if (h >= 1) return h + "h";
+        return Math.max(1, ms / 60_000L) + " min";
+    }
+
+    private static void edit(Option<?> o, JsonElement existing) {
+        editing = o;
+        Remote.Lock lk = Remote.Lock.parse(existing);
+        if (lk != null) {
+            draftValue = lk.value();
+            draftMode = lk.soft() ? 1 : 0;
+            draftMc = lk.mc().size() == 1 ? java.util.Arrays.asList(MC).indexOf(lk.mc().get(0)) : 0;
+            if (draftMc < 0) draftMc = 0;
+            draftWho = lk.playersOnly() ? 1 : 0;
+            draftBelow = lk.below() == null ? "" : lk.below();
+            draftNote = lk.note() == null ? "" : lk.note();
+            draftKeepUntil = lk.until();
+            draftExpires = lk.until() > 0 ? -1 : 0; // -1 keeps the end time it has
+        } else {
+            draftValue = o.toJson(); // your own value, to start from
+            draftMode = draftMc = draftWho = 0;
+            draftBelow = draftNote = "";
+            draftKeepUntil = 0;
+            draftExpires = 0;
+        }
+    }
+
+    private void lockEditor(MenuScreen s, Layout l, JsonObject locks) {
+        Option<?> o = editing;
+        l.card("Lock: " + o.label, o.id);
+        l.add(new Widgets.Note(() -> o.description));
+        l.add(new Widgets.Heading("Value", "what everyone gets"));
+        valueEditor(s, l, o);
+        l.add(new Widgets.Heading("How", null));
+        l.add(new Widgets.Chips(new String[]{"Lock it", "Only change the default"}, () -> draftMode, i -> { draftMode = i; s.requestRebuild(); }));
+        l.add(new Widgets.Note(() -> draftMode == 0 ? "Players can't change it until you unlock it."
+                : "Players who never changed this setting get your value; anyone who picked their own keeps it."));
+        l.add(new Widgets.Heading("Who", null));
+        l.add(new Widgets.Chips(new String[]{"Everyone", "Players, not staff"}, () -> draftWho, i -> { draftWho = i; s.requestRebuild(); }));
+        l.add(new Widgets.Chips(MC, () -> draftMc, i -> { draftMc = i; s.requestRebuild(); }));
+        l.add(new Widgets.TextBox("staff.below", "Only Vantage versions below... (empty: every version)", () -> draftBelow, v -> draftBelow = v.trim(), 20, Theme.Icon.PAGE));
+        l.add(new Widgets.Heading("Ends", draftExpires < 0 ? "now ends in " + duration(Math.max(0, draftKeepUntil - System.currentTimeMillis())) : null));
+        l.add(new Widgets.Chips(EXPIRES, () -> draftExpires, i -> { draftExpires = i; s.requestRebuild(); }));
+        l.add(new Widgets.TextBox("staff.note", "Note players see on the locked setting (optional)", () -> draftNote, v -> draftNote = v, 80, Theme.Icon.PAGE));
+        l.row(new Widgets.Button(() -> locks.has(o.id) ? "Update lock" : "Lock for everyone", Theme.Icon.SHIELD, true, () -> draftValue != null, () -> {
+                    long until = draftExpires < 0 ? draftKeepUntil : draftExpires == 0 ? 0 : System.currentTimeMillis() + EXPIRES_MS[draftExpires];
+                    String below = draftBelow.isBlank() ? null : draftBelow.trim();
+                    if (below != null && !Updater.newer(below, "0.0.1")) { s.toast("That isn't a version number, like 1.3.7."); return; }
+                    Remote.Lock lk = new Remote.Lock(draftValue, draftMode == 1, draftMc == 0 ? List.of() : List.of(MC[draftMc]),
+                            draftWho == 1, below, until, draftNote.isBlank() ? null : draftNote.trim());
+                    // a plain lock stays a plain value, so older Vantage versions read it too
+                    boolean plain = !lk.soft() && lk.mc().isEmpty() && !lk.playersOnly() && below == null && until == 0 && lk.note() == null;
+                    locks.add(o.id, plain ? draftValue : lk.toJson());
+                    putLocks(locks);
+                    editing = null;
+                    s.toast(o.label + (lk.soft() ? " default changed" : " locked") + " (not saved yet).");
+                    s.requestRebuild();
+                }),
+                new Widgets.Button(() -> "Unlock", Theme.Icon.TRASH, false, () -> locks.has(o.id), () -> {
+                    locks.remove(o.id);
+                    putLocks(locks);
+                    editing = null;
+                    s.toast(o.label + " unlocked (not saved yet).");
+                    s.requestRebuild();
+                }),
+                new Widgets.Button(() -> "Cancel", Theme.Icon.BACK, false, () -> true, () -> { editing = null; s.requestRebuild(); }));
+        l.end();
+    }
+
+    /** A control for the lock's value, by the kind of setting. Only values the setting itself offers. */
+    private static void valueEditor(MenuScreen s, Layout l, Option<?> o) {
+        if (o instanceof BoolOption) {
+            l.add(new Widgets.Chips(new String[]{"Off", "On"}, () -> draftValue.isJsonPrimitive() && draftValue.getAsJsonPrimitive().isBoolean() && draftValue.getAsBoolean() ? 1 : 0,
+                    i -> { draftValue = new JsonPrimitive(i == 1); s.requestRebuild(); }));
+        } else if (o instanceof ChoiceOption ch) {
+            l.add(new Widgets.Chips(ch.names, () -> {
+                String v = draftValue.isJsonPrimitive() ? draftValue.getAsString() : "";
+                for (int i = 0; i < ch.names.length; i++) if (ch.names[i].equalsIgnoreCase(v)) return i;
+                return 0;
+            }, i -> { draftValue = new JsonPrimitive(ch.names[i]); s.requestRebuild(); }));
+        } else if (o instanceof IntOption io) {
+            java.util.function.IntSupplier cur = () -> {
+                try { return Math.max(io.min, Math.min(io.max, draftValue.getAsInt())); } catch (Exception e) { return io.defaultValue; }
+            };
+            java.util.function.IntConsumer put = v -> { draftValue = new JsonPrimitive(Math.max(io.min, Math.min(io.max, v))); s.requestRebuild(); };
+            l.row(new Widgets.Button(() -> "-" + io.step * 10, null, false, () -> true, () -> put.accept(cur.getAsInt() - io.step * 10)),
+                    new Widgets.Button(() -> "-" + io.step, null, false, () -> true, () -> put.accept(cur.getAsInt() - io.step)),
+                    new Widgets.Button(() -> io.text(cur.getAsInt()), null, true, () -> true, () -> {}),
+                    new Widgets.Button(() -> "+" + io.step, null, false, () -> true, () -> put.accept(cur.getAsInt() + io.step)),
+                    new Widgets.Button(() -> "+" + io.step * 10, null, false, () -> true, () -> put.accept(cur.getAsInt() + io.step * 10)));
+        } else if (o instanceof ColorOption co) {
+            l.add(new Widgets.TextBox("staff.lockColor", "#RRGGBB" + (co.allowAccent ? " or accent" : ""),
+                    () -> draftValue.isJsonPrimitive() ? draftValue.getAsString() : "", v -> draftValue = new JsonPrimitive(v.trim()), 8, Theme.Icon.BRUSH));
+        } else if (o instanceof TextOption) {
+            l.add(new Widgets.TextBox("staff.lockText", "Text", () -> draftValue.isJsonPrimitive() ? draftValue.getAsString() : "",
+                    v -> draftValue = new JsonPrimitive(v), 120, Theme.Icon.PAGE));
+        }
+        l.add(new Widgets.Button(() -> "Use my value (" + Widgets.shown(o) + ")", Theme.Icon.RESET, false, () -> true, () -> {
+            draftValue = o.toJson();
+            s.requestRebuild();
+        }));
+    }
+
+    private static void putLocks(JsonObject locks) {
+        if (locks.size() == 0) client.remove("locks"); else client.add("locks", locks);
+        clientChanged = true;
+    }
+
+    private static Option<?> option(String id) {
+        for (Option<?> o : Settings.all()) if (o.id.equals(id)) return o;
+        return null;
+    }
+
+    /** Settings that match the search (up to 12). Hidden ones, auto-update and Mod Mode are left out. */
+    private static List<Option<?>> matches() {
+        List<Option<?>> out = new ArrayList<>();
+        String q = lockQuery.trim().toLowerCase(Locale.ROOT);
+        if (q.isEmpty()) return out;
+        for (Option<?> o : Settings.all()) {
+            if (o.label.isEmpty() || o == Prefs.Updates.AUTO_UPDATE || o == Prefs.Updates.MOD_MODE) continue;
+            if (o.label.toLowerCase(Locale.ROOT).contains(q) || o.id.toLowerCase(Locale.ROOT).contains(q)) out.add(o);
+            if (out.size() >= 12) break;
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ News
+
+    private void news(MenuScreen s, Layout l) {
+        if (needLoad(l, "News")) return;
+        Layout[] c = l.columns();
+        Layout a = c[0], b = c[1];
+        a.card("Announcement", "client.json");
+        String now = client.get("announcement") instanceof JsonObject an && an.has("text") ? an.get("text").getAsString() : null;
+        a.add(new Widgets.Note(() -> now == null ? "No announcement right now." : "Now: " + now));
+        a.add(new Widgets.TextBox("staff.announce", "Type a message, or paste one", () -> announce, v -> announce = v, 240, Theme.Icon.PAGE));
+        a.add(new Widgets.Chips(new String[]{"Chat", "Chat + on screen"}, () -> newsStyle, i -> { newsStyle = i; s.requestRebuild(); }));
+        a.add(new Widgets.Chips(MC, () -> newsMc, i -> { newsMc = i; s.requestRebuild(); }));
+        a.add(new Widgets.Heading("Stops showing after", "for players who haven't seen it yet"));
+        a.add(new Widgets.Chips(EXPIRES, () -> newsExpires, i -> { newsExpires = i; s.requestRebuild(); }));
+        a.row(new Widgets.Button("Paste", Theme.Icon.PAGE, false, () -> {
                     announce = Minecraft.getInstance().keyboardHandler.getClipboard().replace('\n', ' ').trim();
                     if (announce.length() > 240) announce = announce.substring(0, 240);
                     s.requestRebuild();
@@ -158,6 +489,9 @@ public final class StaffPage extends Page {
                     JsonObject an = new JsonObject();
                     an.addProperty("id", String.valueOf(System.currentTimeMillis()));
                     an.addProperty("text", announce.trim());
+                    if (newsStyle == 1) an.addProperty("style", "screen");
+                    if (newsMc > 0) { JsonArray m = new JsonArray(); m.add(MC[newsMc]); an.add("mc", m); }
+                    if (newsExpires > 0) an.addProperty("until", System.currentTimeMillis() + EXPIRES_MS[newsExpires]);
                     client.add("announcement", an);
                     clientChanged = true;
                     announce = "";
@@ -169,56 +503,60 @@ public final class StaffPage extends Page {
                     clientChanged = true;
                     s.requestRebuild();
                 }));
-        b.end();
+        a.end();
 
-        // setting locks
-        l.join(a, b);
-        l.card("Lock a setting for everyone", "client.json");
-        l.add(new Widgets.Note(() -> "Set it how you want on your own client first, then lock it: every Vantage player gets your value and can't change it until you unlock it. Use it to switch off a feature that's broken. Auto-update can't be locked."));
-        l.add(new Widgets.TextBox("staff.lockQuery", "Find a setting", () -> lockQuery, v -> { lockQuery = v; s.requestRebuild(); }, 32, Theme.Icon.SEARCH));
-        JsonObject locks = client.get("locks") instanceof JsonObject o ? o : new JsonObject();
-        for (Option<?> o : matches()) {
-            boolean locked = locks.has(o.id);
-            l.add(new Widgets.ActionRow(o.label, locked ? "Locked at " + locks.get(o.id) : "Yours: " + Widgets.shown(o),
-                    locked ? "Unlock" : "Lock", !locked, () -> {
-                JsonObject lk = client.get("locks") instanceof JsonObject x ? x : new JsonObject();
-                if (lk.has(o.id)) lk.remove(o.id);
-                else lk.add(o.id, o.toJson());
-                if (lk.size() == 0) client.remove("locks"); else client.add("locks", lk);
-                clientChanged = true;
-                s.requestRebuild();
-            }));
-        }
-        if (lockQuery.isBlank()) {
-            for (var e : locks.entrySet()) {
-                l.add(new Widgets.ActionRow(label(e.getKey()), "Locked at " + e.getValue(), "Unlock", false, () -> {
-                    locks.remove(e.getKey());
-                    if (locks.size() == 0) client.remove("locks"); else client.add("locks", locks);
+        b.card("Ask old versions to update", "client.json");
+        String min = client.get("min_version") instanceof JsonElement e && e.isJsonPrimitive() ? e.getAsString() : null;
+        b.add(new Widgets.Note(() -> min == null ? "Every version is fine right now."
+                : "Players on versions below " + min + " are told to update when they join a world, and their auto-update checks right away."));
+        if (minVersion.isEmpty() && min != null) minVersion = min;
+        b.add(new Widgets.TextBox("staff.minVersion", "Lowest version, like 1.3.6", () -> minVersion, v -> minVersion = v.trim(), 20, Theme.Icon.PAGE));
+        b.add(new Widgets.TextBox("staff.minText", "Message (optional)", () -> minText, v -> minText = v, 120, Theme.Icon.PAGE));
+        b.row(new Widgets.Button(() -> "My version", Theme.Icon.RESET, false, () -> true, () -> {
+                    String v = vantage.Vantage.VERSION;
+                    int plus = v.indexOf('+');
+                    minVersion = plus >= 0 ? v.substring(0, plus) : v;
+                    s.requestRebuild();
+                }),
+                new Widgets.Button(() -> "Set", Theme.Icon.SHIELD, true, () -> !minVersion.isBlank(), () -> {
+                    if (!Updater.newer(minVersion, "0.0.1")) { s.toast("That isn't a version number, like 1.3.6."); return; }
+                    client.addProperty("min_version", minVersion);
+                    if (minText.isBlank()) client.remove("min_text"); else client.addProperty("min_text", minText.trim());
+                    clientChanged = true;
+                    s.requestRebuild();
+                }),
+                new Widgets.Button(() -> "Clear", Theme.Icon.TRASH, false, () -> client.has("min_version"), () -> {
+                    client.remove("min_version");
+                    client.remove("min_text");
+                    minVersion = "";
                     clientChanged = true;
                     s.requestRebuild();
                 }));
-            }
-        }
+        b.end();
+        l.join(a, b);
+    }
+
+    // ------------------------------------------------------------------ Updates
+
+    private void updates(MenuScreen s, Layout l) {
+        githubBar(s, l);
+        l.card("Updates", "every player");
+        l.add(new Widgets.InfoRow("This client", "Players on auto-update get each release you publish when they next restart.",
+                () -> vantage.Vantage.VERSION));
+        l.add(new Widgets.ActionRow("Latest release", Updater.status(), "Check", false, () -> {
+            Updater.checkNow();
+            s.toast("Checking GitHub for the latest release...");
+        }));
+        l.add(new Widgets.InfoRow("Live config", "client.json, fetched every 5 minutes by every Vantage client",
+                () -> Remote.fetchedAt() == 0 ? "not fetched yet" : ((System.currentTimeMillis() - Remote.fetchedAt()) / 60000) + " min ago"));
+        l.add(new Widgets.ActionRow("Fetch live config now", "See saved changes on this client straight away", "Fetch", false, () -> {
+            Remote.refresh();
+            s.toast("Fetching client.json...");
+        }));
         l.end();
     }
 
-    private static String label(String id) {
-        for (Option<?> o : Settings.all()) if (o.id.equals(id)) return o.label.isEmpty() ? id : o.label;
-        return id;
-    }
-
-    /** Settings that match the search (up to 10). Hidden ones, auto-update and Mod Mode are left out. */
-    private static List<Option<?>> matches() {
-        List<Option<?>> out = new ArrayList<>();
-        String q = lockQuery.trim().toLowerCase(Locale.ROOT);
-        if (q.isEmpty()) return out;
-        for (Option<?> o : Settings.all()) {
-            if (o.label.isEmpty() || o == Prefs.Updates.AUTO_UPDATE || o == Prefs.Updates.MOD_MODE) continue;
-            if (o.label.toLowerCase(Locale.ROOT).contains(q) || o.id.toLowerCase(Locale.ROOT).contains(q)) out.add(o);
-            if (out.size() >= 10) break;
-        }
-        return out;
-    }
+    // ------------------------------------------------------------------ saving
 
     /** Moves a name to a role (null removes it from every role). Keeps every other key in roles.json. */
     private static void setRole(String name, Roles.Role role) {
@@ -247,7 +585,8 @@ public final class StaffPage extends Page {
                 client = c.json();
                 clientSha = c.sha();
                 rolesChanged = clientChanged = false;
-                status = "Loaded. Edit below, then Save to GitHub.";
+                editing = null;
+                status = "Loaded. Edit, then Save to GitHub.";
             });
         });
     }

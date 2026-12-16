@@ -68,6 +68,17 @@ public final class Roles {
 
     public static String presenceUrl() { return presence; }
 
+    /** A staff member's own Mod Mode tag ("modmode" in roles.json): its text and colour (-1 for their role colour). */
+    public record ModTag(String text, int color) {}
+
+    /** Lower-case name to their Mod Mode tag style. Swapped whole. */
+    private static volatile Map<String, ModTag> modTags = Map.of();
+
+    /** This player's own Mod Mode tag style, or null for the standard MOD MODE. */
+    public static ModTag modTag(String name) {
+        return name == null ? null : modTags.get(name.toLowerCase(Locale.ROOT));
+    }
+
     public static void init() {
         load(bundled());
         Presence.init();
@@ -89,6 +100,11 @@ public final class Roles {
         Minecraft mc = Minecraft.getInstance();
         String n = mc.player != null ? mc.player.getName().getString() : mc.getUser().getName();
         return n == null ? null : byName.get(n);
+    }
+
+    /** The role a name is listed under in roles.json, or null. */
+    public static Role listed(String name) {
+        return name == null ? null : byName.get(name);
     }
 
     /** Use a roles.json the Staff page just saved, without waiting for the next fetch. */
@@ -286,6 +302,7 @@ public final class Roles {
 
     private static void load(JsonElement json) {
         byName = parse(json);
+        modTags = parseModTags(json);
         String p = null;
         if (json != null && json.isJsonObject() && json.getAsJsonObject().get("presence") instanceof JsonElement e
                 && e.isJsonPrimitive()) {
@@ -296,6 +313,26 @@ public final class Roles {
         String override = System.getProperty("vantage.presence");
         if (override != null && !override.isBlank()) p = override.trim();
         presence = p;
+    }
+
+    /** "modmode": {"Name": {"text": "OWNER MODE", "color": "#AA0000"}}. Text is plain, at most 24 characters. */
+    static Map<String, ModTag> parseModTags(JsonElement json) {
+        Map<String, ModTag> out = new HashMap<>();
+        if (json == null || !json.isJsonObject() || !(json.getAsJsonObject().get("modmode") instanceof JsonObject m)) return Map.of();
+        for (Map.Entry<String, JsonElement> e : m.entrySet()) {
+            if (!(e.getValue() instanceof JsonObject o)) continue;
+            String text = o.get("text") instanceof JsonElement t && t.isJsonPrimitive() ? t.getAsString().replace('\u00a7', ' ').trim() : "";
+            if (text.length() > 24) text = text.substring(0, 24);
+            int color = -1;
+            if (o.get("color") instanceof JsonElement c && c.isJsonPrimitive()) {
+                try {
+                    color = Integer.parseInt(c.getAsString().replace("#", "").trim(), 16) & 0xFFFFFF;
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            out.put(e.getKey().toLowerCase(Locale.ROOT), new ModTag(text.isEmpty() ? "MOD MODE" : text, color));
+        }
+        return Map.copyOf(out);
     }
 
     /** { "owner": ["Name"], "dev": [...], ... }. A name in two lists keeps the higher role. */

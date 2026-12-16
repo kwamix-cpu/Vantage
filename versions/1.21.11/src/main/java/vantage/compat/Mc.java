@@ -34,6 +34,15 @@ public final class Mc {
         if (mc.player != null) mc.player.displayClientMessage(c, false);
     }
 
+    /** A title in the middle of the screen, with an optional smaller line under it. */
+    public static void title(Component title, Component subtitle) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        mc.gui.setTimes(10, 80, 20);
+        mc.gui.setSubtitle(subtitle == null ? Component.empty() : subtitle);
+        mc.gui.setTitle(title);
+    }
+
     /** The item with this id ("minecraft:diamond_sword"), or null. Direct calls: names are obfuscated at runtime on 1.21.11. */
     public static net.minecraft.world.item.Item item(String id) {
         return net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(net.minecraft.resources.Identifier.parse(id)).orElse(null);

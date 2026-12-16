@@ -68,10 +68,12 @@ public final class GitHubFiles {
 
     private static HttpRequest.Builder req(String path) {
         String t = token();
-        if (t == null) throw new IllegalStateException("No GitHub token yet");
-        return HttpRequest.newBuilder(URI.create(API + path + "?ref=main")).timeout(Duration.ofSeconds(20))
-                .header("Authorization", "Bearer " + t).header("Accept", "application/vnd.github+json")
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(API + path + "?ref=main")).timeout(Duration.ofSeconds(20))
+                .header("Accept", "application/vnd.github+json")
                 .header("X-GitHub-Api-Version", "2022-11-28").header("User-Agent", "Vantage");
+        // the repo is public, so loading works without a token (to look around); saving needs one
+        if (t != null) b.header("Authorization", "Bearer " + t);
+        return b;
     }
 
     /** Reads a JSON file from main. A missing file comes back empty, with no sha. */
@@ -88,6 +90,7 @@ public final class GitHubFiles {
 
     /** Commits a JSON file to main. Returns the new sha. */
     public static String save(String path, JsonObject json, String sha, String message) throws Exception {
+        if (token() == null) throw new IllegalStateException("paste a GitHub token first");
         JsonObject body = new JsonObject();
         body.addProperty("message", message);
         body.addProperty("branch", "main");

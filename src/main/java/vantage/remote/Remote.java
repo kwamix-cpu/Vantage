@@ -27,9 +27,13 @@ import java.util.concurrent.TimeUnit;
  * change things without a new jar. Only whoever can push to the repo can change it (the in-game Staff page does that
  * with the owner's GitHub token). It can:
  * <ul>
- *   <li>lock any setting to a value for everyone ("locks": {"option.id": value}), e.g. turn a broken feature off.
- *       Only values the setting already offers can be locked, the same as picking them in the menu.</li>
- *   <li>post an announcement shown once in chat ("announcement": {"id": "...", "text": "..."}).</li>
+ *   <li>lock any setting for everyone ("locks"), e.g. turn a broken feature off. Only values the setting already
+ *       offers can be locked, the same as picking them in the menu. Each lock is either a plain value, or
+ *       {"value": v, "mode": "lock"|"default", "mc": ["26.2"], "who": "everyone"|"players", "below": "1.3.7",
+ *       "until": epoch ms, "note": "why"}: "default" only changes the setting for players who never changed it,
+ *       "players" leaves staff out, "below" only reaches older Vantage versions, and "until" makes it expire.</li>
+ *   <li>post an announcement ("announcement": {"id", "text", "style": "chat"|"screen", "until", "mc"}), shown once.</li>
+ *   <li>ask old clients to update ("min_version": "1.3.6", "min_text": "...").</li>
  * </ul>
  */
 public final class Remote {
@@ -87,24 +91,84 @@ public final class Remote {
         pending = j;
     }
 
+    private static long appliedAt;
+
     /** Game thread, every tick. */
     public static void tick(Minecraft mc) {
         JsonObject j = pending;
+        long now = System.currentTimeMillis();
         if (j != null) {
             pending = null;
             current = j;
             applyLocks(j);
+            appliedAt = now;
+        } else if (now - appliedAt > 30_000) {
+            applyLocks(current); // locks with an end time run out, and your role can change
+            appliedAt = now;
         }
         announce(mc);
+        minVersion(mc);
+    }
+
+    /** One lock, however it was written. */
+    public record Lock(JsonElement value, boolean soft, java.util.List<String> mc, boolean playersOnly, String below,
+                       long until, String note) {
+        public JsonObject toJson() {
+            JsonObject o = new JsonObject();
+            o.add("value", value);
+            if (soft) o.addProperty("mode", "default");
+            if (!mc.isEmpty()) {
+                com.google.gson.JsonArray a = new com.google.gson.JsonArray();
+                mc.forEach(a::add);
+                o.add("mc", a);
+            }
+            if (playersOnly) o.addProperty("who", "players");
+            if (below != null) o.addProperty("below", below);
+            if (until > 0) o.addProperty("until", until);
+            if (note != null) o.addProperty("note", note);
+            return o;
+        }
+
+        /** Whether it reaches this client right now. */
+        public boolean applies() {
+            if (until > 0 && System.currentTimeMillis() > until) return false;
+            if (!mc.isEmpty() && !mc.contains(Updater.mcBuild())) return false;
+            if (below != null && !Updater.newer(below, Vantage.VERSION)) return false;
+            return !playersOnly || !vantage.badge.Roles.isStaff(vantage.badge.Roles.mine());
+        }
+
+        public static Lock parse(JsonElement e) {
+            if (e == null || e.isJsonNull()) return null;
+            if (!(e instanceof JsonObject o)) return new Lock(e, false, java.util.List.of(), false, null, 0, null);
+            if (!o.has("value")) return null;
+            java.util.List<String> mc = new java.util.ArrayList<>();
+            if (o.get("mc") instanceof com.google.gson.JsonArray a) for (JsonElement m : a) if (m.isJsonPrimitive()) mc.add(m.getAsString());
+            long until = o.get("until") instanceof JsonElement u && u.isJsonPrimitive() ? u.getAsLong() : 0;
+            return new Lock(o.get("value"), "default".equals(str(o, "mode")), mc, "players".equals(str(o, "who")),
+                    str(o, "below"), until, str(o, "note"));
+        }
+    }
+
+    static String str(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        if (e == null || !e.isJsonPrimitive()) return null;
+        String s = e.getAsString().trim();
+        return s.isEmpty() ? null : s;
     }
 
     private static void applyLocks(JsonObject j) {
         JsonObject locks = j.get("locks") instanceof JsonObject o ? o : new JsonObject();
         for (Option<?> o : Settings.all()) {
             if (o == SEEN || o == Prefs.Updates.AUTO_UPDATE) continue; // never lock anyone out of turning updates off
-            JsonElement v = locks.get(o.id);
+            Lock l = null;
+            try {
+                l = Lock.parse(locks.get(o.id));
+            } catch (Throwable t) {
+                Vantage.LOG.debug("bad lock for {}", o.id, t);
+            }
             boolean was = o.locked();
-            o.lock(v);
+            if (l == null || !l.applies()) o.lock(null, false, null);
+            else o.lock(l.value(), l.soft(), l.note());
             if (was != o.locked()) Settings.markDirty();
         }
     }
@@ -127,11 +191,36 @@ public final class Remote {
     private static void announce(Minecraft mc) {
         if (mc.player == null || !Prefs.Updates.ANNOUNCEMENTS.on()) return;
         String text = announcement();
-        if (text == null) return;
+        if (text == null || !(current.get("announcement") instanceof JsonObject a)) return;
         String id = announcementId();
         if (id.equals(SEEN.get())) return;
+        // expired, or for another Minecraft version: never shown
+        if (a.get("until") instanceof JsonElement u && u.isJsonPrimitive() && u.getAsLong() > 0 && System.currentTimeMillis() > u.getAsLong()) return;
+        if (a.get("mc") instanceof com.google.gson.JsonArray ma && !ma.isEmpty()) {
+            boolean mine = false;
+            for (JsonElement m : ma) if (m.isJsonPrimitive() && m.getAsString().equals(Updater.mcBuild())) mine = true;
+            if (!mine) return;
+        }
         SEEN.set(id);
         Mc.chat(Component.literal("§5[Vantage] §d§lNews§r§f " + text));
+        if ("screen".equals(str(a, "style"))) {
+            Mc.title(Component.literal("Vantage").withStyle(st -> st.withColor(0x22C3E6).withBold(true)), Component.literal(text));
+        }
+    }
+
+    private static String toldMin;
+
+    /** Clients older than "min_version" are asked to update once per version, and checked for one straight away. */
+    private static void minVersion(Minecraft mc) {
+        if (mc.player == null) return;
+        String min = str(current, "min_version");
+        if (min == null || min.equals(toldMin) || !Updater.newer(min, Vantage.VERSION)) return;
+        toldMin = min;
+        String why = str(current, "min_text");
+        Mc.chat(Component.literal("§5[Vantage] §cThis Vantage is out of date. §f"
+                + (why != null ? why : "Please update to " + min + " or newer.")
+                + (Prefs.Updates.AUTO_UPDATE.i() != 2 ? " Type /vantage update." : "")));
+        if (Prefs.Updates.AUTO_UPDATE.i() == 0) Updater.checkNow();
     }
 
     /** Every locked setting and the value it's locked to. */
