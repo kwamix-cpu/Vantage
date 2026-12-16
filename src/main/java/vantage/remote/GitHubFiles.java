@@ -76,25 +76,40 @@ public final class GitHubFiles {
         return b;
     }
 
-    /** Reads a JSON file from main. A missing file comes back empty, with no sha. */
-    public static Loaded load(String path) throws Exception {
+    /** A text file as GitHub has it, and its sha (null text and sha when it doesn't exist). */
+    public record Text(String text, String sha) {}
+
+    /** Reads a file from main. A missing file comes back with null text and sha. */
+    public static Text loadText(String path) throws Exception {
         HttpResponse<String> res = http().send(req(path).GET().build(), HttpResponse.BodyHandlers.ofString());
-        if (res.statusCode() == 404) return new Loaded(new JsonObject(), null);
+        if (res.statusCode() == 404) return new Text(null, null);
         if (res.statusCode() == 401) throw new IllegalStateException("GitHub didn't accept the token");
         if (res.statusCode() != 200) throw new IllegalStateException("GitHub said " + res.statusCode());
         JsonObject o = JsonParser.parseString(res.body()).getAsJsonObject();
         String content = new String(Base64.getMimeDecoder().decode(o.get("content").getAsString()), StandardCharsets.UTF_8);
-        JsonElement j = JsonParser.parseString(content);
-        return new Loaded(j.isJsonObject() ? j.getAsJsonObject() : new JsonObject(), o.get("sha").getAsString());
+        return new Text(content, o.get("sha").getAsString());
+    }
+
+    /** Reads a JSON file from main. A missing file comes back empty, with no sha. */
+    public static Loaded load(String path) throws Exception {
+        Text t = loadText(path);
+        if (t.text() == null) return new Loaded(new JsonObject(), null);
+        JsonElement j = JsonParser.parseString(t.text());
+        return new Loaded(j.isJsonObject() ? j.getAsJsonObject() : new JsonObject(), t.sha());
     }
 
     /** Commits a JSON file to main. Returns the new sha. */
     public static String save(String path, JsonObject json, String sha, String message) throws Exception {
+        return saveText(path, PRETTY.toJson(json) + "\n", sha, message);
+    }
+
+    /** Commits a text file to main (sha null for a new file). Returns the new sha. */
+    public static String saveText(String path, String text, String sha, String message) throws Exception {
         if (token() == null) throw new IllegalStateException("paste a GitHub token first");
         JsonObject body = new JsonObject();
         body.addProperty("message", message);
         body.addProperty("branch", "main");
-        body.addProperty("content", Base64.getEncoder().encodeToString((PRETTY.toJson(json) + "\n").getBytes(StandardCharsets.UTF_8)));
+        body.addProperty("content", Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)));
         if (sha != null) body.addProperty("sha", sha);
         HttpResponse<String> res = http().send(req(path).PUT(HttpRequest.BodyPublishers.ofString(body.toString())).build(),
                 HttpResponse.BodyHandlers.ofString());
@@ -104,5 +119,24 @@ public final class GitHubFiles {
         if (res.statusCode() != 200 && res.statusCode() != 201) throw new IllegalStateException("GitHub said " + res.statusCode());
         Vantage.LOG.info("Saved {} to {}", path, Updater.REPO);
         return JsonParser.parseString(res.body()).getAsJsonObject().getAsJsonObject("content").get("sha").getAsString();
+    }
+
+    /**
+     * Starts the repo's release workflow on main (Actions > release), which builds every Minecraft version and
+     * publishes them as one release. The token needs Actions: Read and write for this.
+     */
+    public static void startRelease() throws Exception {
+        String t = token();
+        if (t == null) throw new IllegalStateException("paste a GitHub token first");
+        HttpRequest r = HttpRequest.newBuilder(URI.create("https://api.github.com/repos/" + Updater.REPO + "/actions/workflows/release.yml/dispatches"))
+                .timeout(Duration.ofSeconds(20)).header("Authorization", "Bearer " + t)
+                .header("Accept", "application/vnd.github+json").header("X-GitHub-Api-Version", "2022-11-28").header("User-Agent", "Vantage")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"ref\":\"main\",\"inputs\":{\"mc\":\"all\"}}")).build();
+        HttpResponse<String> res = http().send(r, HttpResponse.BodyHandlers.ofString());
+        if (res.statusCode() == 403 || res.statusCode() == 404)
+            throw new IllegalStateException("the token can't start Actions: give it Actions: Read and write on " + Updater.REPO);
+        if (res.statusCode() == 401) throw new IllegalStateException("GitHub didn't accept the token");
+        if (res.statusCode() != 204) throw new IllegalStateException("GitHub said " + res.statusCode());
+        Vantage.LOG.info("Started the release workflow on {}", Updater.REPO);
     }
 }
