@@ -233,6 +233,7 @@ public class Vantage implements ModInitializer {
     }
 
     private static void tick(Minecraft mc) {
+        vantage.combat.AttackQueue.tick();
         if (worldReplay != null && mc.player != null && mc.level != null) {
             // give the world a moment to load around you before the fighters appear
             if (++worldReplayWait >= 40 && Mc.screen() == null) {
