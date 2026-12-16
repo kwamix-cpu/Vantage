@@ -171,7 +171,7 @@ public final class StaffPage extends Page {
         l.card("GitHub", GitHubFiles.hasToken() ? "token saved on this PC" : "no token yet");
         if (!GitHubFiles.hasToken()) {
             l.add(new Widgets.Note(() -> "Make a fine-grained token on GitHub (Settings > Developer settings) with Contents: Read and write on "
-                    + Updater.REPO + " only, copy it, then press Paste token. It stays on this PC."));
+                    + Updater.REPO + " only (add Actions: Read and write for the Release button), copy it, then press Paste token. It stays on this PC."));
         }
         l.row(new Widgets.Button(() -> GitHubFiles.hasToken() ? "Forget token" : "Paste token", Theme.Icon.KEYS, !GitHubFiles.hasToken(), () -> true, () -> {
                     if (GitHubFiles.hasToken()) {
@@ -540,20 +540,135 @@ public final class StaffPage extends Page {
 
     private void updates(MenuScreen s, Layout l) {
         githubBar(s, l);
-        l.card("Updates", "every player");
-        l.add(new Widgets.InfoRow("This client", "Players on auto-update get each release you publish when they next restart.",
+        Layout[] c = l.columns();
+        Layout a = c[0], b = c[1];
+        a.card("Updates", "every player");
+        a.add(new Widgets.InfoRow("This client", "Players on auto-update get each release you publish when they next restart.",
                 () -> vantage.Vantage.VERSION));
-        l.add(new Widgets.ActionRow("Latest release", Updater.status(), "Check", false, () -> {
+        a.add(new Widgets.ActionRow("Latest release", Updater.status(), "Check", false, () -> {
             Updater.checkNow();
             s.toast("Checking GitHub for the latest release...");
         }));
-        l.add(new Widgets.InfoRow("Live config", "client.json, fetched every 5 minutes by every Vantage client",
+        a.add(new Widgets.InfoRow("Live config", "client.json, fetched every 5 minutes by every Vantage client",
                 () -> Remote.fetchedAt() == 0 ? "not fetched yet" : ((System.currentTimeMillis() - Remote.fetchedAt()) / 60000) + " min ago"));
-        l.add(new Widgets.ActionRow("Fetch live config now", "See saved changes on this client straight away", "Fetch", false, () -> {
+        a.add(new Widgets.ActionRow("Fetch live config now", "See saved changes on this client straight away", "Fetch", false, () -> {
             Remote.refresh();
             s.toast("Fetching client.json...");
         }));
+        a.end();
+        release(s, b);
+        l.join(a, b);
+    }
+
+    // ------------------------------------------------------------------ Release
+
+    private static String relMain, relVersion = "", relLine = "", relStatus = "";
+    private static final List<String> relNotes = new ArrayList<>();
+    private static boolean relConfirm;
+
+    /**
+     * Publishes a release from the game: saves the version and release notes to main, then starts the repo's release
+     * workflow, which builds the jar for every Minecraft version and publishes them together. Players on auto-update
+     * get it when they next restart. Pressing Release (twice, to confirm) is the owner saying "release".
+     */
+    private static void release(MenuScreen s, Layout l) {
+        l.card("Release", "publishes to every player");
+        if (relMain == null) {
+            l.add(new Widgets.Note(() -> "Publish what's on main as a GitHub release, built for every Minecraft version. Players on auto-update get it when they restart."));
+            l.add(new Widgets.Button(() -> working ? "Loading..." : "Load release info", Theme.Icon.RESET, true, () -> !working, () -> {
+                working = true;
+                relStatus = "";
+                run(() -> {
+                    GitHubFiles.Text props = GitHubFiles.loadText("gradle.properties");
+                    String v = modVersion(props.text());
+                    Minecraft.getInstance().execute(() -> {
+                        relMain = v;
+                        relVersion = v == null ? "" : v.replaceFirst("-.*$", ""); // 1.3.7-beta.1 -> 1.3.7
+                    });
+                });
+            }));
+            if (!relStatus.isEmpty()) l.add(new Widgets.Note(() -> relStatus));
+            l.end();
+            return;
+        }
+        l.add(new Widgets.InfoRow("On main now", "The code that gets released: everything merged so far", () -> relMain));
+        l.add(new Widgets.TextBox("staff.relVersion", "Version to release, like 1.3.7", () -> relVersion, v -> { relVersion = v.trim(); relConfirm = false; }, 24, Theme.Icon.PAGE));
+        String latest = Updater.latest();
+        if (latest != null && latest.replaceFirst("\\+.*$", "").equals(relVersion))
+            l.add(new Widgets.Note(() -> relVersion + " is already released: releasing again only replaces its jars."));
+        if (relVersion.contains("-")) l.add(new Widgets.Note(() -> "This is a beta version number. Players on auto-update will still get it."));
+        l.add(new Widgets.Heading("Release notes", "one change per line, no names or PR numbers"));
+        l.add(new Widgets.TextBox("staff.relLine", "Add a line, like: Mod Mode tags can have their own colour", () -> relLine, v -> relLine = v, 160, Theme.Icon.PAGE));
+        l.row(new Widgets.Button(() -> "Add line", Theme.Icon.PAGE, false, () -> !relLine.isBlank(), () -> {
+                    relNotes.add(relLine.trim().replaceFirst("^[-*] *", ""));
+                    relLine = "";
+                    relConfirm = false;
+                    s.requestRebuild();
+                }),
+                new Widgets.Button(() -> "Paste line", Theme.Icon.PAGE, false, () -> true, () -> {
+                    relLine = Minecraft.getInstance().keyboardHandler.getClipboard().replace('\n', ' ').trim();
+                    if (relLine.length() > 160) relLine = relLine.substring(0, 160);
+                    s.requestRebuild();
+                }));
+        for (int i = 0; i < relNotes.size(); i++) {
+            int k = i;
+            l.add(new Widgets.ActionRow("- " + relNotes.get(i), "", "Remove", false, () -> {
+                relNotes.remove(k);
+                relConfirm = false;
+                s.requestRebuild();
+            }));
+        }
+        if (relNotes.isEmpty()) l.add(new Widgets.Note(() -> "No lines yet. With none, the notes already saved for this version on GitHub are used, if there are any."));
+        l.add(new Widgets.Button(() -> working ? "Working..." : relConfirm ? "Sure? Release " + relVersion + " to every player" : "Release " + relVersion,
+                Theme.Icon.PLAY, true, () -> !working && GitHubFiles.hasToken() && Updater.newer(relVersion, "0.0.1"), () -> {
+            if (!relConfirm) { relConfirm = true; s.requestRebuild(); return; }
+            relConfirm = false;
+            publish(relVersion, List.copyOf(relNotes));
+        }));
+        if (!GitHubFiles.hasToken()) l.add(new Widgets.Note(() -> "Paste your GitHub token first. It also needs Actions: Read and write to start the release."));
+        if (!relStatus.isEmpty()) l.add(new Widgets.Note(() -> relStatus));
         l.end();
+    }
+
+    private static String modVersion(String props) {
+        if (props == null) return null;
+        for (String line : props.split("\n")) {
+            String t = line.trim();
+            if (t.startsWith("mod_version=")) return t.substring("mod_version=".length()).trim();
+        }
+        return null;
+    }
+
+    private static void publish(String version, List<String> lines) {
+        working = true;
+        relStatus = "Releasing " + version + "...";
+        run(() -> {
+            // 1. the version on main
+            GitHubFiles.Text props = GitHubFiles.loadText("gradle.properties");
+            String onMain = modVersion(props.text());
+            if (onMain == null) throw new IllegalStateException("couldn't find mod_version in gradle.properties");
+            if (!onMain.equals(version)) {
+                String text = props.text().replaceFirst("(?m)^mod_version=.*$", "mod_version=" + version);
+                GitHubFiles.saveText("gradle.properties", text, props.sha(), "Vantage " + version + ": version");
+            }
+            // 2. the release notes (plain lines, no names or PR numbers)
+            String path = ".github/release-notes/v" + version + ".md";
+            GitHubFiles.Text old = GitHubFiles.loadText(path);
+            if (!lines.isEmpty()) {
+                StringBuilder md = new StringBuilder("Vantage " + version + " for Minecraft 26.2 and 1.21.11.\n\n");
+                for (String line : lines) md.append("- ").append(line).append('\n');
+                GitHubFiles.saveText(path, md.toString(), old.sha(), "Vantage " + version + ": release notes");
+            } else if (old.text() == null) {
+                throw new IllegalStateException("add at least one release notes line first");
+            }
+            // 3. build every Minecraft version and publish
+            GitHubFiles.startRelease();
+            Minecraft.getInstance().execute(() -> {
+                relMain = version;
+                relNotes.clear();
+                relStatus = "Release started. Vantage " + version + " is on GitHub in about 3 minutes, and players get it when they restart.";
+            });
+        });
     }
 
     // ------------------------------------------------------------------ saving
@@ -616,6 +731,7 @@ public final class StaffPage extends Page {
                 job.run();
             } catch (Throwable e) {
                 status = "Failed: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                relStatus = status;
             } finally {
                 working = false;
                 Minecraft.getInstance().execute(() -> { if (Mc.screen() instanceof MenuScreen ms) ms.requestRebuild(); });
