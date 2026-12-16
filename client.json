@@ -1,5 +1,9 @@
 {
   "locks": {
     "hud.watermark.enabled": false
+  },
+  "announcement": {
+    "id": "1797392416568",
+    "text": "Hello"
   }
 }
