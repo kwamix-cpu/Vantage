@@ -1,6 +1,9 @@
 {
   "locks": {
-    "hud.watermark.enabled": true,
+    "hud.watermark.enabled": {
+      "value": true,
+      "who": "players"
+    },
     "hud.hitreg.enabled": {
       "value": true,
       "who": "players"
