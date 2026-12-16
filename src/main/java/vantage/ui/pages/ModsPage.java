@@ -32,6 +32,11 @@ public final class ModsPage extends Page {
         final List<Option<?>> options;          // what the config panel shows
         final Supplier<String> key;             // its keybind, or null
 
+        /** The owner's name for a custom element, else the built-in one. */
+        String shownName() { return module != null ? module.displayName() : name; }
+
+        String shownDesc() { return module != null ? module.displayDescription() : desc; }
+
         Mod(String name, String desc, String cat, Theme.Icon icon, BoolOption on, HudModule module, Supplier<Page> page,
             List<Option<?>> options, Supplier<String> key) {
             this.name = name;
@@ -156,7 +161,7 @@ public final class ModsPage extends Page {
 
     @Override public void buildSide(MenuScreen s, Layout l) {
         Mod m = selected != null ? selected : mods().get(0);
-        l.add(new Widgets.Heading(m.name, null));
+        l.add(new Widgets.Heading(m.shownName(), null));
         l.add(new Preview(m));
         l.add(Widgets.compact(m.on));
         for (Option<?> o : m.options) l.add(Widgets.compact(o));
@@ -185,7 +190,7 @@ public final class ModsPage extends Page {
             c.g.scale(2, 2);
             Theme.icon(c.g, m.icon, 0, 0, 0xFFFFFFFF);
             c.g.pop();
-            List<String> lines = Theme.wrap(c.font, m.desc, w - 12);
+            List<String> lines = Theme.wrap(c.font, m.shownDesc(), w - 12);
             for (int i = 0; i < Math.min(2, lines.size()); i++) Theme.smallCentered(c.g, c.font, lines.get(i), x + w / 2, y + 40 + i * 9, Theme.LABEL);
         }
     }
@@ -257,7 +262,7 @@ public final class ModsPage extends Page {
             Theme.box(c.g, x + 10, y + 9, 18, 18, on ? Theme.alpha(Theme.accent(), 0x38) : 0x24FFFFFF);
             Theme.icon(c.g, m.icon, x + 15, y + 14, on ? Theme.accentSoft() : Theme.DIM);
             vantage.ui.MenuEdits.key("hud:" + m.name);
-            Theme.text(c.g, c.font, Theme.fit(c.font, m.name, (m.on != null ? switchX() - 8 : x + w - 10) - (x + 36)), x + 36, y + 14, on ? Theme.TEXT : Theme.LABEL);
+            Theme.text(c.g, c.font, Theme.fit(c.font, m.shownName(), (m.on != null ? switchX() - 8 : x + w - 10) - (x + 36)), x + 36, y + 14, on ? Theme.TEXT : Theme.LABEL);
             if (m.on != null) Widgets.switchKnob(c.g, switchX(), y + 12, anim, true);
             boolean oh = overOptions(c);
             Theme.frame(c.g, optX(), optY(), 58, 14, oh ? Theme.ROW_HOVER : Theme.CONTROL, oh ? Theme.BORDER_HOT : Theme.BORDER);
@@ -279,8 +284,8 @@ public final class ModsPage extends Page {
         }
 
         @Override public String tooltip(Ctx c) {
-            if (m.on != null && overSwitch(c)) return (m.on.on() ? "Click to turn off " : "Click to turn on ") + m.name.toLowerCase();
-            return m.desc;
+            if (m.on != null && overSwitch(c)) return (m.on.on() ? "Click to turn off " : "Click to turn on ") + m.shownName().toLowerCase();
+            return m.shownDesc();
         }
     }
 }

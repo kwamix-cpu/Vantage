@@ -108,7 +108,7 @@ public class HudEditorScreen extends VScreen {
                 g.fill(hx, hy, hx + HANDLE, hy + HANDLE, Theme.accent());
                 g.fill(hx + 2, hy + 2, hx + HANDLE - 1, hy + HANDLE - 1, Theme.TEXT);
             }
-            String tag = m.name + "  " + m.scale.i() + "%" + (on ? "" : "  (hidden)");
+            String tag = m.displayName() + "  " + m.scale.i() + "%" + (on ? "" : "  (hidden)");
             int ty = b.y() - 12 < 26 ? b.y() + b.h() + 4 : b.y() - 12;
             Theme.text(g, font, tag, b.x(), ty, on ? (active ? Theme.TEXT : Theme.LABEL) : Theme.DIM);
         }
@@ -125,7 +125,7 @@ public class HudEditorScreen extends VScreen {
         Theme.frame(g, width / 2 - hw / 2, 6, hw, 16, Theme.overlayFill(), Theme.BORDER);
         Theme.centered(g, font, help, width / 2, 10, Theme.TEXT);
         if (selected != null) {
-            String sel = selected.name + " · " + selected.scale.i() + "% · " + HudModule.ANCHORS[selected.anchor.i()]
+            String sel = selected.displayName() + " · " + selected.scale.i() + "% · " + HudModule.ANCHORS[selected.anchor.i()]
                     + " · arrows nudge, + / - size, 0 = 100%";
             int sw = Theme.width(font, sel) + 16;
             Theme.frame(g, width / 2 - sw / 2, btnY() - 22, sw, 16, Theme.overlayFill(), Theme.BORDER);

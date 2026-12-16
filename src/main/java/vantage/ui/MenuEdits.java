@@ -44,15 +44,23 @@ public final class MenuEdits {
         /** HUD text (1.3.7-beta.4): exact words an element draws, and what it draws instead, for everyone. */
         final Map<String, String> hud = new LinkedHashMap<>();
         final Map<String, List<String>> order = new LinkedHashMap<>();
-        /** The owner's custom HUD lines, by slot ("" for an empty slot). */
-        final String[] custom = {"", "", "", ""};
+        /** The owner's own HUD elements, by slot: {name, text, description}, all "" for an empty slot. */
+        final String[][] custom = new String[SLOTS][];
+        {
+            for (int i = 0; i < SLOTS; i++) custom[i] = new String[]{"", "", ""};
+        }
+
+        boolean noCustom() {
+            for (String[] c : custom) if (!c[1].isBlank()) return false;
+            return true;
+        }
         final Set<String> hidden = new LinkedHashSet<>();
         /** The replacement words, so a replacement is never replaced again. */
         final Set<String> values = new HashSet<>(), hudValues = new HashSet<>();
 
         Data copy() { return parse(toJson()); }
 
-        boolean empty() { return text.isEmpty() && hud.isEmpty() && order.isEmpty() && hidden.isEmpty() && String.join("", custom).isBlank(); }
+        boolean empty() { return text.isEmpty() && hud.isEmpty() && order.isEmpty() && hidden.isEmpty() && noCustom(); }
 
         JsonObject toJson() {
             JsonObject o = new JsonObject();
@@ -75,9 +83,17 @@ public final class MenuEdits {
                 });
                 o.add("order", t);
             }
-            if (!String.join("", custom).isBlank()) {
+            if (!noCustom()) {
                 JsonArray a = new JsonArray();
-                for (String c : custom) a.add(c);
+                for (String[] c : custom) {
+                    JsonObject e = new JsonObject();
+                    if (!c[1].isBlank()) {
+                        if (!c[0].isBlank()) e.addProperty("name", c[0]);
+                        e.addProperty("text", c[1]);
+                        if (!c[2].isBlank()) e.addProperty("desc", c[2]);
+                    }
+                    a.add(e);
+                }
                 o.add("custom", a);
             }
             if (!hidden.isEmpty()) {
@@ -112,7 +128,16 @@ public final class MenuEdits {
                 }
             }
             if (o.get("custom") instanceof JsonArray a)
-                for (int i = 0; i < Math.min(a.size(), d.custom.length); i++) { String c = str(a.get(i)); d.custom[i] = c == null ? "" : clip(c); }
+                for (int i = 0; i < Math.min(a.size(), SLOTS); i++) {
+                    JsonElement el = a.get(i);
+                    if (el instanceof JsonObject c) {
+                        String n = str(c.get("name")), t = str(c.get("text")), ds = str(c.get("desc"));
+                        d.custom[i] = new String[]{n == null ? "" : clip(n), t == null ? "" : clip(t), ds == null ? "" : clip(ds)};
+                    } else {
+                        String t = str(el);
+                        if (t != null) d.custom[i] = new String[]{"", clip(t), ""};
+                    }
+                }
             if (o.get("hidden") instanceof JsonArray a) for (JsonElement x : a) { String s = str(x); if (s != null) d.hidden.add(s); }
             d.values.addAll(d.text.values());
             d.hudValues.addAll(d.hud.values());
@@ -462,20 +487,29 @@ public final class MenuEdits {
         bump();
     }
 
-    /** A custom HUD line (slot 0 to 3), "" for none. */
-    public static String custom(int slot) {
-        String[] c = d().custom;
-        return slot >= 0 && slot < c.length ? c[slot] : "";
+    /** How many elements the owner can make. */
+    public static final int SLOTS = 8;
+
+    /** Part of the owner's element in a slot: 0 its name, 1 its text, 2 its description. "" for none. */
+    public static String custom(int slot, int part) {
+        return slot >= 0 && slot < SLOTS ? d().custom[slot][part] : "";
     }
 
-    /** Writes a custom HUD line into the draft, starting edit mode if needed. False when not allowed. */
-    public static boolean setCustom(int slot, String text) {
-        if (!allowed()) return false;
+    /** Writes part of an element into the draft, starting edit mode if needed. False when not allowed. */
+    public static boolean setCustom(int slot, int part, String text) {
+        if (!allowed() || slot < 0 || slot >= SLOTS) return false;
         start();
-        if (slot < 0 || slot >= draft.custom.length) return false;
-        draft.custom[slot] = clip(text);
+        draft.custom[slot][part] = clip(text);
         bump();
         return true;
+    }
+
+    /** Empties a slot: the element leaves every player's HUD once saved. */
+    public static void clearCustom(int slot) {
+        if (!allowed() || slot < 0 || slot >= SLOTS) return;
+        start();
+        draft.custom[slot] = new String[]{"", "", ""};
+        bump();
     }
 
     /** How many edits everyone has now, for the Staff page. */

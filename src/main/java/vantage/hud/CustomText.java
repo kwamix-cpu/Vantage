@@ -10,9 +10,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A HUD element the owner writes (1.3.7-beta.4): one line of text with values in braces, like
- * "Ping {ping} ms on {server}", sent to every Vantage player in client.json. Four slots; an empty slot isn't in
- * the menu or the HUD. Only shows what other elements already show (no information a player couldn't see).
+ * A HUD element the owner makes (1.3.7-beta.4): its own name and description, and lines of text ("|" between
+ * them) with values in braces, like "Ping {ping} ms on {server}", sent to every Vantage player in client.json.
+ * Players get the usual size, colour, background and placement settings for it. Eight slots; an empty slot
+ * isn't in the menu or the HUD. Only shows what other elements already show (no information a player couldn't see).
  */
 public final class CustomText extends HudModule {
     /** The values a custom line can show. */
@@ -27,28 +28,59 @@ public final class CustomText extends HudModule {
 
     @Override public Theme.Icon icon() { return Theme.Icon.PAGE; }
 
-    private String source() { return MenuEdits.custom(slot); }
+    private String source() { return MenuEdits.custom(slot, 1); }
+
+    @Override public String displayName() {
+        String n = MenuEdits.custom(slot, 0);
+        return n.isBlank() ? name : n;
+    }
+
+    @Override public String displayDescription() {
+        String d = MenuEdits.custom(slot, 2);
+        return d.isBlank() ? "Made by the Vantage team: " + source() : d;
+    }
+
+    /** The lines: "|" starts a new one. */
+    private List<String> lines() {
+        List<String> out = new ArrayList<>();
+        for (String l : source().split("\\|")) if (!l.isBlank()) out.add(l.strip());
+        return out;
+    }
 
     @Override public boolean listed() { return !source().isBlank(); }
 
     @Override public boolean active() { return listed(); }
 
-    @Override public int height(Font f) { return 14; }
+    @Override public int height(Font f) { return Math.max(1, lines().size()) * 10 + 4; }
 
     @Override public int width(Font f) {
         int w = 0;
-        for (String[] p : parts(source(), true)) w += Theme.width(f, p[1]);
+        for (String line : lines()) {
+            int lw = 0;
+            for (String[] p : parts(line, true)) lw += Theme.width(f, p[1]);
+            w = Math.max(w, lw);
+        }
         return Math.max(20, w + 12);
     }
 
     @Override public void draw(Gfx g, Font f, boolean preview) {
-        List<String[]> ps = parts(source(), preview);
-        if (ps.isEmpty()) return;
-        panel(g, width(f), 14, false);
-        int x = 7;
-        for (String[] p : ps) {
-            text(g, f, p[1], x, 3, p[0] == null ? 0xFFFFFFFF : highlight());
-            x += Theme.width(f, p[1]);
+        List<String> ls = lines();
+        if (ls.isEmpty()) return;
+        int w = width(f);
+        for (String line : ls) {
+            int lw = 12;
+            for (String[] p : parts(line, preview)) lw += Theme.width(f, p[1]);
+            w = Math.max(w, lw);
+        }
+        panel(g, w, height(f), ls.size() > 1);
+        int y = 3;
+        for (String line : ls) {
+            int x = 7;
+            for (String[] p : parts(line, preview)) {
+                text(g, f, p[1], x, y, p[0] == null ? 0xFFFFFFFF : highlight());
+                x += Theme.width(f, p[1]);
+            }
+            y += 10;
         }
     }
 

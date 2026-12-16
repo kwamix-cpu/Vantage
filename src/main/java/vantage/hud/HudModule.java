@@ -130,6 +130,11 @@ public abstract class HudModule {
     /** Whether it's offered at all: always, except a custom text slot the owner hasn't written. */
     public boolean listed() { return true; }
 
+    /** The name the menu shows: the built-in one, or the owner's for a custom element. */
+    public String displayName() { return name; }
+
+    public String displayDescription() { return description; }
+
     boolean autoPlaced() {
         int a = anchor.i();
         return (a == 0 || a == 2 || a == 6 || a == 8) && anchor.isDefault() && offX.isDefault() && offY.isDefault();
