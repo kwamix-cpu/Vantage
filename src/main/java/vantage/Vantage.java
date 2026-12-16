@@ -82,13 +82,9 @@ public class Vantage implements ModInitializer {
         vantage.badge.Roles.init();
 
         ClientTickEvents.END_CLIENT_TICK.register(Vantage::tick);
-        // Before your player reads its input: a movement key you're holding stays held
+        // Before your player reads its input: toggle sprint / sneak (only when you turn them on).
+        // Movement keys are otherwise left entirely to vanilla.
         ClientTickEvents.START_CLIENT_TICK.register(mc -> {
-            try {
-                MoveKeys.tick(mc);
-            } catch (Throwable t) {
-                LOG.debug("movement key check failed", t);
-            }
             try {
                 vantage.tweaks.Tweaks.startTick(mc);
             } catch (Throwable t) {
