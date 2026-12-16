@@ -60,6 +60,13 @@ public final class Gfx {
 
     public void translate(float x, float y) { raw.pose().translate(x, y); }
 
+    /** Where (x, y) in the current drawing space lands on the screen, in GUI units, into out[0] and out[1]. */
+    public void toGui(float x, float y, float[] out) {
+        org.joml.Matrix3x2f m = raw.pose();
+        out[0] = m.m00() * x + m.m10() * y + m.m20();
+        out[1] = m.m01() * x + m.m11() * y + m.m21();
+    }
+
     public void scale(float x, float y) { raw.pose().scale(x, y); }
 
     /**

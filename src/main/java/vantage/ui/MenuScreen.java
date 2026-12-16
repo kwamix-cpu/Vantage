@@ -27,7 +27,7 @@ public class MenuScreen extends VScreen {
     /** Sidebar width, top bar height and the tabs/title row under it. */
     private static final int SIDE_W = 156, TOP_H = 36, HEAD_H = 28, NAV_H = 21;
 
-    private final List<Page> pages = Pages.main();
+    private List<Page> pages = sidebarPages();
     private Page root;                          // the sidebar page that's open
     private final Deque<Page> stack = new ArrayDeque<>(); // sub-pages on top of it
     private final List<Widget> widgets = new ArrayList<>();
@@ -95,6 +95,23 @@ public class MenuScreen extends VScreen {
     }
 
     public Page current() { return stack.isEmpty() ? root : stack.peek(); }
+
+    /** The sidebar in the owner's order, without hidden pages (they show, dimmed, while editing the menu). */
+    private static List<Page> sidebarPages() {
+        List<Page> all = MenuEdits.sort("sidebar", Pages.main(), Page::title), out = new ArrayList<>();
+        for (Page p : all) if (!MenuEdits.gone("page:" + p.title())) out.add(p);
+        return out.isEmpty() ? all : out;
+    }
+
+    private int builtEdits = Integer.MIN_VALUE;
+
+    /** The owner changed the menu (or a new one came in): new sidebar, page built again. */
+    private void editsChanged() {
+        builtEdits = MenuEdits.revision();
+        pages = sidebarPages();
+        if (!pages.contains(root)) root = pages.get(0);
+        rebuildRequested = true;
+    }
 
     /** The page being drawn: the search results while something is typed in the search box, else the open page. */
     private Page shown() { return query.isBlank() ? current() : new SearchPage(query); }
@@ -200,18 +217,45 @@ public class MenuScreen extends VScreen {
         sh = wy + wh - 8 - sy;
     }
 
+    /** The cards on the page that can swap places while editing the menu. */
+    private List<MenuEdits.Run> runs = List.of();
+
     private void rebuild() {
+        MenuEdits.scope(true);
+        try {
+            rebuildNow();
+        } finally {
+            MenuEdits.scope(false);
+        }
+    }
+
+    /** The page's name for its card order: its title, and which tab. */
+    private String pageKey(Page p) {
+        if (!query.isBlank()) return null;
+        return p.tabs() != null && stack.isEmpty() ? p.title() + "#" + p.selectedTab() : p.title();
+    }
+
+    private void rebuildNow() {
         rebuildRequested = false;
         builtFightsRev = vantage.data.Store.fightsRevision();
+        builtEdits = MenuEdits.revision();
         shownPage = shown();
         fitWindow();
         widgets.clear();
         side.clear();
         pressed = null;
+        drag = 0;
+        MenuEdits.page = pageKey(shownPage);
         Layout l = new Layout(widgets, font, cx, cy + 2, cw - 6);
         shownPage.build(this, l);
         l.end();
         contentH = l.y() - cy;
+        runs = MenuEdits.page != null ? MenuEdits.arrange(widgets, MenuEdits.page) : List.of();
+        if (!runs.isEmpty()) {
+            int bottom = cy;
+            for (Widget w : widgets) bottom = Math.max(bottom, w.y + w.h);
+            contentH = Math.min(contentH, bottom - cy + Layout.CARD_GAP);
+        }
         scrollTarget = Math.max(0, Math.min(maxScroll(), scrollTarget));
         scroll = Math.max(0, Math.min(maxScroll(), scroll));
         if (sw > 0) {
@@ -268,6 +312,19 @@ public class MenuScreen extends VScreen {
         float dt = Math.min(0.1f, (now - lastNanos) / 1e9f);
         lastNanos = now;
         drawVanilla(g, mx, my, delta);
+        MenuEdits.scope(true);
+        try {
+            drawEdited(g, mx, my, dt);
+        } finally {
+            MenuEdits.scope(false);
+            MenuEdits.probing(false);
+        }
+    }
+
+    private void drawEdited(Gfx g, int mx, int my, float dt) {
+        MenuEdits.frame(mx, my);
+        if (builtEdits != MenuEdits.revision()) editsChanged();
+        if (!MenuEdits.editing() && drag != 0) drag = 0;
         if (Math.abs(menuScale() - k) > 0.001f) { popover = null; layout(); }
         if (current().showsFights() && builtFightsRev != vantage.data.Store.fightsRevision() && popover == null) rebuildRequested = true;
         if (rebuildRequested) rebuild();
@@ -277,6 +334,13 @@ public class MenuScreen extends VScreen {
             drawMenu(g, Math.round(mx / k), Math.round(my / k), dt);
         } finally {
             g.pop();
+        }
+        // edit mode: a box round the text under the mouse
+        String hov = MenuEdits.hovered();
+        if (hov != null && popover == null && drag == 0) {
+            float[] b = MenuEdits.hoveredBox();
+            int x1 = (int) Math.floor(b[0]) - 2, y1 = (int) Math.floor(b[1]) - 2, x2 = (int) Math.ceil(b[2]) + 2, y2 = (int) Math.ceil(b[3]) + 2;
+            g.outline(x1, y1, x2 - x1, y2 - y1, Theme.accent());
         }
     }
 
@@ -302,6 +366,7 @@ public class MenuScreen extends VScreen {
             Theme.boxPart(g, wx, wy, ww, wh, 0x18000000, sx - 4, wy + TOP_H + 1, wx + ww - 1, wy + wh - 1);
         }
         boolean free = popover == null && !profileOpen;
+        MenuEdits.probing(free && drag == 0);
         drawSidebar(g, free ? mx : -10000, my);
         drawTopBar(g, free ? mx : -10000, my);
         drawHead(g, free ? mx : -10000, my);
@@ -312,11 +377,14 @@ public class MenuScreen extends VScreen {
         g.push();
         g.translate(0, -off);
         boolean inContent = Theme.inside(mx, my, cx - 2, cy, cw + 4, ch) && free;
-        setCtx(g, mx, inContent ? my + off : -10000, dt);
+        MenuEdits.probing(inContent && drag == 0);
+        setCtx(g, mx, inContent && drag == 0 ? my + off : -10000, dt);
         for (Widget w : widgets) {
             if (w.y + w.h < cy + off - 2 || w.y > cy + off + ch + 2) continue;
             w.render(ctx);
         }
+        MenuEdits.probing(false);
+        if (MenuEdits.editing()) drawCardMarks(g, inContent ? mx : -10000, my + off);
         String tip = null;
         if (inContent) for (Widget w : widgets) if (w.over(ctx)) { String t = w.tooltip(ctx); if (t != null) tip = t; }
         g.pop();
@@ -336,11 +404,21 @@ public class MenuScreen extends VScreen {
             g.push();
             g.translate(0, -soff);
             boolean inSidePanel = Theme.inside(mx, my, sx, sy, sw, sh) && free;
+            MenuEdits.probing(inSidePanel && drag == 0);
             setCtx(g, mx, inSidePanel ? my + soff : -10000, dt);
             for (Widget w : side) w.render(ctx);
+            MenuEdits.probing(false);
             if (inSidePanel) for (Widget w : side) if (w.over(ctx)) { String t = w.tooltip(ctx); if (t != null) tip = t; }
             g.pop();
             g.disableScissor();
+        }
+
+        MenuEdits.probing(false);
+        if (drag != 0 && dragging) drawDrag(g, mx, my);
+        if (MenuEdits.editing() && drag == 0 && popover == null && !profileOpen && MenuEdits.hovered() != null) {
+            String k2 = MenuEdits.hoveredKey();
+            tip = "Right-click to rename" + (MenuEdits.hideable(k2) ? " or hide" : "")
+                    + (k2 != null && (k2.startsWith("card:") || k2.startsWith("page:") || k2.startsWith("hud:")) ? ". Drag to move" : "");
         }
 
         // toast at the bottom of the page
@@ -392,9 +470,10 @@ public class MenuScreen extends VScreen {
         if (navY.length != pages.size()) navY = new int[pages.size()];
         for (int i = 0; i < pages.size(); i++) {
             Page p = pages.get(i);
-            String group = Pages.groupLabel(p);
-            if (group != null && i > 0) ny += 8;
-            if (group != null && ny + NAV_H * 2 < footY()) {
+            String group = Pages.groupOf(p);
+            boolean starts = group != null && (i == 0 || !group.equals(Pages.groupOf(pages.get(i - 1))));
+            if (starts && i > 0) ny += 8;
+            if (starts && ny + NAV_H * 2 < footY()) {
                 Theme.small(g, font, group, x + 2, ny + 1, Theme.DIM);
                 ny += 12;
             }
@@ -407,7 +486,13 @@ public class MenuScreen extends VScreen {
                 Theme.box(g, wx + 6, ny, SIDE_W - 12, NAV_H, Theme.ROW_HOVER);
             }
             Theme.icon(g, p.icon(), x + 4, ny + 5, sel ? Theme.accentSoft() : hot ? Theme.TEXT : Theme.LABEL);
+            MenuEdits.key("page:" + p.title());
             Theme.text(g, font, railName(p), x + 17, ny + 5, sel ? 0xFFFFFFFF : hot ? Theme.TEXT : Theme.LABEL);
+            MenuEdits.key(null);
+            if (MenuEdits.hidden("page:" + p.title())) {
+                Theme.box(g, wx + 6, ny, SIDE_W - 12, NAV_H, 0x90000000);
+                Theme.small(g, font, "HIDDEN", wx + SIDE_W - 44, ny + 7, Theme.WARN);
+            }
             String b = p.badge();
             if (b != null) {
                 int bw = Theme.width(font, b) + 8;
@@ -501,7 +586,264 @@ public class MenuScreen extends VScreen {
 
     private int searchX() { return wx + SIDE_W + 16; }
 
-    private int searchW() { return Math.max(90, Math.min(260, cogX() - 10 - searchX())); }
+    private int editX() { return cogX() - 4 - BAR_H; }
+
+    private int searchW() { return Math.max(90, Math.min(260, (MenuEdits.allowed() ? editX() : cogX()) - 10 - searchX())); }
+
+    // ------------------------------------------------------------------ editing the menu (owner, Mod Mode)
+
+    private static final String[] TOOLS = {"Save for everyone", "Undo", "Reset all", "Done"};
+    private final int[] toolX = new int[TOOLS.length], toolW = new int[TOOLS.length];
+    private boolean confirmDone;
+
+    private void layoutTools() {
+        int x = searchX();
+        for (int i = 0; i < TOOLS.length; i++) {
+            toolW[i] = Theme.width(font, TOOLS[i]) + 14;
+            toolX[i] = x;
+            x += toolW[i] + 4;
+        }
+    }
+
+    private void drawTools(Gfx g, int mx, int my) {
+        layoutTools();
+        int y = barY();
+        boolean dirty = MenuEdits.dirty(), saving = MenuEdits.saving();
+        boolean[] on = {dirty && !saving, dirty && !saving, !saving, !saving};
+        for (int i = 0; i < TOOLS.length; i++) {
+            boolean hot = Theme.inside(mx, my, toolX[i], y, toolW[i], BAR_H);
+            Widgets.button(g, font, toolX[i], y, toolW[i], BAR_H, TOOLS[i], null, i == 0, hot, on[i]);
+        }
+        int end = toolX[TOOLS.length - 1] + toolW[TOOLS.length - 1] + 8;
+        if (end + 40 < editX()) Theme.small(g, font, saving ? "SAVING..." : dirty ? "EDITING · NOT SAVED" : "EDITING", end, y + 6,
+                dirty ? Theme.WARN : Theme.accentSoft());
+        if (Theme.inside(mx, my, toolX[0], y, toolW[0], BAR_H)) chromeTip = "Commit your menu edits to client.json: every Vantage player gets them";
+        else if (Theme.inside(mx, my, toolX[1], y, toolW[1], BAR_H)) chromeTip = "Throw away what you haven't saved";
+        else if (Theme.inside(mx, my, toolX[2], y, toolW[2], BAR_H)) chromeTip = "Clear every edit: the menu as it ships. Save to give it to everyone";
+        else if (Theme.inside(mx, my, toolX[3], y, toolW[3], BAR_H)) chromeTip = "Stop editing the menu";
+    }
+
+    private boolean clickTools(double mx, double my) {
+        layoutTools();
+        int y = barY();
+        for (int i = 0; i < TOOLS.length; i++) {
+            if (!Theme.inside(mx, my, toolX[i], y, toolW[i], BAR_H)) continue;
+            boolean dirty = MenuEdits.dirty();
+            if (MenuEdits.saving()) return true;
+            switch (i) {
+                case 0 -> { if (dirty) { Widget.clickSound(); MenuEdits.save(); } }
+                case 1 -> { if (dirty) { Widget.clickSound(); MenuEdits.undo(); toast("Back to the menu everyone has."); } }
+                case 2 -> { Widget.clickSound(); MenuEdits.resetAll(); toast("Every edit cleared. Save for everyone to give them the menu as it ships."); }
+                default -> {
+                    Widget.clickSound();
+                    if (dirty && !confirmDone) {
+                        confirmDone = true;
+                        toast("Your edits aren't saved. Press Done again to throw them away.");
+                        return true;
+                    }
+                    MenuEdits.stop();
+                }
+            }
+            if (i != 3) confirmDone = false;
+            return true;
+        }
+        return false;
+    }
+
+    /** While editing: titled cards show they can be dragged; hidden ones are dimmed. Page space. */
+    private void drawCardMarks(Gfx g, int mx, int myPage) {
+        int off = (int) Math.round(scroll);
+        g.enableScissor(cx - 2, cy, cx + cw + 2, cy + ch);
+        g.push();
+        g.translate(0, -off);
+        for (MenuEdits.Run r : runs) {
+            for (MenuEdits.Card c : r.cards) {
+                if (c.title == null) continue;
+                Widgets.CardBg b = c.bg;
+                if (MenuEdits.hidden(c.key(MenuEdits.page))) {
+                    Theme.box(g, b.x, b.y, b.w, b.h, 0x90000000);
+                    Theme.small(g, font, "HIDDEN", b.x + b.w - 34, b.y + 7, Theme.WARN);
+                }
+                Widget h = heading(c);
+                if (h != null && Theme.inside(mx, myPage, h.x, h.y, h.w, h.h)) g.outline(b.x, b.y, b.w, b.h, Theme.alpha(Theme.accent(), 0xA0));
+            }
+        }
+        g.pop();
+        g.disableScissor();
+    }
+
+    private static Widget heading(MenuEdits.Card c) {
+        for (Widget m : c.members) if (m instanceof Widgets.Heading) return m;
+        return null;
+    }
+
+    // dragging: 1 a sidebar page, 2 a card, 3 a HUD tile
+    private int drag;
+    private boolean dragging;
+    private double dragX0, dragY0;
+    private int dragIndex;
+    private MenuEdits.Run dragRun;
+    private Widget dragWidget;
+    private String dragLabel;
+
+    private boolean startDrag(double mx, double my) {
+        for (int i = 0; i < Math.min(pages.size(), navY.length); i++) {
+            if (Theme.inside(mx, my, wx + 6, navY[i], SIDE_W - 12, NAV_H)) {
+                beginDrag(1, mx, my);
+                dragIndex = i;
+                dragLabel = MenuEdits.t(railName(pages.get(i)));
+                return true;
+            }
+        }
+        if (!Theme.inside(mx, my, cx - 2, cy, cw + 4, ch)) return false;
+        double py = my + Math.round(scroll);
+        for (MenuEdits.Run r : runs) {
+            for (int i = 0; i < r.cards.size(); i++) {
+                MenuEdits.Card c = r.cards.get(i);
+                Widget h = c.title != null ? heading(c) : null;
+                if (h != null && Theme.inside(mx, py, h.x, h.y, h.w, h.h)) {
+                    beginDrag(2, mx, my);
+                    dragRun = r;
+                    dragIndex = i;
+                    dragLabel = MenuEdits.t(c.title);
+                    return true;
+                }
+            }
+        }
+        for (Widget w : widgets) {
+            if (w instanceof Movable mv && Theme.inside(mx, py, w.x, w.y, w.w, w.h)) {
+                beginDrag(3, mx, my);
+                dragWidget = w;
+                dragLabel = MenuEdits.t(mv.moveKey());
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void beginDrag(int kind, double mx, double my) {
+        drag = kind;
+        dragging = false;
+        dragX0 = mx;
+        dragY0 = my;
+        confirmDone = false;
+    }
+
+    /** Where a dragged sidebar page or card would go: the index among the others. */
+    private int dropIndex(int[] tops, int[] heights, int from, double y) {
+        int j = 0;
+        for (int i = 0; i < tops.length; i++) if (i != from && tops[i] + heights[i] / 2.0 < y) j++;
+        return j;
+    }
+
+    private int[] navHeights() {
+        int[] h = new int[Math.min(pages.size(), navY.length)];
+        java.util.Arrays.fill(h, NAV_H);
+        return h;
+    }
+
+    private int[][] runBoxes(MenuEdits.Run r) {
+        int[] t = new int[r.cards.size()], h = new int[r.cards.size()];
+        for (int i = 0; i < t.length; i++) { t[i] = r.cards.get(i).bg.y; h[i] = r.cards.get(i).bg.h; }
+        return new int[][]{t, h};
+    }
+
+    private Widget tileAt(double mx, double py) {
+        for (Widget w : widgets)
+            if (w != dragWidget && w instanceof Movable mv && ((Movable) dragWidget).moveGroup().equals(mv.moveGroup())
+                    && Theme.inside(mx, py, w.x, w.y, w.w, w.h)) return w;
+        return null;
+    }
+
+    private void drawDrag(Gfx g, int mx, int my) {
+        int off = (int) Math.round(scroll);
+        int lineColor = Theme.accent();
+        if (drag == 1) {
+            int n = Math.min(pages.size(), navY.length);
+            int[] tops = java.util.Arrays.copyOf(navY, n);
+            int j = dropIndex(tops, navHeights(), dragIndex, my);
+            List<Integer> others = new ArrayList<>();
+            for (int i = 0; i < n; i++) if (i != dragIndex) others.add(i);
+            int ly = others.isEmpty() ? navY[0] : j < others.size() ? navY[others.get(j)] - 1 : navY[others.get(others.size() - 1)] + NAV_H + 1;
+            g.fill(wx + 6, ly - 1, wx + SIDE_W - 6, ly + 1, lineColor);
+        } else if (drag == 2 && dragRun != null) {
+            int[][] b = runBoxes(dragRun);
+            int j = dropIndex(b[0], b[1], dragIndex, my + off);
+            List<Integer> others = new ArrayList<>();
+            for (int i = 0; i < b[0].length; i++) if (i != dragIndex) others.add(i);
+            Widgets.CardBg first = dragRun.cards.get(0).bg;
+            int ly = others.isEmpty() ? first.y : j < others.size() ? b[0][others.get(j)] - Layout.CARD_GAP / 2
+                    : b[0][others.get(others.size() - 1)] + b[1][others.get(others.size() - 1)] + Layout.CARD_GAP / 2;
+            ly -= off;
+            if (ly >= cy && ly <= cy + ch) g.fill(first.x, ly - 1, first.x + first.w, ly + 1, lineColor);
+        } else if (drag == 3 && dragWidget != null) {
+            Widget t = tileAt(mx, my + off);
+            if (t != null && t.y - off >= cy - t.h && t.y - off <= cy + ch) {
+                g.enableScissor(cx - 2, cy, cx + cw + 2, cy + ch);
+                g.outline(t.x - 2, t.y - off - 2, t.w + 4, t.h + 4, lineColor);
+                g.disableScissor();
+            }
+        }
+        if (dragLabel != null) {
+            String l = Theme.fit(font, dragLabel, 140);
+            int w = Theme.width(font, l) + 12;
+            Theme.frame(g, mx + 8, my - 7, w, 14, Theme.POPUP, Theme.alpha(lineColor, 0xC0));
+            Theme.text(g, font, l, mx + 14, my - 4, Theme.TEXT);
+        }
+    }
+
+    /** The mouse came up after pressing a page, card or tile while editing: drop it, or do the plain click. */
+    private void endDrag(double mx, double my) {
+        int kind = drag;
+        drag = 0;
+        if (!dragging) {
+            if (kind == 1 && dragIndex < pages.size()) {
+                Page p = pages.get(dragIndex);
+                if (p != root || !stack.isEmpty() || !query.isBlank()) { Widget.clickSound(); open(p); }
+            } else if (kind == 3 && dragWidget != null) {
+                pageCtx(mx, my);
+                if (dragWidget.click(ctx, 0)) { pressed = null; }
+            }
+            dragWidget = null;
+            return;
+        }
+        dragging = false;
+        double off = Math.round(scroll);
+        if (kind == 1) {
+            int n = Math.min(pages.size(), navY.length);
+            int j = dropIndex(java.util.Arrays.copyOf(navY, n), navHeights(), dragIndex, my);
+            List<Page> order = new ArrayList<>(pages.subList(0, n));
+            Page moved = order.remove(dragIndex);
+            order.add(Math.min(j, order.size()), moved);
+            // hidden pages aren't in the list unless editing, which this is: the order covers them all
+            List<String> keys = new ArrayList<>();
+            for (Page p : order) keys.add(p.title());
+            MenuEdits.reorder("sidebar", keys);
+        } else if (kind == 2 && dragRun != null) {
+            int[][] b = runBoxes(dragRun);
+            int j = dropIndex(b[0], b[1], dragIndex, my + off);
+            List<MenuEdits.Card> order = new ArrayList<>(dragRun.cards);
+            MenuEdits.Card moved = order.remove(dragIndex);
+            order.add(Math.min(j, order.size()), moved);
+            List<String> keys = new ArrayList<>();
+            for (MenuEdits.Card c : order) if (c.title != null) keys.add(c.title);
+            MenuEdits.reorder("cards:" + MenuEdits.page, keys);
+        } else if (kind == 3 && dragWidget != null) {
+            Widget t = tileAt(mx, my + off);
+            if (t != null) {
+                String group = ((Movable) dragWidget).moveGroup();
+                List<String> keys = new ArrayList<>();
+                for (Widget w : widgets) if (w instanceof Movable mv && mv.moveGroup().equals(group)) keys.add(mv.moveKey());
+                String from = ((Movable) dragWidget).moveKey(), to = ((Movable) t).moveKey();
+                int fi = keys.indexOf(from), ti = keys.indexOf(to);
+                keys.remove(fi);
+                keys.add(ti, from);
+                MenuEdits.reorder(group, keys);
+            }
+        }
+        dragWidget = null;
+        dragRun = null;
+    }
 
     private void drawTopBar(Gfx g, int mx, int my) {
         int y = barY();
@@ -510,7 +852,19 @@ public class MenuScreen extends VScreen {
         search.w = searchW();
         search.h = BAR_H;
         setCtx(g, mx, my, 0);
-        search.render(ctx);
+        if (MenuEdits.editing()) {
+            MenuEdits.probing(false);
+            drawTools(g, mx, my);
+            MenuEdits.probing(popover == null && !profileOpen && drag == 0);
+        } else {
+            search.render(ctx);
+        }
+        if (MenuEdits.allowed() && !MenuEdits.editing()) {
+            boolean eHot = Theme.inside(mx, my, editX(), y, BAR_H, BAR_H);
+            Theme.frame(g, editX(), y, BAR_H, BAR_H, eHot ? Theme.ROW_HOVER : Theme.alpha(Theme.accent(), 0x30), eHot ? Theme.BORDER_HOT : Theme.alpha(Theme.accent(), 0x90));
+            Theme.icon(g, Theme.Icon.BRUSH, editX() + 5, y + 5, eHot ? Theme.TEXT : Theme.accentSoft());
+            if (eHot) chromeTip = "Edit the menu for every Vantage player: rename, move and hide things";
+        }
 
         // settings cog, Keybinds and Reset HUD
         boolean cogHot = Theme.inside(mx, my, cogX(), y, BAR_H, BAR_H);
@@ -545,7 +899,7 @@ public class MenuScreen extends VScreen {
         if (tabs != null) {
             if (tabX.length != tabs.size()) { tabX = new int[tabs.size()]; tabW = new int[tabs.size()]; }
             for (int i = 0; i < tabs.size(); i++) {
-                String t = tabs.get(i).toUpperCase(java.util.Locale.ROOT);
+                String t = MenuEdits.upper(tabs.get(i));
                 int w = Theme.width(font, t) + 16;
                 tabX[i] = x;
                 tabW[i] = w;
@@ -564,7 +918,7 @@ public class MenuScreen extends VScreen {
                 Theme.icon(g, Theme.Icon.BACK, cx + 5, ty, Theme.TEXT);
                 x += 24;
             }
-            String title = p.title().toUpperCase(java.util.Locale.ROOT);
+            String title = MenuEdits.upper(p.title());
             Theme.text(g, font, title, x, ty, Theme.TEXT);
         }
         g.fill(cx, y + HEAD_H - 3, right, y + HEAD_H - 2, Theme.LINE);
@@ -616,6 +970,15 @@ public class MenuScreen extends VScreen {
 
     @Override
     protected boolean onClick(double evX, double evY, int evB, boolean doubled) {
+        MenuEdits.scope(true);
+        try {
+            return onClickNow(evX, evY, evB);
+        } finally {
+            MenuEdits.scope(false);
+        }
+    }
+
+    private boolean onClickNow(double evX, double evY, int evB) {
         double mx = evX / k, my = evY / k;
         int button = evB;
         if (popover != null) {
@@ -642,10 +1005,28 @@ public class MenuScreen extends VScreen {
             }
             return true;
         }
+        if (MenuEdits.editing()) {
+            if (button == 1) {
+                String hov = MenuEdits.hovered();
+                if (hov != null) {
+                    Widgets.TextBox.focused = null;
+                    openPopover(new RenamePopover(hov, MenuEdits.hoveredKey(), (int) mx + 4, (int) my + 4));
+                    return true;
+                }
+            }
+            if (button == 0 && clickTools(mx, my)) return true;
+            if (button == 0 && startDrag(mx, my)) return true;
+        } else if (button == 0 && MenuEdits.allowed() && Theme.inside(mx, my, editX(), barY(), BAR_H, BAR_H)) {
+            Widget.clickSound();
+            query = "";
+            MenuEdits.start();
+            toast("Editing the menu. Right-click any text to rename it, drag pages, cards and HUD tiles to move them.");
+            return true;
+        }
         if (button == 0) {
             int y = barY();
             if (Theme.inside(mx, my, closeX(), y, BAR_H, BAR_H)) { onClose(); return true; }
-            if (Theme.inside(mx, my, search.x, search.y, search.w, search.h)) {
+            if (!MenuEdits.editing() && Theme.inside(mx, my, search.x, search.y, search.w, search.h)) {
                 setCtx(null, (int) mx, (int) my, 0);
                 search.click(ctx, button);
                 return true;
@@ -719,6 +1100,10 @@ public class MenuScreen extends VScreen {
 
     @Override
     protected boolean onDrag(double evX, double evY, int evB, double dx, double dy) {
+        if (drag != 0) {
+            if (!dragging && Math.hypot(evX / k - dragX0, evY / k - dragY0) > 3) dragging = true;
+            return true;
+        }
         if (popoverPressed && popover != null) {
             setCtx(null, (int) (evX / k), (int) (evY / k), 0);
             popover.drag(ctx);
@@ -735,6 +1120,15 @@ public class MenuScreen extends VScreen {
 
     @Override
     protected boolean onRelease(double evX, double evY, int evB) {
+        if (drag != 0) {
+            MenuEdits.scope(true);
+            try {
+                endDrag(evX / k, evY / k);
+            } finally {
+                MenuEdits.scope(false);
+            }
+            return true;
+        }
         if (popoverPressed) {
             popoverPressed = false;
             if (popover != null) {
@@ -768,6 +1162,7 @@ public class MenuScreen extends VScreen {
 
     @Override
     protected boolean onKey(int key) {
+        if (popover != null && popover.key(ctx, key)) return true;
         // a focused text box takes the key first (Backspace, Esc to stop typing, and letters that are keybinds)
         if (search.key(ctx, key)) { if (rebuildRequested) rebuild(); return true; }
         for (Widget w : widgets) if (w.key(ctx, key)) { if (rebuildRequested) rebuild(); return true; }
@@ -782,6 +1177,7 @@ public class MenuScreen extends VScreen {
 
     @Override
     protected boolean onChar(int codepoint) {
+        if (popover != null && popover.typed(ctx, codepoint)) return true;
         if (search.typed(ctx, codepoint)) { if (rebuildRequested) rebuild(); return true; }
         for (Widget w : widgets) if (w.typed(ctx, codepoint)) { if (rebuildRequested) rebuild(); return true; }
         return false;

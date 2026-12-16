@@ -135,7 +135,8 @@ public final class ModsPage extends Page {
 
     @Override public void build(MenuScreen s, Layout l) {
         List<Widget> cards = new ArrayList<>();
-        for (Mod m : mods()) if (shows(m)) cards.add(new Card(m, s));
+        for (Mod m : vantage.ui.MenuEdits.sort("hud", mods(), x -> x.name))
+            if (shows(m) && !vantage.ui.MenuEdits.gone("hud:" + m.name)) cards.add(new Card(m, s));
         if (selected == null && !mods().isEmpty()) selected = mods().get(0);
         if (cards.isEmpty()) {
             l.add(new Widgets.Note(() -> "Nothing is on yet."));
@@ -210,7 +211,7 @@ public final class ModsPage extends Page {
 
     // ------------------------------------------------------------------ a mod card
 
-    static final class Card extends Widget {
+    static final class Card extends Widget implements vantage.ui.Movable {
         static final java.util.Map<Mod, Float> ANIM = new java.util.HashMap<>();
         final Mod m;
         final MenuScreen s;
@@ -222,6 +223,10 @@ public final class ModsPage extends Page {
             this.s = s;
             this.anim = ANIM.getOrDefault(m, m.on != null && m.on.on() ? 1f : 0f);
         }
+
+        @Override public String moveGroup() { return "hud"; }
+
+        @Override public String moveKey() { return m.name; }
 
         int switchX() { return x + w - 12 - 24; }
 
@@ -242,12 +247,18 @@ public final class ModsPage extends Page {
             // icon in a tinted square, the name, the switch; Options under them
             Theme.box(c.g, x + 10, y + 9, 18, 18, on ? Theme.alpha(Theme.accent(), 0x38) : 0x24FFFFFF);
             Theme.icon(c.g, m.icon, x + 15, y + 14, on ? Theme.accentSoft() : Theme.DIM);
+            vantage.ui.MenuEdits.key("hud:" + m.name);
             Theme.text(c.g, c.font, Theme.fit(c.font, m.name, (m.on != null ? switchX() - 8 : x + w - 10) - (x + 36)), x + 36, y + 14, on ? Theme.TEXT : Theme.LABEL);
             if (m.on != null) Widgets.switchKnob(c.g, switchX(), y + 12, anim, true);
             boolean oh = overOptions(c);
             Theme.frame(c.g, optX(), optY(), 58, 14, oh ? Theme.ROW_HOVER : Theme.CONTROL, oh ? Theme.BORDER_HOT : Theme.BORDER);
             Theme.icon(c.g, Theme.Icon.GEAR, optX() + 5, optY() + 3, oh ? Theme.accentSoft() : Theme.LABEL);
+            vantage.ui.MenuEdits.key(null);
             Theme.small(c.g, c.font, "Options", optX() + 17, optY() + 4, Theme.TEXT);
+            if (vantage.ui.MenuEdits.hidden("hud:" + m.name)) {
+                Theme.box(c.g, x, y, w, h, 0xA0000000);
+                Theme.small(c.g, c.font, "HIDDEN", x + w - 34, y + h - 12, Theme.WARN);
+            }
         }
 
         @Override public boolean click(Ctx c, int b) {

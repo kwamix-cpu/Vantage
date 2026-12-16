@@ -622,7 +622,14 @@ public final class Theme {
 
     // ------------------------------------------------------------------ text
 
-    public static void text(Gfx g, Font f, String s, int x, int y, int color) { g.text(f, s, x, y, color, true); }
+    public static void text(Gfx g, Font f, String s, int x, int y, int color) { draw(g, f, s, x, y, color, true); }
+
+    /** Every menu text goes through here: the owner's new words for it (MenuEdits), and picking it to rename. */
+    private static void draw(Gfx g, Font f, String s, int x, int y, int color, boolean shadow) {
+        s = MenuEdits.t(s);
+        MenuEdits.probe(g, s, x, y, width(f, s), 8);
+        g.text(f, s, x, y, color, shadow);
+    }
 
     /** Text at about three quarters size, without a shadow: section labels and small print. */
     public static void small(Gfx g, Font f, String s, int x, int y, int color) { smallAt(g, f, s, x, y, color); }
@@ -646,6 +653,7 @@ public final class Theme {
     }
 
     private static void smallAt(Gfx g, Font f, String s, float x, int y, int color) {
+        s = MenuEdits.t(s);
         float p = g.pixelScale(), k = smallScale(g);
         if (p >= 2.5f) {
             // start on a whole screen pixel; dy below keeps it centred where three quarters size would sit
@@ -655,15 +663,16 @@ public final class Theme {
         g.push();
         g.translate(x, y + dy);
         g.scale(k, k);
+        MenuEdits.probe(g, s, 0, 0, width(f, s), 8);
         g.text(f, s, 0, 0, color, false);
         g.pop();
     }
 
-    public static void textFlat(Gfx g, Font f, String s, int x, int y, int color) { g.text(f, s, x, y, color, false); }
+    public static void textFlat(Gfx g, Font f, String s, int x, int y, int color) { draw(g, f, s, x, y, color, false); }
 
-    public static void centered(Gfx g, Font f, String s, int cx, int y, int color) { g.text(f, s, cx - width(f, s) / 2, y, color, true); }
+    public static void centered(Gfx g, Font f, String s, int cx, int y, int color) { draw(g, f, s, cx - width(f, s) / 2, y, color, true); }
 
-    public static void right(Gfx g, Font f, String s, int rightX, int y, int color) { g.text(f, s, rightX - width(f, s), y, color, true); }
+    public static void right(Gfx g, Font f, String s, int rightX, int y, int color) { draw(g, f, s, rightX - width(f, s), y, color, true); }
 
     // Measuring text is a glyph lookup per character, and fitting or wrapping it measures it again and
     // again, every frame. The answers only change with the text, the width or the font, so they are
@@ -706,6 +715,7 @@ public final class Theme {
     /** f.width(s), remembered. Render thread only, like all drawing. */
     public static int width(Font f, String s) {
         if (s == null || s.isEmpty()) return 0;
+        s = MenuEdits.t(s);
         memoCheck(f);
         Integer w = WIDTHS.get(s);
         if (w == null) {
@@ -718,6 +728,7 @@ public final class Theme {
     /** Keeps the end of the text that fits a width (a text box while typing). */
     public static String fitLeft(Font f, String s, int maxW) {
         if (s == null) return "";
+        s = MenuEdits.t(s);
         int i = 0;
         while (i < s.length() && width(f, s.substring(i)) > maxW) i++;
         return s.substring(i);
@@ -726,6 +737,8 @@ public final class Theme {
     /** Cuts text to fit a width, ending in "..". */
     public static String fit(Font f, String s, int maxW) {
         if (s == null) return "";
+        String orig = s;
+        s = MenuEdits.t(s);
         if (width(f, s) <= maxW) return s;
         TextKey key = new TextKey(s, maxW);
         String cut = FITS.get(key);
@@ -733,6 +746,7 @@ public final class Theme {
             cut = fitNow(f, s, maxW);
             FITS.put(key, cut);
         }
+        MenuEdits.from(cut, orig);
         return cut;
     }
 
@@ -745,12 +759,15 @@ public final class Theme {
     public static java.util.List<String> wrap(Font f, String s, int maxW) {
         if (s == null || s.isEmpty()) return java.util.List.of();
         memoCheck(f);
+        String orig = s;
+        s = MenuEdits.t(s);
         TextKey key = new TextKey(s, maxW);
         java.util.List<String> lines = WRAPS.get(key);
         if (lines == null) {
             lines = java.util.Collections.unmodifiableList(wrapNow(f, s, maxW));
             WRAPS.put(key, lines);
         }
+        for (String line : lines) MenuEdits.from(line, orig);
         return lines;
     }
 

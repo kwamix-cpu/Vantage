@@ -118,6 +118,17 @@ public final class StaffPage extends Page {
         a.end();
         if (!owner()) { l.join(a, b); return; }
 
+        a.card("Edit the menu", "client.json");
+        a.add(new Widgets.ActionRow("Menu edit mode", "Rename any text in this menu, drag sidebar pages, cards and HUD tiles to new places, "
+                + "and hide them. Save for everyone sends it to every Vantage player.",
+                vantage.ui.MenuEdits.editing() ? "Editing" : "Edit menu", true, () -> {
+            if (!Prefs.Updates.MOD_MODE.on()) { s.toast("Turn Mod Mode on first."); return; }
+            vantage.ui.MenuEdits.start();
+            s.toast("Editing the menu. Right-click any text to rename it, drag pages, cards and HUD tiles to move them.");
+        }));
+        a.add(new Widgets.Note(() -> "Live now: " + vantage.ui.MenuEdits.summaryLive() + ". Needs Mod Mode on, and your GitHub token to save."));
+        a.end();
+
         b.card("Mod Mode tags", "roles.json");
         if (roles == null) {
             b.add(new Widgets.Note(() -> "Load from GitHub (on the Players, Roles, Locks or News tab) to give a staff member their own tag text and colour."));

@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit;
  *       {"value": v, "mode": "lock"|"default", "mc": ["26.2"], "who": "everyone"|"players", "below": "1.3.7",
  *       "until": epoch ms, "note": "why"}: "default" only changes the setting for players who never changed it,
  *       "players" leaves staff out, "below" only reaches older Vantage versions, and "until" makes it expire.</li>
+ *   <li>edit the menu itself ("menu": new words, order and hidden pages, cards and HUD tiles; see MenuEdits).</li>
  *   <li>post an announcement ("announcement": {"id", "text", "style": "chat"|"screen", "until", "mc"}), shown once.</li>
  *   <li>ask old clients to update ("min_version": "1.3.6", "min_text": "...").</li>
  * </ul>
@@ -101,6 +102,7 @@ public final class Remote {
             pending = null;
             current = j;
             applyLocks(j);
+            vantage.ui.MenuEdits.useLive(j.get("menu"));
             appliedAt = now;
         } else if (now - appliedAt > 30_000) {
             applyLocks(current); // locks with an end time run out, and your role can change
