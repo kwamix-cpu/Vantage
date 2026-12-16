@@ -20,11 +20,23 @@ public abstract class ModModeTagMixin {
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;popPose()V"), require = 0)
     private void vantage$modMode(EntityRenderState s, PoseStack pose, SubmitNodeCollector out, CameraRenderState cam, int offset, CallbackInfo ci) {
         try {
-            if (!(s instanceof AvatarRenderState a) || s.nameTag == null) return;
-            Component tag = ModMode.tag(a.id);
+            if (!(s instanceof AvatarRenderState a)) return;
+            net.minecraft.world.entity.player.Player p = ModMode.player(a.id);
+            Component tag = ModMode.tagFor(p);
             if (tag == null) return;
-            pose.translate(0f, 9f * 1.15f * 0.025f, 0f);
-            out.submitNameTag(pose, s.nameTagAttachment, offset, tag, !s.isDiscrete, s.lightCoords, cam);
+            float line = 9f * 1.15f * 0.025f;
+            if (s.nameTag != null && s.nameTagAttachment != null) {
+                // one line above the game's own nametag (and above a below-name score)
+                pose.translate(0f, line, 0f);
+                out.submitNameTag(pose, s.nameTagAttachment, offset, tag, !s.isDiscrete, s.lightCoords, cam);
+                return;
+            }
+            // The game isn't drawing their name: the server hides it to draw its own tag, or it's you in third
+            // person. Draw the line where the name would be (above an armour stand tag). Other players' lines never show
+            // through walls here, so a hidden name can't give anyone away; your own is drawn like a normal nametag.
+            if (s.distanceToCameraSq > 64 * 64 || !ModMode.drawWithoutName(p)) return;
+            pose.translate(0f, line * ModMode.linesUp(p), 0f);
+            out.submitNameTag(pose, new net.minecraft.world.phys.Vec3(0, s.boundingBoxHeight, 0), offset, tag, p == net.minecraft.client.Minecraft.getInstance().player, s.lightCoords, cam);
         } catch (Throwable t) {
             vantage.Vantage.LOG.debug("mod mode tag failed", t);
         }

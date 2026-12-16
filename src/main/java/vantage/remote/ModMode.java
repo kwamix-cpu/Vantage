@@ -31,12 +31,16 @@ public final class ModMode {
         Presence.soon();
     }
 
-    /** The line to draw above a player's nametag (by entity id), or null for none. Render thread. */
-    public static Component tag(int entityId) {
+    /** The player with this entity id, or null. Render thread. */
+    public static Player player(int entityId) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || !Prefs.Tweaks.ROLE_BADGES.on()) return null;
-        Entity e = mc.level.getEntity(entityId);
-        if (!(e instanceof Player p)) return null;
+        return mc.level != null && mc.level.getEntity(entityId) instanceof Player p ? p : null;
+    }
+
+    /** The Mod Mode line for a player, or null when they're not in Mod Mode (or not staff). Render thread. */
+    public static Component tagFor(Player p) {
+        Minecraft mc = Minecraft.getInstance();
+        if (p == null || !Prefs.Tweaks.ROLE_BADGES.on()) return null;
         boolean on = p == mc.player ? active() : Presence.isMod(p.getUUID());
         if (!on) return null;
         Roles.Role r = Roles.roleOf(p);
@@ -47,5 +51,36 @@ public final class ModMode {
                     .append(Component.literal("MOD MODE").withStyle(Style.EMPTY.withColor(r.color).withBold(true)));
         }
         return t;
+    }
+
+    /** The line to draw above a player's nametag (by entity id), or null for none. Render thread. */
+    public static Component tag(int entityId) {
+        return tagFor(player(entityId));
+    }
+
+    /** Players whose Mod Mode line went inside a server's text display tag just now (UUID to time). */
+    private static final java.util.Map<java.util.UUID, Long> inDisplay = new java.util.HashMap<>();
+
+    /** The Mod Mode line was put on the top line of this player's server-made text display tag. Render thread. */
+    public static void markInDisplay(Player p) {
+        if (inDisplay.size() > 512) inDisplay.clear();
+        inDisplay.put(p.getUUID(), System.currentTimeMillis());
+    }
+
+    /**
+     * When the game doesn't draw a player's own nametag (servers that hide it to draw their own, or yourself in third
+     * person): should the Mod Mode line still be drawn above them? Not when it's already in the server's text display
+     * tag, and not over invisible players.
+     */
+    public static boolean drawWithoutName(Player p) {
+        Minecraft mc = Minecraft.getInstance();
+        if (Prefs.Tweaks.HIDE_NAMETAGS.on() || (p != mc.player && p.isInvisible())) return false;
+        Long t = inDisplay.get(p.getUUID());
+        return t == null || System.currentTimeMillis() - t > 1000;
+    }
+
+    /** Lines to lift the Mod Mode line by when the game's nametag is hidden: one over a server-made armour stand tag. */
+    public static int linesUp(Player p) {
+        return vantage.badge.ServerTags.hasServerTag(p) ? 1 : 0;
     }
 }
