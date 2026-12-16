@@ -41,7 +41,7 @@ import java.util.zip.ZipFile;
 public final class Updater {
     private Updater() {}
 
-    public static final String REPO = "kwamix-cpu/Vantage"; // its name since the rename (1.3.8)
+    public static final String REPO = "kwamix-cpu/vantage"; // its name (matched without case, in case it changes again)
     private static final String LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
     private static final long EVERY_HOURS = 6;
 
