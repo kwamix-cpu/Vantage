@@ -41,7 +41,7 @@ import java.util.zip.ZipFile;
 public final class Updater {
     private Updater() {}
 
-    public static final String REPO = "kwamix-cpu/vantage";
+    public static final String REPO = "kwamix-cpu/Vantage"; // its name since the rename (1.3.8)
     private static final String LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
     private static final long EVERY_HOURS = 6;
 
@@ -154,7 +154,10 @@ public final class Updater {
                     break;
                 }
             }
-            if (name == null || !url.startsWith("https://github.com/" + REPO + "/releases/download/")) {
+            // GitHub writes the repo's name as it is now ("Vantage" since the rename), so compare without case:
+            // 1.3.6 and 1.3.7 compared it exactly, saw no jar, and said "up to date" to everyone
+            String from = ("https://github.com/" + REPO + "/releases/download/").toLowerCase(java.util.Locale.ROOT);
+            if (name == null || !url.toLowerCase(java.util.Locale.ROOT).startsWith(from)) {
                 state = State.UP_TO_DATE; // this release has nothing for this Minecraft version
                 return;
             }
