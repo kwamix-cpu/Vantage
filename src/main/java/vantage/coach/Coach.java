@@ -731,11 +731,7 @@ public final class Coach {
 
     /** "minecraft:ender_pearl" and so on; the field names of entity types differ between versions, ids don't. */
     private static String typeId(Entity e) {
-        try {
-            return String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()));
-        } catch (Throwable t) {
-            return "";
-        }
+        return vantage.combat.EntityIds.of(e);
     }
 
     // ------------------------------------------------------------------ terrain

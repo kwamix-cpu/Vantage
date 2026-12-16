@@ -86,8 +86,7 @@ public final class Store {
         if (!Io.flush(10)) {
             SaveFile s = NEXT.getAndSet(null);
             if (s == null) s = copy();
-            String json = toJson(s);
-            if (json != null) write(json);
+            write(s);
         }
     }
 
@@ -101,25 +100,22 @@ public final class Store {
     private static void writeNext() {
         SaveFile s = NEXT.getAndSet(null);
         if (s == null) return;
-        String json = toJson(s);
-        if (json != null) write(json);
+        write(s);
     }
 
-    private static String toJson(SaveFile s) {
-        try {
-            return GSON.toJson(s);
-        } catch (Exception e) {
-            Vantage.LOG.warn("Could not save fights", e);
-            return null;
-        }
-    }
-
-    private static void write(String json) {
+    /**
+     * Writes the notebook straight to the file as JSON. 1.3.9-beta.1: it used to be built as one string first,
+     * several megabytes with kept replays, made again on every save; that left a pile of garbage after each
+     * fight for the garbage collector to clear while the next fight was already going.
+     */
+    private static void write(SaveFile s) {
         try {
             Path f = file();
             Files.createDirectories(f.getParent());
             Path tmp = f.resolveSibling("notebook.json.tmp");
-            Files.writeString(tmp, json);
+            try (java.io.Writer w = Files.newBufferedWriter(tmp, java.nio.charset.StandardCharsets.UTF_8)) {
+                GSON.toJson(s, w);
+            }
             Files.move(tmp, f, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         } catch (Exception e) {
             Vantage.LOG.warn("Could not save fights", e);
