@@ -76,7 +76,7 @@ public final class Roles {
 
     /** This player's own Mod Mode tag style, or null for the standard MOD MODE. */
     public static ModTag modTag(String name) {
-        return name == null ? null : modTags.get(name.toLowerCase(Locale.ROOT));
+        return name == null ? null : modTags.get(name); // case-insensitive map: no lower-case copy every frame
     }
 
     public static void init() {
@@ -200,7 +200,12 @@ public final class Roles {
     private static final Map<Object, Deco> tagDeco = new java.util.WeakHashMap<>();
     private static final Component[] BADGES = new Component[Role.values().length];
 
-    private static final Map<String, Component> LABELS = new java.util.concurrent.ConcurrentHashMap<>();
+    /**
+     * Built labels: one map per role, tier colours and separator, keyed by tier ("" for none). Asked for every player's
+     * nametag every frame, so finding one builds no key text (1.3.7-beta.4: the key string was made every call).
+     */
+    @SuppressWarnings("unchecked")
+    private static final Map<String, Component>[] LABELS = new Map[Role.values().length * 64];
 
     /**
      * What goes before a Vantage player's name: the logo in their role colour, then their tier like "HT3 | " when
@@ -215,8 +220,11 @@ public final class Roles {
     public static Component label(Role r, String tier) {
         if (r == null) return null;
         int colors = Prefs.Tweaks.TIER_COLORS.i(), sep = Prefs.Tweaks.TIER_SEPARATOR.i();
-        String key = r.ordinal() + ":" + (tier == null ? "" : tier) + ":" + colors + ":" + sep;
-        Component c = LABELS.get(key);
+        int slot = r.ordinal() * 64 + (colors & 7) * 8 + (sep & 7);
+        Map<String, Component> built = LABELS[slot];
+        if (built == null) LABELS[slot] = built = new java.util.concurrent.ConcurrentHashMap<>();
+        String key = tier == null ? "" : tier;
+        Component c = built.get(key);
         if (c != null) return c;
         net.minecraft.network.chat.MutableComponent m = Component.empty().append(badge(r)).append(" ");
         if (tier != null) {
@@ -230,7 +238,7 @@ public final class Roles {
                 default -> m.append(Component.literal(tier).withStyle(ts)).append(Component.literal(" | ").withStyle(gray));
             }
         }
-        LABELS.put(key, m);
+        built.put(key, m);
         return m;
     }
 
@@ -251,7 +259,15 @@ public final class Roles {
             if (ServerTags.hasServerTag(p)) return name; // the logo is in the server's tag already
             Role r = roleOf(p);
             if (r == null) return name;
-            return Component.empty().append(label(r, p.getUUID())).append(name);
+            // 1.3.7-beta.4: the same decorated name comes back while the name and logo stay the same, so the game
+            // keeps its text layout and health / ping after the name isn't rebuilt every frame
+            Component l = label(r, p.getUUID());
+            Deco d = tagDeco.get(e);
+            if (d != null && d.stamp == l && (d.key == name || d.key.equals(name))) return d.out;
+            if (tagDeco.size() > 4096) tagDeco.clear();
+            Component out = Component.empty().append(l).append(name);
+            tagDeco.put(e, new Deco(name, l, 0, out));
+            return out;
         }
         // named mobs, armour stands and other tags: their custom name stays the same object until it changes
         Component key = e.getCustomName();
@@ -279,9 +295,12 @@ public final class Roles {
         return roleOf(owner);
     }
 
+    /** One client for every fetch: each new one starts its own threads, which then hang around until collected. */
+    private static HttpClient http;
+
     private static void fetch() {
         try {
-            HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+            if (http == null) http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
             HttpRequest req = HttpRequest.newBuilder(URI.create(URL)).timeout(Duration.ofSeconds(15))
                     .header("User-Agent", "Vantage").GET().build();
             HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
@@ -332,7 +351,9 @@ public final class Roles {
             }
             out.put(e.getKey().toLowerCase(Locale.ROOT), new ModTag(text.isEmpty() ? "MOD MODE" : text, color));
         }
-        return Map.copyOf(out);
+        Map<String, ModTag> any = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        any.putAll(out);
+        return java.util.Collections.unmodifiableMap(any);
     }
 
     /** { "owner": ["Name"], "dev": [...], ... }. A name in two lists keeps the higher role. */

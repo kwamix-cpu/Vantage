@@ -627,7 +627,7 @@ public final class Theme {
     /** Every menu text goes through here: the owner's new words for it (MenuEdits), and picking it to rename. */
     private static void draw(Gfx g, Font f, String s, int x, int y, int color, boolean shadow) {
         s = MenuEdits.t(s);
-        MenuEdits.probe(g, s, x, y, width(f, s), 8);
+        if (MenuEdits.probing()) MenuEdits.probe(g, s, x, y, width(f, s), 8);
         g.text(f, s, x, y, color, shadow);
     }
 
@@ -663,7 +663,7 @@ public final class Theme {
         g.push();
         g.translate(x, y + dy);
         g.scale(k, k);
-        MenuEdits.probe(g, s, 0, 0, width(f, s), 8);
+        if (MenuEdits.probing()) MenuEdits.probe(g, s, 0, 0, width(f, s), 8);
         g.text(f, s, 0, 0, color, false);
         g.pop();
     }
