@@ -1,10 +1,18 @@
 {
   "presence": "https://vantage-presence.kwvantageclient.workers.dev",
-  "owner": ["DxnatelloOwnsME"],
-  "manager": ["yCryptic"],
+  "owner": [
+    "DxnatelloOwnsME"
+  ],
+  "manager": [
+    "yCryptic"
+  ],
   "dev": [],
-  "admin": [],
-  "mod": ["NovaX23_"],
+  "admin": [
+    "Avsalom"
+  ],
+  "mod": [
+    "NovaX23_"
+  ],
   "creator": [],
   "member": []
 }
