@@ -1,7 +1,10 @@
 {
   "locks": {
     "hud.watermark.enabled": true,
-    "hud.hitreg.enabled": false,
+    "hud.hitreg.enabled": {
+      "value": true,
+      "who": "players"
+    },
     "hud.panel.row.hit_reg": true,
     "tweaks.instantMace": false,
     "tweaks.instantAnchor": false
