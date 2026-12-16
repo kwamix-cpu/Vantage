@@ -365,6 +365,9 @@ public final class MenuEdits {
     // ------------------------------------------------------------------ finding the text under the mouse
 
     private static boolean probing;
+
+    /** True while edit mode is looking for the text under the mouse: only then is drawn text measured for it. */
+    public static boolean probing() { return probing; }
     private static float pmx, pmy;
     /** What hide does for the text being drawn now (a sidebar page, a card, a HUD tile), or null. */
     private static String ctxKey;

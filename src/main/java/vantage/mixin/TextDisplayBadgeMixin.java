@@ -45,10 +45,13 @@ public abstract class TextDisplayBadgeMixin {
                     if (mod != null) vantage.remote.ModMode.markInDisplay(p);
                 }
             }
-            Built now = label == null ? null : new Built(label, mod);
-            if (!java.util.Objects.equals(vantage$built.get(display), now)) {
+            // label and mod are kept objects (the same one back while nothing changes), so this compares them
+            // as they are and makes nothing new per display per frame
+            Object was = vantage$built.get(display);
+            boolean same = was instanceof Built b ? label == b.label() && mod == b.mod() : label == null && was == null;
+            if (!same) {
                 ((TextDisplayCacheAccessor) display).vantage$setClientDisplayCache(null);
-                if (now == null) vantage$built.remove(display); else vantage$built.put(display, now);
+                if (label == null) vantage$built.remove(display); else vantage$built.put(display, new Built(label, mod));
             }
         } catch (Throwable t) {
             vantage.Vantage.LOG.debug("role badge on a text display failed", t);
