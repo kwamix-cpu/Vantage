@@ -45,7 +45,8 @@
     "LeafCullMixin",
     "ItemFrameCullMixin",
     "HudLayerMixin",
-    "GuiStateAccessor"
+    "GuiStateAccessor",
+    "ModModeTagMixin"
   ],
   "injectors": {
     "defaultRequire": 1

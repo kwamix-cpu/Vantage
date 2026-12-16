@@ -18,12 +18,12 @@ public final class IntOption extends Option<Integer> {
         this.format = format == null ? String::valueOf : format;
     }
 
-    public int i() { return value; }
+    public int i() { return get(); }
 
     /** As a fraction, for options stored as a percentage. */
-    public float pct() { return value / 100f; }
+    public float pct() { return get() / 100f; }
 
-    public String text() { return format.apply(value); }
+    public String text() { return format.apply(get()); }
 
     public String text(int v) { return format.apply(v); }
 

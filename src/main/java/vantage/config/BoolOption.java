@@ -8,7 +8,7 @@ public final class BoolOption extends Option<Boolean> {
         super(id, label, description, def);
     }
 
-    public boolean on() { return value; }
+    public boolean on() { return get(); }
 
     public void toggle() { set(!value); }
 

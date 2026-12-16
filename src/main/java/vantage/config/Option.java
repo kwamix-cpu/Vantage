@@ -12,6 +12,8 @@ public abstract class Option<T> {
     public final String description;
     public final T defaultValue;
     protected T value;
+    /** A value the Vantage team locked this option to for everyone (client.json "locks"), or null. Your own value is kept underneath. */
+    private volatile T forced;
 
     protected Option(String id, String label, String description, T defaultValue) {
         this.id = id;
@@ -22,7 +24,35 @@ public abstract class Option<T> {
         Settings.register(this);
     }
 
-    public T get() { return value; }
+    /** The value in use: the locked one while the Vantage team has locked this option, otherwise yours. */
+    public T get() {
+        T f = forced;
+        return f != null ? f : value;
+    }
+
+    /** True while the Vantage team has locked this option for everyone. */
+    public boolean locked() { return forced != null; }
+
+    /** Your own value, saved to your settings file, even while the option is locked. */
+    public T own() { return value; }
+
+    /**
+     * Locks this option to a value read the same way as the settings file (null unlocks). Only values the option
+     * itself accepts can be locked: it goes through fromJson and sanitize like a saved setting. Game thread only.
+     */
+    public void lock(JsonElement e) {
+        if (e == null || e.isJsonNull()) { forced = null; return; }
+        T mine = value;
+        try {
+            value = defaultValue;
+            fromJson(e);
+            forced = sanitize(value);
+        } catch (Throwable t) {
+            forced = null;
+        } finally {
+            value = mine;
+        }
+    }
 
     public void set(T v) {
         T fixed = sanitize(v);
