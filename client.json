@@ -1,5 +1,10 @@
 {
   "locks": {
     "hud.watermark.enabled": false
+  },
+  "announcement": {
+    "id": "1797399977880",
+    "text": "hello",
+    "style": "screen"
   }
 }
