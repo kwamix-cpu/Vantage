@@ -3,7 +3,9 @@
     "hud.watermark.enabled": false
   },
   "announcement": {
-    "id": "1797394903676",
-    "text": "HELLO NOVA"
+    "id": "1797398727981",
+    "text": "HELLO",
+    "style": "screen",
+    "until": 1797402327981
   }
 }
