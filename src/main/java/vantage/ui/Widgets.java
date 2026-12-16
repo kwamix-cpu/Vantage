@@ -89,12 +89,24 @@ public final class Widgets {
     }
 
     private static Widget row(Option<?> o) {
+        // locked for everyone by the Vantage team (client.json): show what it's locked to instead of a control
+        if (o.locked()) return new InfoRow(o.label, o.description + " Locked by the Vantage team for now.",
+                () -> "Locked: " + shown(o), () -> Theme.DIM);
         if (o instanceof BoolOption b) return new BoolRow(b);
         if (o instanceof IntOption i) return new SliderRow(i);
         if (o instanceof ChoiceOption ch) return new ChoiceRow(ch);
         if (o instanceof ColorOption co) return new ColorRow(co);
         if (o instanceof TextOption t) return new InfoRow(t.label, t.description, () -> t.get().isBlank() ? "Automatic" : t.get());
         throw new IllegalArgumentException("No row for " + o.getClass());
+    }
+
+    /** An option's value as text, for locked rows and the Staff page. */
+    public static String shown(Option<?> o) {
+        if (o instanceof BoolOption b) return b.on() ? "On" : "Off";
+        if (o instanceof IntOption i) return i.text();
+        if (o instanceof ChoiceOption ch) return ch.text();
+        if (o instanceof ColorOption co) return co.get() == ColorOption.ACCENT ? "Accent" : String.format("#%06X", co.get() & 0xFFFFFF);
+        return String.valueOf(o.get());
     }
 
     /** Shared drawing for label + description rows, with room on the right for a control. */
@@ -721,13 +733,23 @@ public final class Widgets {
         final String id, placeholder;
         final java.util.function.Supplier<String> get;
         final java.util.function.Consumer<String> set;
+        final int max;
+        final Theme.Icon icon;
 
         public TextBox(String id, String placeholder, java.util.function.Supplier<String> get, java.util.function.Consumer<String> set) {
+            this(id, placeholder, get, set, 24, Theme.Icon.SEARCH);
+        }
+
+        /** A text box for up to max characters, with an icon in front (null for none). */
+        public TextBox(String id, String placeholder, java.util.function.Supplier<String> get, java.util.function.Consumer<String> set,
+                       int max, Theme.Icon icon) {
             super(18);
             this.id = id;
             this.placeholder = placeholder;
             this.get = get;
             this.set = set;
+            this.max = max;
+            this.icon = icon;
         }
 
         boolean on() { return id.equals(focused); }
@@ -737,15 +759,15 @@ public final class Widgets {
             int fill = on ? Theme.ROW_HOVER : hoverColor(c, Theme.ROW, Theme.ROW_HOVER);
             Theme.frame(c.g, x, y, w, h, fill, on ? Theme.alpha(Theme.accent(), 0xB0) : hover > 0.5f ? Theme.BORDER_HOT : Theme.BORDER);
             String t = get.get();
-            Theme.icon(c.g, Theme.Icon.SEARCH, x + 6, y + (h - 8) / 2, on ? Theme.accentSoft() : Theme.LABEL);
-            int ty = y + (h - 8) / 2;
+            if (icon != null) Theme.icon(c.g, icon, x + 6, y + (h - 8) / 2, on ? Theme.accentSoft() : Theme.LABEL);
+            int ty = y + (h - 8) / 2, tx = icon != null ? x + 18 : x + 6;
             if (t.isEmpty() && !on) {
-                Theme.text(c.g, c.font, Theme.fit(c.font, placeholder, w - 24), x + 18, ty, Theme.DIM);
+                Theme.text(c.g, c.font, Theme.fit(c.font, placeholder, w - 24), tx, ty, Theme.DIM);
             } else {
                 String shown = Theme.fitLeft(c.font, t, w - 28);
-                Theme.text(c.g, c.font, shown, x + 18, ty, Theme.TEXT);
+                Theme.text(c.g, c.font, shown, tx, ty, Theme.TEXT);
                 if (on && (System.currentTimeMillis() / 500) % 2 == 0)
-                    c.g.fill(x + 18 + Theme.width(c.font, shown) + 1, ty - 1, x + 18 + Theme.width(c.font, shown) + 2, ty + 9, Theme.TEXT);
+                    c.g.fill(tx + Theme.width(c.font, shown) + 1, ty - 1, tx + Theme.width(c.font, shown) + 2, ty + 9, Theme.TEXT);
             }
             if (!t.isEmpty()) Theme.text(c.g, c.font, "\u00d7", x + w - 10, ty, Theme.LABEL);
         }
@@ -759,7 +781,7 @@ public final class Widgets {
         @Override public boolean typed(Ctx c, int cp) {
             if (!on() || cp < 32 || cp == 127) return false;
             String t = get.get();
-            if (t.length() < 24) set.accept(t + new String(Character.toChars(cp)));
+            if (t.length() < max) set.accept(t + new String(Character.toChars(cp)));
             return true;
         }
 
@@ -770,6 +792,6 @@ public final class Widgets {
             return key >= 32 && key <= 96;   // letters and numbers type here, not as keybinds
         }
 
-        @Override public String tooltip(Ctx c) { return on() ? null : "Click to search"; }
+        @Override public String tooltip(Ctx c) { return on() ? null : icon == Theme.Icon.SEARCH ? "Click to search" : "Click to type"; }
     }
 }

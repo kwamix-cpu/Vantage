@@ -19,14 +19,19 @@ public final class Pages {
     public static final Page FIGHT_LOGS = new FightLogsPage();
     // the mod itself: profiles, look, optimizer, general
     public static final SettingsPage SETTINGS = new SettingsPage();
+    /** Mod Mode, and for the owner live control of every client. Only in the sidebar for staff in roles.json. */
+    public static final Page STAFF = new StaffPage();
 
     /** The sidebar section label shown above the page that starts each group. */
     private static final java.util.Map<Page, String> GROUP_LABELS = java.util.Map.of(
-            HUD, "HUD", COACH, "PLAY", OVERVIEW, "STATS", SETTINGS, "CLIENT");
+            HUD, "HUD", COACH, "PLAY", OVERVIEW, "STATS", SETTINGS, "CLIENT", STAFF, "STAFF");
 
     private Pages() {}
 
-    public static List<Page> main() { return List.of(HUD, COACH, OVERVIEW, PROFILE, FIGHT_LOGS, SETTINGS); }
+    public static List<Page> main() {
+        if (StaffPage.visible()) return List.of(HUD, COACH, OVERVIEW, PROFILE, FIGHT_LOGS, SETTINGS, STAFF);
+        return List.of(HUD, COACH, OVERVIEW, PROFILE, FIGHT_LOGS, SETTINGS);
+    }
 
     /**
      * Pages that open from a card on the HUD page (each HUD element, Nametags, Time & Weather and the rest), for search:

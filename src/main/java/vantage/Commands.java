@@ -139,6 +139,23 @@ final class Commands {
                 return 1;
             }));
 
+            root.then(lit("update").executes(ctx -> {
+                var st = vantage.remote.Updater.state();
+                if (st == vantage.remote.Updater.State.READY) { say(ctx, vantage.remote.Updater.status() + "."); return 1; }
+                say(ctx, "Checking for a new Vantage release... (now: " + vantage.Vantage.VERSION + ")");
+                vantage.remote.Updater.checkNow();
+                return 1;
+            }));
+
+            // staff only: the MOD MODE line above your name, for every Vantage player
+            root.then(lit("modmode").executes(ctx -> {
+                if (!vantage.badge.Roles.isStaff(vantage.badge.Roles.mine())) { say(ctx, "Mod Mode is for Vantage staff."); return 0; }
+                boolean on = !vantage.config.Prefs.Updates.MOD_MODE.on();
+                vantage.remote.ModMode.set(on);
+                say(ctx, on ? "Mod Mode on: Vantage players see MOD MODE above your name." : "Mod Mode off.");
+                return 1;
+            }));
+
             root.then(lit("hud").executes(ctx -> { Vantage.requestEditor(); return 1; }));
 
             dispatcher.register(root);

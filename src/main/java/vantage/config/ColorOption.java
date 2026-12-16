@@ -17,7 +17,10 @@ public final class ColorOption extends Option<Integer> {
     }
 
     /** The colour to draw with. */
-    public int argb() { return value == ACCENT ? vantage.ui.Theme.accent() : value; }
+    public int argb() {
+        int v = get();
+        return v == ACCENT ? vantage.ui.Theme.accent() : v;
+    }
 
     @Override protected Integer sanitize(Integer v) {
         if (v == null) return defaultValue;

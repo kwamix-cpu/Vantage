@@ -12,9 +12,9 @@ public final class ChoiceOption extends Option<Integer> {
         this.names = names;
     }
 
-    public int i() { return value; }
+    public int i() { return get(); }
 
-    public String text() { return names[value]; }
+    public String text() { return names[get()]; }
 
     public void next() { set((value + 1) % names.length); }
 

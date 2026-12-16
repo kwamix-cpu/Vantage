@@ -37,6 +37,8 @@ public final class Presence {
     private static final int MAX_SEE = 300;
 
     private static volatile Set<UUID> online = Set.of();
+    /** Players the server says have Mod Mode on (only shown for staff; see {@link vantage.remote.ModMode}). */
+    private static volatile Set<UUID> mods = Set.of();
     /** When the server last said each player was on Vantage. A player stays shown for {@link #KEEP_MS} after that, so
      *  one answer that leaves them out (a server restart, a missed heartbeat) doesn't make their logo blink off. */
     private static final Map<UUID, Long> seenAt = new java.util.concurrent.ConcurrentHashMap<>();
@@ -69,6 +71,15 @@ public final class Presence {
         return online;
     }
 
+    public static boolean isMod(UUID id) {
+        return id != null && mods.contains(id);
+    }
+
+    /** Check in at the next second instead of waiting for the heartbeat (Mod Mode was switched). */
+    public static void soon() {
+        lastSync = 0;
+    }
+
     public static boolean isOnline(UUID id) {
         return id != null && online.contains(id);
     }
@@ -84,6 +95,7 @@ public final class Presence {
 
     private static void reset() {
         online = Set.of();
+        mods = Set.of();
         seenAt.clear();
         TierTags.clear();
         asks.clear();
@@ -134,9 +146,10 @@ public final class Presence {
         }
         // your own skill tiers go with the check-in, so other Vantage players can show your tier
         JsonObject rank = Prefs.Tweaks.SHARE_TIER.on() ? TierTags.mineJson() : null;
+        boolean mod = vantage.remote.ModMode.active();
         Thread t = new Thread(() -> {
             try {
-                sync(url, me, see, rank);
+                sync(url, me, see, rank, mod);
             } catch (Throwable e) {
                 lastResult = "failed (" + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()) + ")";
                 lastResultAt = System.currentTimeMillis();
@@ -149,7 +162,7 @@ public final class Presence {
         t.start();
     }
 
-    private static void sync(String url, UUID me, Set<UUID> see, JsonObject rank) throws Exception {
+    private static void sync(String url, UUID me, Set<UUID> see, JsonObject rank, boolean mod) throws Exception {
         if (http == null) http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         JsonObject body = new JsonObject();
         body.addProperty("me", hex(me));
@@ -157,6 +170,7 @@ public final class Presence {
         for (UUID id : see) arr.add(hex(id));
         body.add("see", arr);
         if (rank != null) body.add("rank", rank);
+        if (mod) body.addProperty("mod", true);
         String base = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
         HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/sync")).timeout(Duration.ofSeconds(15))
                 .header("content-type", "application/json").header("User-Agent", "Vantage")
@@ -175,6 +189,14 @@ public final class Presence {
         for (UUID id : got) seenAt.put(id, now);
         seenAt.values().removeIf(t -> now - t > KEEP_MS);
         online = Set.copyOf(seenAt.keySet());
+        Set<UUID> m = new HashSet<>();
+        if (j.getAsJsonObject().get("mods") instanceof JsonArray ma) {
+            for (JsonElement e : ma) {
+                UUID id = e.isJsonPrimitive() ? parse(e.getAsString()) : null;
+                if (id != null) m.add(id);
+            }
+        }
+        mods = Set.copyOf(m);
         if (j.getAsJsonObject().get("tiers") instanceof JsonElement tj && tj.isJsonObject()) TierTags.read(tj.getAsJsonObject(), online);
         lastResult = "ok";
     }

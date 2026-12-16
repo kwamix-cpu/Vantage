@@ -17,6 +17,7 @@ public final class Prefs {
         Opponents.REMINDERS.get();
         Replay.CAPTURE_CHUNKS.get();
         Share.PAGE_URL.get();
+        Updates.AUTO_UPDATE.get();
         Coach.FOCUS.get();
         Tweaks.TOGGLE_SPRINT.get();
         Performance.BACKGROUND_FPS.get();
@@ -244,6 +245,18 @@ public final class Prefs {
     public static final class Share {
         public static final TextOption PAGE_URL = new TextOption("share.pageUrl", "Stats page address",
                 "Where shared links open. Empty: Vantage's own stats page. Set with /vantage site <address>.", "");
+    }
+
+    /** Updates and what the Vantage team sends to every client (General page; see vantage.remote). */
+    public static final class Updates {
+        public static final ChoiceOption AUTO_UPDATE = new ChoiceOption("updates.auto", "Auto-update",
+                "When a new Vantage release is out: download it and swap it in when you close the game, just tell you, or do nothing",
+                0, "Install on restart", "Just tell me", "Off");
+        public static final BoolOption ANNOUNCEMENTS = new BoolOption("updates.announcements", "Vantage announcements",
+                "Show news from the Vantage team in chat when you join a world", true);
+        /** Staff only: the Mod Mode tag above your name. Not shown on any page except the Staff page. */
+        public static final BoolOption MOD_MODE = new BoolOption("staff.modMode", "Mod Mode",
+                "Show a MOD MODE tag above your name to every Vantage player (Vantage staff only)", false);
     }
 
     /** Live coaching (Coach page). Only reads what you could see or hear yourself. */

@@ -80,6 +80,8 @@ public class Vantage implements ModInitializer {
         recordKey = Hooks.key("Start / stop recording", 298); // F9
         vantage.tweaks.Tweaks.init();
         vantage.badge.Roles.init();
+        vantage.remote.Remote.init();
+        vantage.remote.Updater.init();
 
         ClientTickEvents.END_CLIENT_TICK.register(Vantage::tick);
         // Before your player reads its input: toggle sprint / sneak (only when you turn them on).
@@ -146,6 +148,7 @@ public class Vantage implements ModInitializer {
             } catch (Throwable t) {
                 LOG.warn("Shutdown cleanup failed", t);
             }
+            vantage.remote.Updater.onStopping();
             Settings.save();
             Store.saveNow();
         });
@@ -230,6 +233,12 @@ public class Vantage implements ModInitializer {
 
     private static void tick(Minecraft mc) {
         vantage.combat.AttackQueue.tick();
+        try {
+            vantage.remote.Remote.tick(mc);
+            vantage.remote.Updater.tick(mc);
+        } catch (Throwable t) {
+            LOG.debug("remote config tick failed", t);
+        }
         if (worldReplay != null && mc.player != null && mc.level != null) {
             // give the world a moment to load around you before the fighters appear
             if (++worldReplayWait >= 40 && Mc.screen() == null) {

@@ -39,6 +39,15 @@ public final class GeneralPage extends Page {
         }));
         a.end();
 
+        b.card("Updates");
+        b.add(Widgets.option(Prefs.Updates.AUTO_UPDATE));
+        b.add(new Widgets.ActionRow("Check for updates", vantage.remote.Updater.status(), "Check", false, () -> {
+            vantage.remote.Updater.checkNow();
+            s.toast("Checking for a new Vantage release...");
+        }));
+        b.add(Widgets.option(Prefs.Updates.ANNOUNCEMENTS));
+        b.end();
+
         b.card("About");
         b.add(new Widgets.InfoRow("Vantage", "Fight tracking, HUD, optimizer and replays", () -> vantage.Vantage.VERSION));
         b.add(new Widgets.InfoRow("Made by", "", () -> "KwamiX", () -> Theme.accentSoft()));

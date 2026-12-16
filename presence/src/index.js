@@ -1,9 +1,11 @@
 // Vantage check-in server.
 //
-// POST /sync  {"me": "<your uuid>", "see": ["<uuid>", ...], "rank": {"o": "HT3", "k": {"SWORD": "LT2"}}}
-//   -> {"online": ["<uuid>", ...], "tiers": {"<uuid>": {"o": ..., "k": {...}}}}
+// POST /sync  {"me": "<your uuid>", "see": ["<uuid>", ...], "rank": {"o": "HT3", "k": {"SWORD": "LT2"}}, "mod": true}
+//   -> {"online": ["<uuid>", ...], "tiers": {"<uuid>": {"o": ..., "k": {...}}}, "mods": ["<uuid>", ...]}
 //   "online" lists the players from "see" who checked in during the last ONLINE_MS.
 //   "tiers" holds the Vantage Rank tiers those online players chose to share. Leaving "rank" out stops sharing.
+//   "mods" lists the online players from "see" who have Mod Mode on. Clients only show the Mod Mode tag for players
+//   who are staff in roles.json, so turning it on from a non-staff account shows nothing.
 //
 // Only Minecraft UUIDs (and shared tiers) are kept, for a few minutes, so a restart doesn't forget who's online.
 // One Durable Object holds the whole list so every request sees the same players.
@@ -68,6 +70,7 @@ export class Presence {
     this.storage = state.storage;
     this.seen = new Map(); // uuid -> last check-in time
     this.ranks = new Map(); // uuid -> shared tiers
+    this.mods = new Set(); // uuids with Mod Mode on
     this.saved = new Map(); // uuid -> {t, r} as last written to storage
     this.lastSweep = 0;
     this.ready = null;
@@ -84,6 +87,7 @@ export class Presence {
           if (!v || typeof v.t !== "number" || now - v.t > ONLINE_MS) { stale.push(key); continue; }
           this.seen.set(id, v.t);
           if (v.r) this.ranks.set(id, v.r);
+          if (v.m) this.mods.add(id);
           this.saved.set(id, v);
         }
         if (stale.length) await this.storage.delete(stale.slice(0, 128));
@@ -107,11 +111,15 @@ export class Presence {
     const rank = cleanRank(body.rank);
     if (rank) this.ranks.set(me, rank);
     else this.ranks.delete(me);
+    const mod = body.mod === true;
+    if (mod) this.mods.add(me);
+    else this.mods.delete(me);
 
     const was = this.saved.get(me);
     const rankJson = rank ? JSON.stringify(rank) : null;
-    if (!was || now - was.t > PERSIST_MS || (was.r ? JSON.stringify(was.r) : null) !== rankJson) {
+    if (!was || now - was.t > PERSIST_MS || (was.r ? JSON.stringify(was.r) : null) !== rankJson || !!was.m !== mod) {
       const v = rank ? { t: now, r: rank } : { t: now };
+      if (mod) v.m = true;
       this.saved.set(me, v);
       await this.storage.put("p:" + me, v);
     }
@@ -121,6 +129,7 @@ export class Presence {
       for (const [id, t] of this.seen) if (now - t > ONLINE_MS) {
         this.seen.delete(id);
         this.ranks.delete(id);
+        this.mods.delete(id);
         if (this.saved.delete(id)) gone.push("p:" + id);
       }
       for (let i = 0; i < gone.length; i += 128) await this.storage.delete(gone.slice(i, i + 128));
@@ -129,6 +138,7 @@ export class Presence {
 
     const online = [];
     const tiers = {};
+    const mods = [];
     const see = Array.isArray(body.see) ? body.see.slice(0, MAX_SEE) : [];
     for (const raw of see) {
       const id = clean(raw);
@@ -138,8 +148,9 @@ export class Presence {
         online.push(id);
         const r = this.ranks.get(id);
         if (r) tiers[id] = r;
+        if (this.mods.has(id)) mods.push(id);
       }
     }
-    return json({ online, tiers });
+    return json({ online, tiers, mods });
   }
 }

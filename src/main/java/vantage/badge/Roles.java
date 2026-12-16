@@ -79,7 +79,22 @@ public final class Roles {
         ex.scheduleWithFixedDelay(Roles::fetch, 0, 10, TimeUnit.MINUTES);
     }
 
-    /** The role a player shows, or null for no badge. */
+    /** Staff roles: owner, manager, dev, admin and mod. They can turn on Mod Mode. */
+    public static boolean isStaff(Role r) {
+        return r != null && r.ordinal() <= Role.MOD.ordinal();
+    }
+
+    /** Your own role from roles.json by your signed-in name (works on the title screen too), or null when you're not listed. */
+    public static Role mine() {
+        Minecraft mc = Minecraft.getInstance();
+        String n = mc.player != null ? mc.player.getName().getString() : mc.getUser().getName();
+        return n == null ? null : byName.get(n);
+    }
+
+    /** Use a roles.json the Staff page just saved, without waiting for the next fetch. */
+    public static void useNow(JsonElement json) { load(json); }
+
+        /** The role a player shows, or null for no badge. */
     public static Role roleOf(Player p) {
         return roleOf(p.getUUID(), p.getName().getString());
     }
