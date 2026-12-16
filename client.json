@@ -8,7 +8,10 @@
       "value": true,
       "who": "players"
     },
-    "hud.panel.row.hit_reg": true,
+    "hud.panel.row.hit_reg": {
+      "value": true,
+      "who": "players"
+    },
     "tweaks.instantMace": false,
     "tweaks.instantAnchor": false
   },
