@@ -42,9 +42,11 @@ final class PerformancePage extends Page {
         a.end();
 
         a.card("Vantage HUD", "less work every frame");
-        options(a, Prefs.Performance.HUD_REFRESH);
-        a.add(new Widgets.Note(() -> "Your whole HUD is drawn into one picture this often, and every other frame the game only "
-                + "shows that picture. 120 looks the same as every frame. Every frame turns the picture off."));
+        options(a, Prefs.Performance.HUD_PICTURE, Prefs.Performance.HUD_REFRESH, Prefs.Performance.HUD_BATCH,
+                Prefs.Performance.TEXT_CACHE, Prefs.Performance.NAMETAG_REUSE);
+        a.add(new Widgets.Note(() -> "With the picture on, your whole HUD is drawn this often and every other frame the game only "
+                + "shows that picture. 120 looks the same as every frame. All of these are on by default; turn one off only "
+                + "if something on your HUD or nametags looks wrong."));
         a.end();
 
         a.card("Draw less", "far away only; players always show");
@@ -61,6 +63,13 @@ final class PerformancePage extends Page {
                 Prefs.Performance.FRAME_CULL, Prefs.Performance.FRAME_DISTANCE);
         a.add(new Widgets.Note(() -> "Built in, so you don't need MoreCulling, and it works with Sodium. "
                 + "Changing the leaves setting redraws the world once."));
+        a.end();
+
+        a.card("Instant sounds", "sound only, nothing sent");
+        options(a, Prefs.Tweaks.INSTANT_MACE, Prefs.Tweaks.INSTANT_ANCHOR);
+        a.add(new Widgets.Note(() -> "The sound-only parts of the mace and anchor optimizers. The server's copy of the sound is "
+                + "skipped so you never hear it twice. The crystal, anchor and eating optimizers stay out: they act before "
+                + "the server confirms, which anticheats can flag."));
         a.end();
 
         a.card("Game settings", "one click");

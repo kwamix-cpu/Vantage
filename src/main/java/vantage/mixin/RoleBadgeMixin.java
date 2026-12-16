@@ -21,7 +21,7 @@ public abstract class RoleBadgeMixin {
             Component tagged = vantage.tweaks.NameTagStyle.withStats(entity, Roles.decorate(entity, cir.getReturnValue()));
             // 1.3.6-beta.19: the game builds a new name every frame, and lays its text out again (bidi) each time.
             // Handing back last frame's equal name keeps that layout, which the game caches on the name itself.
-            if (tagged != null) {
+            if (tagged != null && vantage.config.Prefs.Performance.NAMETAG_REUSE.on()) {
                 Component prev = vantage$last.get(entity);
                 if (prev != null && prev != tagged && prev.equals(tagged)) tagged = prev;
                 else if (prev != tagged) vantage$last.put(entity, tagged);
