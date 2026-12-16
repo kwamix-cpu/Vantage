@@ -35,6 +35,15 @@ public final class Mc {
         if (mc.player != null) mc.player.sendSystemMessage(c);
     }
 
+    /** A title in the middle of the screen, with an optional smaller line under it. */
+    public static void title(Component title, Component subtitle) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        mc.gui.hud.setTimes(10, 80, 20);
+        mc.gui.hud.setSubtitle(subtitle == null ? Component.empty() : subtitle);
+        mc.gui.hud.setTitle(title);
+    }
+
     /** The item with this id ("minecraft:diamond_sword"), or null. Unobfuscated, so a lookup by method name is safe here. */
     public static net.minecraft.world.item.Item item(String id) throws Exception {
         Object o = registryLookup(net.minecraft.core.registries.BuiltInRegistries.ITEM, id);

@@ -90,7 +90,8 @@ public final class Widgets {
 
     private static Widget row(Option<?> o) {
         // locked for everyone by the Vantage team (client.json): show what it's locked to instead of a control
-        if (o.locked()) return new InfoRow(o.label, o.description + " Locked by the Vantage team for now.",
+        if (o.locked()) return new InfoRow(o.label, o.description + " Locked by the Vantage team for now"
+                + (o.lockNote() != null ? ": " + o.lockNote() : "."),
                 () -> "Locked: " + shown(o), () -> Theme.DIM);
         if (o instanceof BoolOption b) return new BoolRow(b);
         if (o instanceof IntOption i) return new SliderRow(i);

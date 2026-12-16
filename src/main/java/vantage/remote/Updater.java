@@ -252,14 +252,14 @@ public final class Updater {
     }
 
     /** The Minecraft version this jar was built for: the part of its version after '+'. */
-    static String mcBuild() {
+    public static String mcBuild() {
         int plus = Vantage.VERSION.indexOf('+');
         if (plus >= 0) return Vantage.VERSION.substring(plus + 1);
         return FabricLoader.getInstance().getModContainer("minecraft").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("");
     }
 
     /** True when a is a later version than b (1.3.6 is later than 1.3.6-beta.26). */
-    static boolean newer(String a, String b) {
+    public static boolean newer(String a, String b) {
         try {
             Version va = SemanticVersion.parse(a), vb = SemanticVersion.parse(b);
             return va.compareTo(vb) > 0;

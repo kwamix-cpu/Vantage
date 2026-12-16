@@ -17,7 +17,8 @@ import vantage.config.Prefs;
 public final class ModMode {
     private ModMode() {}
 
-    private static final Component[] TAGS = new Component[Roles.Role.values().length];
+    /** Built tags by role, colour and text. Render thread. */
+    private static final java.util.Map<String, Component> TAGS = new java.util.HashMap<>();
 
     /** True when you are staff and have Mod Mode on. */
     public static boolean active() {
@@ -45,10 +46,16 @@ public final class ModMode {
         if (!on) return null;
         Roles.Role r = Roles.roleOf(p);
         if (!Roles.isStaff(r)) return null;
-        Component t = TAGS[r.ordinal()];
+        Roles.ModTag style = Roles.modTag(p.getName().getString());
+        String text = style != null ? style.text() : "MOD MODE";
+        int color = style != null && style.color() >= 0 ? style.color() : r.color;
+        String key = r.ordinal() + ":" + color + ":" + text;
+        Component t = TAGS.get(key);
         if (t == null) {
-            TAGS[r.ordinal()] = t = Component.empty().append(Roles.badge(r)).append(" ")
-                    .append(Component.literal("MOD MODE").withStyle(Style.EMPTY.withColor(r.color).withBold(true)));
+            if (TAGS.size() > 64) TAGS.clear();
+            t = Component.empty().append(Roles.badge(r)).append(" ")
+                    .append(Component.literal(text).withStyle(Style.EMPTY.withColor(color).withBold(true)));
+            TAGS.put(key, t);
         }
         return t;
     }
