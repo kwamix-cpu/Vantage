@@ -5,19 +5,19 @@
       "who": "players"
     },
     "hud.hitreg.enabled": {
-      "value": true,
+      "value": false,
       "who": "players"
     },
     "hud.panel.row.hit_reg": {
-      "value": true,
+      "value": false,
       "who": "players"
     },
     "tweaks.instantMace": {
-      "value": true,
+      "value": false,
       "who": "players"
     },
     "tweaks.instantAnchor": {
-      "value": true,
+      "value": false,
       "who": "players"
     }
   },
