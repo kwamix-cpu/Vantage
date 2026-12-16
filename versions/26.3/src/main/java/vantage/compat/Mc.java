@@ -104,11 +104,11 @@ public final class Mc {
     /** Copies the current frame off the GPU and hands its pixels to sink once they are ready. */
     public static void captureFrame(int frameBytes, java.util.function.Consumer<java.nio.ByteBuffer> sink) {
         Minecraft mc = Minecraft.getInstance();
-        com.mojang.blaze3d.systems.GpuDevice device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
-        com.mojang.blaze3d.systems.CommandEncoder encoder = device.createCommandEncoder();
-        com.mojang.blaze3d.buffers.GpuBuffer buffer = device.createBuffer(() -> "Vantage video frame", USAGE_READBACK, (long) frameBytes);
+        com.mojang.renderpearl.api.device.GpuDevice device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
+        com.mojang.renderpearl.api.commands.CommandEncoder encoder = device.createCommandEncoder();
+        com.mojang.renderpearl.api.buffers.GpuBuffer buffer = device.createBuffer(() -> "Vantage video frame", USAGE_READBACK, (long) frameBytes);
         encoder.copyTextureToBuffer(mc.gameRenderer.mainRenderTarget().getColorTexture(), buffer, 0L, () -> {
-            com.mojang.blaze3d.buffers.GpuBufferSlice.MappedView view = null;
+            com.mojang.renderpearl.api.buffers.GpuBufferSlice.MappedView view = null;
             try {
                 view = buffer.map(true, false);
                 sink.accept(view.data());
@@ -129,7 +129,7 @@ public final class Mc {
     public static long dayTime(net.minecraft.client.multiplayer.ClientLevel level) { return level.getDefaultClockTime(); }
 
     /** Minecraft's Options screen, returning to {@code parent}. */
-    public static Screen optionsScreen(Screen parent) { return new net.minecraft.client.gui.screens.options.OptionsScreen(parent, Minecraft.getInstance().options, false); }
+    public static Screen optionsScreen(Screen parent) { return new net.minecraft.client.gui.screens.options.OptionsScreen(parent, Minecraft.getInstance().options); }
 
     public static String minecraftVersion() {
         return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft")

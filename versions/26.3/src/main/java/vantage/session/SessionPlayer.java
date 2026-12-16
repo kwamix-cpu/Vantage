@@ -324,7 +324,7 @@ public final class SessionPlayer {
                 if (hotbar[i] != null && !ItemStack.matches(hotbar[i], inv.getItem(i))) inv.setItem(i, hotbar[i].copy());
             }
             if (health >= 0) {
-                if (health < p.getHealth()) p.invulnerableTime = 10; // the hearts flash, as they did
+                if (health < p.getHealth()) p.setInvulnerableTime(10); // the hearts flash, as they did
                 if (health != p.getHealth()) p.setHealth(health);
                 p.getFoodData().setFoodLevel(food);
                 p.getFoodData().setSaturation(saturation);

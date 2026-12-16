@@ -528,18 +528,18 @@ public final class SessionRecorder {
             float yaw = p.getYRot(), pitch = p.getXRot(), head = p.getYHeadRot();
             if (pos.x != s.lx || pos.y != s.ly || pos.z != s.lz || yaw != s.lyaw || pitch != s.lpitch || p.onGround() != s.lground) {
                 emit(s, new ClientboundEntityPositionSyncPacket(p.getId(),
-                        new PositionMoveRotation(pos, p.getDeltaMovement(), yaw, pitch), p.onGround()));
+                        net.minecraft.world.entity.PositionPath.of(pos), yaw, pitch, p.onGround()));
                 s.lx = pos.x; s.ly = pos.y; s.lz = pos.z; s.lyaw = yaw; s.lpitch = pitch; s.lground = p.onGround();
             }
             if (head != s.lhead) {
                 emit(s, new ClientboundRotateHeadPacket(p, (byte) Mth.floor(head * 256.0F / 360.0F)));
                 s.lhead = head;
             }
-            if (p.swinging && (!s.prevSwinging || p.swingTime < s.prevSwingTime)) {
-                emit(s, new ClientboundAnimatePacket(p, p.swingingArm == InteractionHand.OFF_HAND ? 3 : 0));
+            if (vantage.compat.Mc.swinging(p) && (!s.prevSwinging || vantage.compat.Mc.swingTime(p) < s.prevSwingTime)) {
+                emit(s, new ClientboundAnimatePacket(p, (p.getCurrentSwing() != null && p.getCurrentSwing().hand() == InteractionHand.OFF_HAND) ? 3 : 0));
             }
-            s.prevSwinging = p.swinging;
-            s.prevSwingTime = p.swingTime;
+            s.prevSwinging = vantage.compat.Mc.swinging(p);
+            s.prevSwingTime = vantage.compat.Mc.swingTime(p);
             hud(s, p, false);
             gear(s, p, false);
             boolean dead = p.isDeadOrDying();
@@ -560,8 +560,8 @@ public final class SessionRecorder {
         hud(s, p, true);
         gear(s, p, true);
         s.lx = Double.NaN;
-        s.prevSwinging = p.swinging;
-        s.prevSwingTime = p.swingTime;
+        s.prevSwinging = vantage.compat.Mc.swinging(p);
+        s.prevSwingTime = vantage.compat.Mc.swingTime(p);
     }
 
     /**
