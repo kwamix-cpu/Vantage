@@ -68,9 +68,7 @@ public final class Tweaks {
     private static boolean physicallyDown(KeyMapping k) {
         try {
             if (k.isUnbound()) return false;
-            com.mojang.blaze3d.platform.InputConstants.Key key = com.mojang.blaze3d.platform.InputConstants.getKey(k.saveString());
-            if (key.getType() != com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM || key.getValue() < 0) return false;
-            return com.mojang.blaze3d.platform.InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), key.getValue());
+            return vantage.compat.Mc.keybindDown(k);
         } catch (Throwable t) {
             return false;
         }

@@ -189,10 +189,10 @@ public final class ReplayActor extends AbstractClientPlayer {
     @Override
     public void tick() {
         if (camera) return; // the camera is placed every frame by the replay screen
-        if (swingNext) swing(InteractionHand.MAIN_HAND);
+        if (swingNext) vantage.compat.Mc.swing(this, InteractionHand.MAIN_HAND);
         if (hurtNext) {
             hurtTime = 10;
-            invulnerableTime = 10; // the hearts flash, as they do for you
+            vantage.compat.Mc.setInvulnerableTime(this, 10); // the hearts flash, as they do for you
         }
         swingNext = hurtNext = false;
         State s = pending;

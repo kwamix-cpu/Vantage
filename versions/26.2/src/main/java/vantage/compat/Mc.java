@@ -135,4 +135,31 @@ public final class Mc {
         return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft")
                 .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("?");
     }
+
+    // ---- Entity state and raw input, whose shape changed in 26.3 ----
+
+    public static boolean swinging(net.minecraft.world.entity.LivingEntity e) { return e.swinging; }
+
+    /** Ticks since the current swing started. */
+    public static int swingTime(net.minecraft.world.entity.LivingEntity e) { return e.swingTime; }
+
+    public static void swing(net.minecraft.world.entity.LivingEntity e, net.minecraft.world.InteractionHand hand) { e.swing(hand); }
+
+    public static int invulnerableTime(net.minecraft.world.entity.Entity e) { return e.invulnerableTime; }
+
+    public static void setInvulnerableTime(net.minecraft.world.entity.Entity e, int ticks) { e.invulnerableTime = ticks; }
+
+    public static boolean windowMinimized() { return Minecraft.getInstance().getWindow().isMinimized(); }
+
+    /** Is this keyboard key (a GLFW key code) physically held? */
+    public static boolean keyDown(int glfwKey) {
+        return glfwKey >= 0 && com.mojang.blaze3d.platform.InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), glfwKey);
+    }
+
+    /** Is the keyboard key this keybind is set to physically held? Mouse buttons and unbound keys: no. */
+    public static boolean keybindDown(net.minecraft.client.KeyMapping k) {
+        if (k == null || k.isUnbound()) return false;
+        var key = com.mojang.blaze3d.platform.InputConstants.getKey(k.saveString());
+        return key.getType() == com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM && keyDown(key.getValue());
+    }
 }

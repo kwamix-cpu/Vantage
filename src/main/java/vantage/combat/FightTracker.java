@@ -649,8 +649,8 @@ public final class FightTracker {
             dimension = "unknown";
         }
         lastOpp = snap(target);
-        prevOppSwinging = target.swinging;
-        prevOppSwingTime = target.swingTime;
+        prevOppSwinging = vantage.compat.Mc.swinging(target);
+        prevOppSwingTime = vantage.compat.Mc.swingTime(target);
         prevOppHurt = target.hurtTime;
         prevYouHurt = mc.player.hurtTime;
         youSwungThisTick = false;
@@ -715,8 +715,8 @@ public final class FightTracker {
         Player opp = targetEntity;
         if (opp != null && !opp.isRemoved()) {
             lastOpp = snap(opp);
-            boolean sw = opp.swinging;
-            int st = opp.swingTime;
+            boolean sw = vantage.compat.Mc.swinging(opp);
+            int st = vantage.compat.Mc.swingTime(opp);
             if (sw && (!prevOppSwinging || st < prevOppSwingTime)) flags |= Track.F_OPP_SWING;
             prevOppSwinging = sw;
             prevOppSwingTime = st;
@@ -781,15 +781,15 @@ public final class FightTracker {
             if (st == null) {
                 int slot = track.addExtra(p.getName().getString(), p.getUUID().toString(), ReplayItems.gearIds(p));
                 if (slot < 0) continue;
-                st = new int[]{slot, p.swinging ? 1 : 0, p.swingTime, p.hurtTime};
+                st = new int[]{slot, vantage.compat.Mc.swinging(p) ? 1 : 0, vantage.compat.Mc.swingTime(p), p.hurtTime};
                 extraSlots.put(p.getUUID(), st);
                 ReplayActor.rememberSkin(p.getUUID().toString());
             }
             int flags = 0;
-            boolean sw = p.swinging;
-            if (sw && (st[1] == 0 || p.swingTime < st[2])) flags |= FightRecord.Extra.X_SWING;
+            boolean sw = vantage.compat.Mc.swinging(p);
+            if (sw && (st[1] == 0 || vantage.compat.Mc.swingTime(p) < st[2])) flags |= FightRecord.Extra.X_SWING;
             st[1] = sw ? 1 : 0;
-            st[2] = p.swingTime;
+            st[2] = vantage.compat.Mc.swingTime(p);
             if (p.getPose() == Pose.CROUCHING) flags |= FightRecord.Extra.X_CROUCH;
             if (p.hurtTime > st[3]) flags |= FightRecord.Extra.X_HURT;
             st[3] = p.hurtTime;

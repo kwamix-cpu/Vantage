@@ -24,7 +24,7 @@ public final class Performance {
         if (mc == null) return vanilla;
         int cap = vanilla;
         try {
-            if (Prefs.Performance.MINIMIZED_PAUSE.on() && mc.getWindow().isMinimized()) cap = Math.min(cap, 1);
+            if (Prefs.Performance.MINIMIZED_PAUSE.on() && vantage.compat.Mc.windowMinimized()) cap = Math.min(cap, 1);
         } catch (Throwable ignored) {
         }
         if (Prefs.Performance.BACKGROUND_FPS.on() && !mc.isWindowActive()) cap = Math.min(cap, Prefs.Performance.BACKGROUND_LIMIT.i());

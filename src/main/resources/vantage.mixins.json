@@ -46,7 +46,9 @@
     "ItemFrameCullMixin",
     "HudLayerMixin",
     "GuiStateAccessor",
-    "ModModeTagMixin"
+    "ModModeTagMixin",
+    "LivingSwingAccessor",
+    "SwingStateAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

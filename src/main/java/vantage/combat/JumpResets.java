@@ -113,7 +113,7 @@ public final class JumpResets {
             } else if (tick > armedUntil) {
                 armedNano = 0;       // no attacker and no knockback: fall, fire, poison...
             }
-        } else if (!damageHookWorks && prevHurt == 0 && hurt > 0 && p.invulnerableTime > 0 && horiz > KNOCKBACK_MIN) {
+        } else if (!damageHookWorks && prevHurt == 0 && hurt > 0 && vantage.compat.Mc.invulnerableTime(p) > 0 && horiz > KNOCKBACK_MIN) {
             out = onHit(System.nanoTime());
         }
 

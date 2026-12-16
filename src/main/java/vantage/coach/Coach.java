@@ -1708,7 +1708,7 @@ public final class Coach {
 
         // their swings: a whiff is a swing that didn't hurt you
         if (oppOk) {
-            boolean sw = opp.swinging;
+            boolean sw = vantage.compat.Mc.swinging(opp);
             if (sw && !prevOppSwinging2) {
                 OPP_SWINGS.addLast(now);
                 if (lastOppSwingAt > 0 && now - lastOppSwingAt < 1500) {

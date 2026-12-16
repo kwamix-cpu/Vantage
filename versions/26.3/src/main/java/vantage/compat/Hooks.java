@@ -14,10 +14,10 @@ public final class Hooks {
     /** Vantage's Controls category. Registering the same id twice throws, so it is made once and reused. */
     private static KeyMapping.Category category;
 
-    /** Registers a keybind in Vantage's own category of the Controls screen. */
+    /** Registers a keybind in Vantage's own category of the Controls screen. keyCode is a GLFW key code. */
     public static KeyMapping key(String name, int keyCode) {
         if (category == null) category = KeyMapping.Category.register(Mc.id("vantage"));
-        KeyMapping key = new KeyMapping(name, InputConstants.Type.KEYSYM, keyCode, category);
+        KeyMapping key = new KeyMapping(name, InputConstants.Type.KEYBOARD, Keys.toGame(keyCode), category);
         return net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(key);
     }
 

@@ -1029,14 +1029,12 @@ public class Replay3DScreen extends VScreen {
     /** Is this keyboard key physically held right now (and the game window focused)? */
     public static boolean phys(int code) {
         var mc = net.minecraft.client.Minecraft.getInstance();
-        return code >= 0 && mc.isWindowActive() && com.mojang.blaze3d.platform.InputConstants.isKeyDown(mc.getWindow(), code);
+        return code >= 0 && mc.isWindowActive() && vantage.compat.Mc.keyDown(code);
     }
 
     /** Is the key this keybind is set to physically held? (Mouse buttons and unbound keys: no.) */
     public static boolean down(net.minecraft.client.KeyMapping k) {
-        if (k == null || k.isUnbound()) return false;
-        var key = com.mojang.blaze3d.platform.InputConstants.getKey(k.saveString());
-        return key.getType() == com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM && phys(key.getValue());
+        return net.minecraft.client.Minecraft.getInstance().isWindowActive() && vantage.compat.Mc.keybindDown(k);
     }
     @Override
     protected boolean onClick(double evX, double evY, int evB, boolean doubled) {

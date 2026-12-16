@@ -6,6 +6,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
  * Base for Vantage's screens: the same drawing and input methods on every Minecraft version.
+ * Key codes are GLFW's and mouse buttons count from 0, as on the other versions (see Keys).
  * Input handlers return true when they used the event; false lets Minecraft handle it.
  */
 public abstract class VScreen extends Screen {
@@ -45,25 +46,25 @@ public abstract class VScreen extends Screen {
 
     @Override
     public final boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent e, boolean doubled) {
-        return onClick(e.x(), e.y(), e.button(), doubled) || super.mouseClicked(e, doubled);
+        return onClick(e.x(), e.y(), Keys.buttonToGlfw(e.button()), doubled) || super.mouseClicked(e, doubled);
     }
 
     @Override
     public final boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent e, double dx, double dy) {
-        return onDrag(e.x(), e.y(), e.button(), dx, dy) || super.mouseDragged(e, dx, dy);
+        return onDrag(e.x(), e.y(), Keys.buttonToGlfw(e.button()), dx, dy) || super.mouseDragged(e, dx, dy);
     }
 
     @Override
     public final boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent e) {
-        return onRelease(e.x(), e.y(), e.button()) || super.mouseReleased(e);
+        return onRelease(e.x(), e.y(), Keys.buttonToGlfw(e.button())) || super.mouseReleased(e);
     }
 
     @Override
-    public final boolean keyPressed(net.minecraft.client.input.KeyEvent e) { return onKey(e.key()) || super.keyPressed(e); }
+    public final boolean keyPressed(net.minecraft.client.input.KeyEvent e) { return onKey(Keys.toGlfw(e.key())) || super.keyPressed(e); }
 
     @Override
     public final boolean charTyped(net.minecraft.client.input.CharacterEvent e) { return onChar(e.codepoint()) || super.charTyped(e); }
 
     @Override
-    public final boolean keyReleased(net.minecraft.client.input.KeyEvent e) { return onKeyUp(e.key()) || super.keyReleased(e); }
+    public final boolean keyReleased(net.minecraft.client.input.KeyEvent e) { return onKeyUp(Keys.toGlfw(e.key())) || super.keyReleased(e); }
 }

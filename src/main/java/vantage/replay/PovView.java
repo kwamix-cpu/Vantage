@@ -83,16 +83,16 @@ public final class PovView {
             xBob = xBobO = xr;
             yBob = yBobO = yr;
             sinceSwing = 1000;
-            lastSwinging = p.swinging;
-            lastSwingTime = p.swingTime;
+            lastSwinging = vantage.compat.Mc.swinging(p);
+            lastSwingTime = vantage.compat.Mc.swingTime(p);
             lastMain = nm.copy();
             return;
         }
         // Every swing (hit or miss) and every switch to another item restarts the attack cooldown, and while
         // it recharges the held item dips and comes back up, as it does in your own hand
-        boolean newSwing = p.swinging && (!lastSwinging || p.swingTime < lastSwingTime);
-        lastSwinging = p.swinging;
-        lastSwingTime = p.swingTime;
+        boolean newSwing = vantage.compat.Mc.swinging(p) && (!lastSwinging || vantage.compat.Mc.swingTime(p) < lastSwingTime);
+        lastSwinging = vantage.compat.Mc.swinging(p);
+        lastSwingTime = vantage.compat.Mc.swingTime(p);
         if (newSwing || !ItemStack.isSameItem(lastMain, nm)) sinceSwing = 0;
         lastMain = nm.copy();
         float charge = Mth.clamp((sinceSwing + 1f) / cooldownTicks(nm), 0, 1);
