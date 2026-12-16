@@ -76,7 +76,7 @@ public abstract class HudModule {
 
     protected void text(Gfx g, Font f, String s, int x, int y, int color) {
         s = vantage.ui.MenuEdits.t(s);
-        vantage.ui.MenuEdits.probe(g, s, x, y, Theme.width(f, s), 8);
+        if (vantage.ui.MenuEdits.probing()) vantage.ui.MenuEdits.probe(g, s, x, y, Theme.width(f, s), 8);
         g.text(f, s, x, y, color, shadow.on());
     }
 
