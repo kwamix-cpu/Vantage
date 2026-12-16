@@ -583,13 +583,15 @@ public final class Widgets {
 
         @Override public void render(Ctx c) {
             // the title in capitals, like the replay viewer's panels, with a short accent underline
-            String t = text.toUpperCase(java.util.Locale.ROOT);
+            String t = MenuEdits.upper(text);
             int tw = Theme.width(c.font, t);
             if (right != null) {
                 String r = Theme.fit(c.font, right, Math.max(0, w - tw - 16));
                 if (!r.isEmpty()) Theme.small(c.g, c.font, r, x + w - 2 - Math.round(Theme.width(c.font, r) * Theme.smallScale(c.g)), y + 5, Theme.DIM);
             }
+            MenuEdits.key(MenuEdits.page == null ? null : "card:" + MenuEdits.page + "/" + text);
             Theme.text(c.g, c.font, t, x + 1, y + 4, Theme.TEXT);
+            MenuEdits.key(null);
             Theme.gradientBox(c.g, x + 1, y + 14, Math.min(tw, 24), 1, Theme.accent(), Theme.alpha(Theme.accent2(), 0));
         }
     }
@@ -663,7 +665,7 @@ public final class Widgets {
 
         @Override public void render(Ctx c) {
             Theme.card(c.g, x, y, w, h, Theme.ROW, false);
-            Theme.text(c.g, c.font, title.toUpperCase(java.util.Locale.ROOT), x + PAD, y + 7, Theme.TEXT);
+            Theme.text(c.g, c.font, MenuEdits.upper(title), x + PAD, y + 7, Theme.TEXT);
             Theme.hline(c.g, x + 1, x + w - 1, y + 19, Theme.LINE);
             long now = System.currentTimeMillis();
             if (shown == null || now - shownAt >= REFRESH_MS || now < shownAt) {

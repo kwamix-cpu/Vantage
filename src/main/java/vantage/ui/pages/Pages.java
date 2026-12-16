@@ -46,6 +46,17 @@ public final class Pages {
         return out;
     }
 
+    /** The group a page ships in (the label above the first page of it), whatever order the owner put the sidebar in. */
+    public static String groupOf(Page p) {
+        String g = null;
+        for (Page x : List.of(HUD, COACH, OVERVIEW, PROFILE, FIGHT_LOGS, SETTINGS, STAFF)) {
+            String l = GROUP_LABELS.get(x);
+            if (l != null) g = l;
+            if (x == p) return g;
+        }
+        return null;
+    }
+
     public static boolean startsGroup(Page p) { return GROUP_LABELS.containsKey(p); }
 
     /** The label above this page's group, or null when it doesn't start one. */
