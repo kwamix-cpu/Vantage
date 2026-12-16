@@ -31,8 +31,9 @@ import java.util.Set;
  */
 public final class WorldTape {
     private static final int MAX_SECTIONS = 1600;
-    private static final long CAPTURE_BUDGET_NS = 800_000;    // new sections, per tick
-    private static final long TOTAL_BUDGET_NS = 1_500_000;    // everything, per tick (hot sections always run)
+    // 1.3.9-beta.1: halved (was 0.8 and 1.5 ms), so a fight's first seconds don't take frames from the game
+    private static final long CAPTURE_BUDGET_NS = 400_000;    // new sections, per tick
+    private static final long TOTAL_BUDGET_NS = 750_000;      // everything, per tick (hot sections always run)
     private static final int NEAR_DIFF_PER_TICK = 3, FAR_DIFF_PER_TICK = 1;
     private static final int MAX_CHANGES = 80_000;
 
@@ -198,10 +199,19 @@ public final class WorldTape {
             return;
         }
         int i = 0;
+        // most blocks in a row are the same state (air, stone...): its id is looked up again only when it changes
+        BlockState lastState = null;
+        short lastId = 0;
         for (int y = 0; y < 16; y++) {
             for (int z = 0; z < 16; z++) {
                 for (int x = 0; x < 16; x++, i++) {
-                    short v = empty >= 0 ? empty : (short) id(sec.getBlockState(x, y, z));
+                    short v;
+                    if (empty >= 0) v = empty;
+                    else {
+                        BlockState st = sec.getBlockState(x, y, z);
+                        if (st != lastState) { lastState = st; lastId = (short) id(st); }
+                        v = lastId;
+                    }
                     if (first) {
                         cur[i] = v;
                     } else if (cur[i] != v) {
