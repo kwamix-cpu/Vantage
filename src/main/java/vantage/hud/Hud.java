@@ -40,8 +40,11 @@ public final class Hud {
     // 1.3.4-beta.7: from Vantage Client
     public static final WatermarkHud WATERMARK = new WatermarkHud();
 
+    // 1.3.7-beta.4: lines the owner writes, sent live in client.json
+    public static final CustomText CUSTOM1 = new CustomText(0), CUSTOM2 = new CustomText(1), CUSTOM3 = new CustomText(2), CUSTOM4 = new CustomText(3);
+
     public static final List<HudModule> MODULES = List.of(PANEL, HIT, COMBO, DIRECTION, REACH, CPS, HITREG, SUMMARY, COACH, HITMAP, AIMANGLE, PROFILE, KEYS, ARMOR, EFFECTS, FPS,
-            COORDS, SPEED, CLOCK, DAY, MEMORY, SERVER, PLAYTIME, SPRINT, WATERMARK);
+            COORDS, SPEED, CLOCK, DAY, MEMORY, SERVER, PLAYTIME, SPRINT, WATERMARK, CUSTOM1, CUSTOM2, CUSTOM3, CUSTOM4);
 
     private Hud() {}
 
@@ -101,7 +104,7 @@ public final class Hud {
             HudModule m = i < 0 ? WATERMARK : MODULES.get(i);
             if (i >= 0 && m == WATERMARK) continue;
             m.stackY = Integer.MIN_VALUE;
-            if (!m.enabled.on() || !m.autoPlaced()) continue;
+            if (!m.enabled.on() || !m.autoPlaced() || !m.listed()) continue;
             if (!editor && (!m.active() || (m == PANEL && !Prefs.Combat.hud()))) continue;
             int a = m.anchor.i(), h = Math.max(1, Math.round(m.height(f) * m.scaleF()));
             if (a < 3) { m.stackY = run[a]; run[a] += h + STACK_GAP; }

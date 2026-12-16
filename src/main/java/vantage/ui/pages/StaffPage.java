@@ -126,7 +126,20 @@ public final class StaffPage extends Page {
             vantage.ui.MenuEdits.start();
             s.toast("Editing the menu. Right-click any text to rename it, drag pages, cards and HUD tiles to move them.");
         }));
-        a.add(new Widgets.Note(() -> "Live now: " + vantage.ui.MenuEdits.summaryLive() + ". Needs Mod Mode on, and your GitHub token to save."));
+        a.add(new Widgets.Note(() -> "Live now: " + vantage.ui.MenuEdits.summaryLive() + ". Needs Mod Mode on, and your GitHub token to save. "
+                + "HUD words: Edit layout, then Edit text."));
+        a.end();
+
+        a.card("Custom HUD text", "new HUD elements");
+        for (int i = 0; i < 4; i++) {
+            int slot = i;
+            a.add(new Widgets.TextBox("staff.custom" + i, "Element " + (i + 1) + ": like Ping {ping} ms on {server}",
+                    () -> vantage.ui.MenuEdits.custom(slot), v -> {
+                if (!vantage.ui.MenuEdits.setCustom(slot, v)) s.toast("Turn Mod Mode on first.");
+            }, 80, Theme.Icon.PAGE));
+        }
+        a.add(new Widgets.Note(() -> "Each line is a new HUD element for every player (on by default, they can turn it off or move it). "
+                + "Values: {" + String.join("} {", vantage.hud.CustomText.VALUES) + "}. Typing starts editing; Save for everyone at the top sends it."));
         a.end();
 
         b.card("Mod Mode tags", "roles.json");

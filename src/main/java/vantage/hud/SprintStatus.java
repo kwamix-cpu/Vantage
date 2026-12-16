@@ -30,13 +30,18 @@ public final class SprintStatus extends HudModule {
         return i < 0 ? new String[]{s, null} : new String[]{s.substring(0, i), s.substring(i + 2, s.length() - 1)};
     }
 
-    private String label(String s) {
-        String[] p = split(s);
-        String t = p[0] + (p[1] == null ? "" : "  " + p[1].substring(0, 1).toUpperCase() + p[1].substring(1));
-        return brackets.on() ? "[" + t + "]" : t;
+    /** "Key held" from "key held". Each word is drawn on its own, so the owner can rename it (HUD text). */
+    private static String cap(String m) { return m.substring(0, 1).toUpperCase() + m.substring(1); }
+
+    /** The words as drawn: [, the action, the mode, ]. One space between the action and the mode. */
+    private int textWidth(Font f, String action, String mode) {
+        int w = Theme.width(f, action);
+        if (mode != null) w += Theme.width(f, " ") + Theme.width(f, cap(mode));
+        if (brackets.on()) w += Theme.width(f, "[") + Theme.width(f, "]");
+        return w;
     }
 
-    @Override public int width(Font f) { return Theme.width(f, label("Sprinting (key held)")) + 20; }
+    @Override public int width(Font f) { return Math.max(textWidth(f, "Sprinting", "key held"), textWidth(f, "Sneaking", "toggled")) + 20; }
 
     @Override public int height(Font f) { return 14; }
 
@@ -46,16 +51,20 @@ public final class SprintStatus extends HudModule {
         String s = p ? "Sprinting (toggled)" : Tweaks.movementState();
         if (s == null) return;
         String[] parts = split(s);
-        int w = width(f);
+        int w = Math.max(width(f), textWidth(f, parts[0], parts[1]) + 20);
         panel(g, w, 14, false);
         String mode = parts[1] == null ? "" : parts[1];
         int dot = mode.contains("toggled") ? highlight() : mode.contains("held") ? Theme.WARN : Theme.LABEL;
         Theme.dot(g, 7, 7, 2, dot);
-        String head = (brackets.on() ? "[" : "") + parts[0];
-        text(g, f, head, 13, 3, 0xFFFFFFFF);
+        int x = 13, tint = Theme.mix(dot, 0xFFFFFFFF, 0.35f);
+        if (brackets.on()) { text(g, f, "[", x, 3, 0xFFFFFFFF); x += Theme.width(f, "["); }
+        text(g, f, parts[0], x, 3, 0xFFFFFFFF);
+        x += Theme.width(f, parts[0]);
         if (parts[1] != null) {
-            String tail = "  " + mode.substring(0, 1).toUpperCase() + mode.substring(1) + (brackets.on() ? "]" : "");
-            text(g, f, tail, 13 + Theme.width(f, head), 3, Theme.mix(dot, 0xFFFFFFFF, 0.35f));
-        } else if (brackets.on()) text(g, f, "]", 13 + Theme.width(f, head), 3, 0xFFFFFFFF);
+            x += Theme.width(f, " ");
+            text(g, f, cap(mode), x, 3, tint);
+            x += Theme.width(f, cap(mode));
+        }
+        if (brackets.on()) text(g, f, "]", x, 3, parts[1] != null ? tint : 0xFFFFFFFF);
     }
 }

@@ -41,14 +41,18 @@ public final class MenuEdits {
     /** One set of edits. */
     static final class Data {
         final Map<String, String> text = new LinkedHashMap<>();
+        /** HUD text (1.3.7-beta.4): exact words an element draws, and what it draws instead, for everyone. */
+        final Map<String, String> hud = new LinkedHashMap<>();
         final Map<String, List<String>> order = new LinkedHashMap<>();
+        /** The owner's custom HUD lines, by slot ("" for an empty slot). */
+        final String[] custom = {"", "", "", ""};
         final Set<String> hidden = new LinkedHashSet<>();
         /** The replacement words, so a replacement is never replaced again. */
-        final Set<String> values = new HashSet<>();
+        final Set<String> values = new HashSet<>(), hudValues = new HashSet<>();
 
         Data copy() { return parse(toJson()); }
 
-        boolean empty() { return text.isEmpty() && order.isEmpty() && hidden.isEmpty(); }
+        boolean empty() { return text.isEmpty() && hud.isEmpty() && order.isEmpty() && hidden.isEmpty() && String.join("", custom).isBlank(); }
 
         JsonObject toJson() {
             JsonObject o = new JsonObject();
@@ -56,6 +60,11 @@ public final class MenuEdits {
                 JsonObject t = new JsonObject();
                 text.forEach(t::addProperty);
                 o.add("text", t);
+            }
+            if (!hud.isEmpty()) {
+                JsonObject t = new JsonObject();
+                hud.forEach(t::addProperty);
+                o.add("hud", t);
             }
             if (!order.isEmpty()) {
                 JsonObject t = new JsonObject();
@@ -65,6 +74,11 @@ public final class MenuEdits {
                     t.add(k, a);
                 });
                 o.add("order", t);
+            }
+            if (!String.join("", custom).isBlank()) {
+                JsonArray a = new JsonArray();
+                for (String c : custom) a.add(c);
+                o.add("custom", a);
             }
             if (!hidden.isEmpty()) {
                 JsonArray a = new JsonArray();
@@ -83,6 +97,12 @@ public final class MenuEdits {
                     if (v != null && !en.getKey().isEmpty() && !v.equals(en.getKey())) d.text.put(en.getKey(), clip(v));
                 }
             }
+            if (o.get("hud") instanceof JsonObject t) {
+                for (Map.Entry<String, JsonElement> en : t.entrySet()) {
+                    String v = str(en.getValue());
+                    if (v != null && !en.getKey().isEmpty() && !v.equals(en.getKey())) d.hud.put(en.getKey(), clip(v));
+                }
+            }
             if (o.get("order") instanceof JsonObject t) {
                 for (Map.Entry<String, JsonElement> en : t.entrySet()) {
                     if (!(en.getValue() instanceof JsonArray a)) continue;
@@ -91,8 +111,11 @@ public final class MenuEdits {
                     if (!l.isEmpty()) d.order.put(en.getKey(), l);
                 }
             }
+            if (o.get("custom") instanceof JsonArray a)
+                for (int i = 0; i < Math.min(a.size(), d.custom.length); i++) { String c = str(a.get(i)); d.custom[i] = c == null ? "" : clip(c); }
             if (o.get("hidden") instanceof JsonArray a) for (JsonElement x : a) { String s = str(x); if (s != null) d.hidden.add(s); }
             d.values.addAll(d.text.values());
+            d.hudValues.addAll(d.hud.values());
             return d;
         }
 
@@ -139,17 +162,54 @@ public final class MenuEdits {
     /** Leaves edit mode; unsaved changes are dropped. */
     public static void stop() {
         draft = null;
+        lockChanges.clear();
         Widgets.TextBox.focused = null;
         bump();
     }
 
     /** Edits that aren't saved yet. */
-    public static boolean dirty() { return draft != null && !draft.toJson().equals(live.toJson()); }
+    public static boolean dirty() { return draft != null && (!lockChanges.isEmpty() || !draft.toJson().equals(live.toJson())); }
+
+    // ------------------------------------------------------------------ settings for everyone, from their row
+
+    /** Locks to add (a lock's JSON) or take off (JsonNull) in client.json's "locks" when the draft is saved. */
+    private static final Map<String, JsonElement> lockChanges = new LinkedHashMap<>();
+
+    /** Sets everyone's value for this setting to the owner's: locked, or only as the default (soft). */
+    static void lockForAll(vantage.config.Option<?> o, boolean soft) {
+        if (draft == null) return;
+        JsonElement v = o.toJson();
+        if (soft) {
+            JsonObject l = new JsonObject();
+            l.add("value", v);
+            l.addProperty("mode", "default");
+            v = l;
+        }
+        lockChanges.put(o.id, v);
+        bump();
+    }
+
+    static void unlockForAll(vantage.config.Option<?> o) {
+        if (draft == null) return;
+        if (Remote.locks().containsKey(o.id)) lockChanges.put(o.id, com.google.gson.JsonNull.INSTANCE);
+        else lockChanges.remove(o.id);
+        bump();
+    }
+
+    /** "Locked", "Default" or null: what everyone will have for this setting once saved. */
+    static String lockState(String id) {
+        JsonElement e = lockChanges.containsKey(id) ? lockChanges.get(id) : Remote.locks().get(id);
+        if (e == null || e.isJsonNull()) return null;
+        return e instanceof JsonObject o && o.get("mode") != null && "default".equals(o.get("mode").getAsString()) ? "Default" : "Locked";
+    }
+
+    static boolean lockPending(String id) { return lockChanges.containsKey(id); }
 
     /** Back to what everyone has now. */
     public static void undo() {
         if (draft == null) return;
         draft = live.copy();
+        lockChanges.clear();
         bump();
     }
 
@@ -171,6 +231,7 @@ public final class MenuEdits {
         if (draft == null || saving) return;
         if (!GitHubFiles.hasToken()) { toast("Paste your GitHub token on the Staff page first."); return; }
         Data mine = draft.copy();
+        Map<String, JsonElement> locks = new LinkedHashMap<>(lockChanges);
         saving = true;
         toast("Saving the menu for everyone...");
         Thread t = new Thread(() -> {
@@ -181,6 +242,12 @@ public final class MenuEdits {
                 JsonObject j = c.json();
                 if (mine.empty()) j.remove("menu");
                 else j.add("menu", mine.toJson());
+                if (!locks.isEmpty()) {
+                    JsonObject l = j.get("locks") instanceof JsonObject x ? x : new JsonObject();
+                    locks.forEach((k, v) -> { if (v.isJsonNull()) l.remove(k); else l.add(k, v); });
+                    if (l.size() == 0) j.remove("locks");
+                    else j.add("locks", l);
+                }
                 GitHubFiles.save("client.json", j, c.sha(), "Edit the Vantage menu");
                 saved = j;
                 msg = "Saved. Every Vantage player sees the new menu within about 10 minutes.";
@@ -193,6 +260,7 @@ public final class MenuEdits {
                 saving = false;
                 if (j != null) {
                     live = mine.copy();
+                    locks.forEach((k, v) -> { if (lockChanges.get(k) == v) lockChanges.remove(k); });
                     Remote.use(j);
                     bump();
                 }
@@ -203,7 +271,13 @@ public final class MenuEdits {
         t.start();
     }
 
+    /** The last thing saving said, and when, for screens without a toast (the HUD editor). */
+    public static String message;
+    public static long messageAt;
+
     private static void toast(String s) {
+        message = s;
+        messageAt = System.currentTimeMillis();
         if (Mc.screen() instanceof MenuScreen ms) ms.toast(s);
     }
 
@@ -217,9 +291,25 @@ public final class MenuEdits {
 
     static void scope(boolean on) { scope = on; }
 
-    /** What the menu shows for this text. */
+    /** Inside a HUD element's drawing or sizing: its words come from the HUD map instead. */
+    private static int hudDepth;
+
+    public static void hud(boolean on) { hudDepth = Math.max(0, hudDepth + (on ? 1 : -1)); }
+
+    public static boolean inHud() { return hudDepth > 0; }
+
+    /** What the menu (or, inside a HUD element, the HUD) shows for this text. */
     public static String t(String s) {
-        if (!scope || s == null) return s;
+        if (s == null) return s;
+        if (hudDepth > 0) {
+            Data d = d();
+            if (d.hud.isEmpty() || d.hudValues.contains(s)) return s;
+            String r = d.hud.get(s);
+            if (r == null) return s;
+            if (draft != null) SRC.put(r, s);
+            return r;
+        }
+        if (!scope) return s;
         Data d = d();
         if (d.text.isEmpty() || d.values.contains(s)) return s;
         String r = d.text.get(s);
@@ -255,12 +345,14 @@ public final class MenuEdits {
     private static String ctxKey;
     private static final float[] P = new float[2];
     private static String hit, hitKey, lastHit, lastKey;
+    private static boolean hitHud, lastHud;
     private static final float[] HIT = new float[4], LAST = new float[4];
 
     /** Start of a frame: the mouse in GUI units. */
-    static void frame(int mx, int my) {
+    public static void frame(int mx, int my) {
         lastHit = hit;
         lastKey = hitKey;
+        lastHud = hitHud;
         System.arraycopy(HIT, 0, LAST, 0, 4);
         hit = hitKey = null;
         pmx = mx;
@@ -268,13 +360,13 @@ public final class MenuEdits {
     }
 
     /** Text drawn from here on can be picked (only where the mouse isn't over something drawn on top). */
-    static void probing(boolean on) { probing = on && editing(); }
+    public static void probing(boolean on) { probing = on && editing(); }
 
     /** What hiding the text drawn from here on hides, or null. */
     public static void key(String k) { ctxKey = k; }
 
     /** Text drawn at (x, y, w, h) in the current drawing space. */
-    static void probe(Gfx g, String shown, float x, float y, float w, float h) {
+    public static void probe(Gfx g, String shown, float x, float y, float w, float h) {
         if (!probing || shown == null || shown.isBlank()) return;
         g.toGui(x, y, P);
         float x1 = P[0], y1 = P[1];
@@ -283,6 +375,7 @@ public final class MenuEdits {
         if (pmx < x1 - 1 || pmx > x2 + 1 || pmy < y1 - 1 || pmy > y2 + 1) return;
         hit = original(shown);
         hitKey = ctxKey;
+        hitHud = hudDepth > 0;
         HIT[0] = x1;
         HIT[1] = y1;
         HIT[2] = x2;
@@ -290,27 +383,33 @@ public final class MenuEdits {
     }
 
     /** The text under the mouse last frame (its original words), or null. */
-    static String hovered() { return editing() ? lastHit : null; }
+    public static String hovered() { return editing() ? lastHit : null; }
 
-    static String hoveredKey() { return lastKey; }
+    public static String hoveredKey() { return lastKey; }
+
+    /** The hovered text is a HUD element's (a preview in the menu): renaming it changes the HUD. */
+    public static boolean hoveredHud() { return lastHud; }
 
     /** The hovered text's box in GUI units: x1, y1, x2, y2. */
-    static float[] hoveredBox() { return LAST; }
+    public static float[] hoveredBox() { return LAST; }
 
     // ------------------------------------------------------------------ renaming and hiding
 
     /** The text's own words, or what it's been renamed to. */
-    static String current(String original) { return d().text.getOrDefault(original, original); }
+    static String current(String original, boolean hud) { return (hud ? d().hud : d().text).getOrDefault(original, original); }
 
-    static boolean renamed(String original) { return d().text.containsKey(original); }
+    static boolean renamed(String original, boolean hud) { return (hud ? d().hud : d().text).containsKey(original); }
 
-    static void rename(String original, String to) {
+    static void rename(String original, String to, boolean hud) {
         if (draft == null) return;
         to = clip(to);
-        if (to.isEmpty() || to.equals(original)) draft.text.remove(original);
-        else draft.text.put(original, to);
+        Map<String, String> m = hud ? draft.hud : draft.text;
+        if (to.isEmpty() || to.equals(original)) m.remove(original);
+        else m.put(original, to);
         draft.values.clear();
         draft.values.addAll(draft.text.values());
+        draft.hudValues.clear();
+        draft.hudValues.addAll(draft.hud.values());
         bump();
     }
 
@@ -327,7 +426,7 @@ public final class MenuEdits {
     }
 
     /** Never hidden: the page edit mode is turned off from. */
-    static boolean hideable(String key) { return key != null && !key.equals("page:Staff"); }
+    static boolean hideable(String key) { return key != null && !key.equals("page:Staff") && !key.startsWith("opt:"); }
 
     // ------------------------------------------------------------------ order
 
@@ -363,10 +462,26 @@ public final class MenuEdits {
         bump();
     }
 
+    /** A custom HUD line (slot 0 to 3), "" for none. */
+    public static String custom(int slot) {
+        String[] c = d().custom;
+        return slot >= 0 && slot < c.length ? c[slot] : "";
+    }
+
+    /** Writes a custom HUD line into the draft, starting edit mode if needed. False when not allowed. */
+    public static boolean setCustom(int slot, String text) {
+        if (!allowed()) return false;
+        start();
+        if (slot < 0 || slot >= draft.custom.length) return false;
+        draft.custom[slot] = clip(text);
+        bump();
+        return true;
+    }
+
     /** How many edits everyone has now, for the Staff page. */
     public static String summaryLive() {
         Data x = live;
-        return x.text.size() + " renamed, " + x.hidden.size() + " hidden, " + x.order.size() + " reordered";
+        return x.text.size() + " renamed, " + x.hud.size() + " HUD words, " + x.hidden.size() + " hidden, " + x.order.size() + " reordered";
     }
 
     // ------------------------------------------------------------------ cards on a page

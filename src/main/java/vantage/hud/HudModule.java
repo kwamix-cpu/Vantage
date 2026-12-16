@@ -75,6 +75,8 @@ public abstract class HudModule {
     // ------------------------------------------------------------------ helpers for subclasses
 
     protected void text(Gfx g, Font f, String s, int x, int y, int color) {
+        s = vantage.ui.MenuEdits.t(s);
+        vantage.ui.MenuEdits.probe(g, s, x, y, Theme.width(f, s), 8);
         g.text(f, s, x, y, color, shadow.on());
     }
 
@@ -125,6 +127,9 @@ public abstract class HudModule {
     int stackY = Integer.MIN_VALUE;
 
     /** Still where it started, in a corner: it stacks with the others there. */
+    /** Whether it's offered at all: always, except a custom text slot the owner hasn't written. */
+    public boolean listed() { return true; }
+
     boolean autoPlaced() {
         int a = anchor.i();
         return (a == 0 || a == 2 || a == 6 || a == 8) && anchor.isDefault() && offX.isDefault() && offY.isDefault();
@@ -132,7 +137,14 @@ public abstract class HudModule {
 
     public Box bounds(Font f, int sw, int sh) {
         float s = scaleF();
-        int w = Math.max(1, Math.round(width(f) * s)), h = Math.max(1, Math.round(height(f) * s));
+        int w, h;
+        vantage.ui.MenuEdits.hud(true);
+        try {
+            w = Math.max(1, Math.round(width(f) * s));
+            h = Math.max(1, Math.round(height(f) * s));
+        } finally {
+            vantage.ui.MenuEdits.hud(false);
+        }
         int col = anchor.i() % 3, row = anchor.i() / 3;
         int ax = col == 0 ? 0 : col == 1 ? sw / 2 : sw;
         int ay = row == 0 ? 0 : row == 1 ? sh / 2 : sh;
@@ -179,9 +191,11 @@ public abstract class HudModule {
         g.push();
         g.translate(b.x(), b.y());
         g.scale(s, s);
+        vantage.ui.MenuEdits.hud(true);
         try {
             draw(g, f, preview);
         } finally {
+            vantage.ui.MenuEdits.hud(false);
             g.pop();
         }
     }

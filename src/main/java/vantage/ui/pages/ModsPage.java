@@ -94,11 +94,18 @@ public final class ModsPage extends Page {
 
     public static int enabledCount() {
         int n = 0;
-        for (Mod m : mods()) if (m.on != null && m.on.on()) n++;
+        for (Mod m : mods()) if (m.on != null && m.on.on() && listed(m)) n++;
         return n;
     }
 
-    public static int total() { return mods().size(); }
+    /** Custom text slots the owner hasn't written aren't counted or shown. */
+    static boolean listed(Mod m) { return m.module == null || m.module.listed(); }
+
+    public static int total() {
+        int n = 0;
+        for (Mod m : mods()) if (listed(m)) n++;
+        return n;
+    }
 
     // ------------------------------------------------------------------ page
 
@@ -117,7 +124,7 @@ public final class ModsPage extends Page {
         t.add("Enabled [" + enabledCount() + "]");
         for (String c : CATS) {
             int n = 0;
-            for (Mod m : mods()) if (m.cat.equals(c)) n++;
+            for (Mod m : mods()) if (m.cat.equals(c) && listed(m)) n++;
             t.add(c + " [" + n + "]");
         }
         return t;
@@ -136,7 +143,7 @@ public final class ModsPage extends Page {
     @Override public void build(MenuScreen s, Layout l) {
         List<Widget> cards = new ArrayList<>();
         for (Mod m : vantage.ui.MenuEdits.sort("hud", mods(), x -> x.name))
-            if (shows(m) && !vantage.ui.MenuEdits.gone("hud:" + m.name)) cards.add(new Card(m, s));
+            if (shows(m) && !vantage.ui.MenuEdits.gone("hud:" + m.name) && (m.module == null || m.module.listed())) cards.add(new Card(m, s));
         if (selected == null && !mods().isEmpty()) selected = mods().get(0);
         if (cards.isEmpty()) {
             l.add(new Widgets.Note(() -> "Nothing is on yet."));
@@ -199,11 +206,13 @@ public final class ModsPage extends Page {
             c.g.push();
             c.g.translate(Math.round(dx), Math.round(dy));
             c.g.scale(sc, sc);
+            vantage.ui.MenuEdits.hud(true);
             try {
                 m.draw(c.g, f, true);
             } catch (RuntimeException e) {
                 // a module that needs the game world for its preview: just leave it empty
             } finally {
+                vantage.ui.MenuEdits.hud(false);
                 c.g.pop();
             }
         }
