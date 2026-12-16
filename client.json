@@ -2,7 +2,7 @@
   "locks": {
     "hud.watermark.enabled": false,
     "hud.hitreg.enabled": false,
-    "hud.panel.row.hit_reg": false,
+    "hud.panel.row.hit_reg": true,
     "tweaks.instantMace": false,
     "tweaks.instantAnchor": false
   },
