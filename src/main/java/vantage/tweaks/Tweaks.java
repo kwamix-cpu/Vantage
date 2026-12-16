@@ -60,8 +60,20 @@ public final class Tweaks {
             k.setDown(true);
             return true;
         }
-        if (held) k.setDown(false); // MoveKeys presses it again next tick if you're really holding it
+        // a toggle just turned off: hand the key back as it physically is, the way vanilla does when a menu closes
+        if (held) k.setDown(physicallyDown(k));
         return false;
+    }
+
+    private static boolean physicallyDown(KeyMapping k) {
+        try {
+            if (k.isUnbound()) return false;
+            com.mojang.blaze3d.platform.InputConstants.Key key = com.mojang.blaze3d.platform.InputConstants.getKey(k.saveString());
+            if (key.getType() != com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM || key.getValue() < 0) return false;
+            return com.mojang.blaze3d.platform.InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), key.getValue());
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private static Object connection;
