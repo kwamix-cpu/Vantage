@@ -17,7 +17,10 @@ import java.util.WeakHashMap;
 @Mixin(DisplayRenderer.TextDisplayRenderer.class)
 public abstract class TextDisplayBadgeMixin {
     /** The role each text display's cached lines were built with, so a change rebuilds them. */
-    private static final Map<Display.TextDisplay, Component> vantage$built = new WeakHashMap<>();
+    private static final Map<Display.TextDisplay, Object> vantage$built = new WeakHashMap<>();
+
+    /** What a display's lines were built from: the logo label and the Mod Mode line (null for none). */
+    private record Built(Component label, Component mod) {}
 
     @WrapOperation(method = "extractRenderState(Lnet/minecraft/world/entity/Display$TextDisplay;Lnet/minecraft/client/renderer/entity/state/TextDisplayEntityRenderState;F)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Display$TextDisplay;cacheDisplay(Lnet/minecraft/world/entity/Display$TextDisplay$LineSplitter;)Lnet/minecraft/world/entity/Display$TextDisplay$CachedInfo;"),
@@ -26,27 +29,38 @@ public abstract class TextDisplayBadgeMixin {
                                                          Operation<Display.TextDisplay.CachedInfo> original) {
         Roles.Role role = null;
         String owner = null;
-        Component label = null;
+        Component label = null, mod = null;
         try {
             Display.TextDisplay.TextRenderState st = display.textRenderState();
             Component text = st == null ? null : st.text();
             role = Roles.roleForTag(display, text); // remembered per display, so cheap every frame
             if (role != null) {
                 var p = ServerTags.ownerOf(display, text, text);
-                if (p == null) role = null; else { owner = p.getName().getString(); label = Roles.label(role, p.getUUID()); }
+                if (p == null) role = null;
+                else {
+                    owner = p.getName().getString();
+                    label = Roles.label(role, p.getUUID());
+                    // Mod Mode: its own line on top of the server's tag
+                    mod = vantage.remote.ModMode.tagFor(p);
+                    if (mod != null) vantage.remote.ModMode.markInDisplay(p);
+                }
             }
-            if (vantage$built.get(display) != label) {
+            Built now = label == null ? null : new Built(label, mod);
+            if (!java.util.Objects.equals(vantage$built.get(display), now)) {
                 ((TextDisplayCacheAccessor) display).vantage$setClientDisplayCache(null);
-                if (label == null) vantage$built.remove(display); else vantage$built.put(display, label);
+                if (now == null) vantage$built.remove(display); else vantage$built.put(display, now);
             }
         } catch (Throwable t) {
             vantage.Vantage.LOG.debug("role badge on a text display failed", t);
             role = null;
         }
         if (label == null) return original.call(display, splitter);
-        Component l = label;
+        Component l = label, m = mod;
         String name = owner;
-        return original.call(display, (Display.TextDisplay.LineSplitter) (input, width) ->
-                splitter.split(ServerTags.insert(input, name, l), width));
+        return original.call(display, (Display.TextDisplay.LineSplitter) (input, width) -> {
+            Component text = ServerTags.insert(input, name, l);
+            if (m != null) text = Component.empty().append(m).append("\n").append(text);
+            return splitter.split(text, width);
+        });
     }
 }
