@@ -418,6 +418,15 @@ public final class Prefs {
         public static final ChoiceOption HUD_REFRESH = new ChoiceOption("perf.hudRefresh", "HUD refresh rate",
                 "How often Vantage's HUD is drawn again. It's drawn as one picture, and in between the game just shows that picture, which costs almost nothing",
                 2, "Every frame", "240 a second", "120 a second", "60 a second");
+        // 1.3.6-beta.25: switches for the optimizations that used to be always on
+        public static final BoolOption HUD_PICTURE = new BoolOption("perf.hudPicture", "Draw the HUD as one picture",
+                "Draw Vantage's HUD into one picture at the refresh rate below and show that picture in between. Off draws every element every frame", true);
+        public static final BoolOption HUD_BATCH = new BoolOption("perf.hudBatch", "Batch HUD boxes",
+                "Keep every rounded box Vantage draws in one shared texture, so the game draws them all at once instead of one by one (the idea of GUI batching mods like ImmediatelyFast)", true);
+        public static final BoolOption TEXT_CACHE = new BoolOption("perf.textCache", "Keep HUD text layout",
+                "Remember how each piece of HUD text is laid out instead of working it out again every frame", true);
+        public static final BoolOption NAMETAG_REUSE = new BoolOption("perf.nametagReuse", "Reuse nametag layout",
+                "When a player's nametag hasn't changed, hand the game last frame's copy so it keeps its text layout instead of redoing it", true);
         public static int hudRefreshHz() { return switch (HUD_REFRESH.i()) { case 1 -> 240; case 2 -> 120; case 3 -> 60; default -> 0; }; }
         public static final BoolOption ENTITY_CULL = new BoolOption("perf.entityCull", "Hide far mobs and objects",
                 "Don't draw mobs, dropped items, armour stands and other objects past the distance below. Players and projectiles always show", false);

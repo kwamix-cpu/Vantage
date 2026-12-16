@@ -14,6 +14,7 @@ public final class Gfx {
 
     public void text(Font f, String s, int x, int y, int color, boolean shadow) {
         if (s == null) return;
+        if (!vantage.config.Prefs.Performance.TEXT_CACHE.on()) { raw.text(f, s, x, y, color, shadow); return; }
         net.minecraft.util.FormattedCharSequence seq = visual(s);
         raw.text(f, seq, x, y, color, shadow);
     }

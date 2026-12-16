@@ -68,7 +68,7 @@ public final class Hud {
     private static long lastFrame;
 
     private static void renderModules(Gfx g, Font font, int sw, int sh) {
-        int hz = Prefs.Performance.hudRefreshHz();
+        int hz = Prefs.Performance.HUD_PICTURE.on() ? Prefs.Performance.hudRefreshHz() : 0;
         long now = System.nanoTime(), maxAge = hz <= 0 ? 0 : 1_000_000_000L / hz;
         // after a hitch (a resource reload swaps fonts and textures), nothing from before it is reused
         boolean hitch = now - lastFrame > 100_000_000L;

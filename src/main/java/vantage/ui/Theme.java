@@ -374,7 +374,8 @@ public final class Theme {
     private static Mask mask(int kind, int param, float p, float R, int pad) {
         int r2 = Math.round(R * 2);
         long k = ((long) kind << 60) | ((long) (param & 0xFFFFF) << 40) | ((long) (r2 & 0xFFFFFF) << 16) | (pad & 0xFFFF);
-        int gen = ShapeAtlas.generation();
+        // with HUD batching off (Performance page), only masks in their own texture count
+        int gen = vantage.config.Prefs.Performance.HUD_BATCH.on() ? ShapeAtlas.generation() : -1;
         if (k == lastMaskKey && (lastMask.generation == gen || lastMask.generation == -1)) return lastMask;
         Mask m = MASKS.get(k);
         if (m == null || (m.generation != gen && m.generation != -1)) m = makeMask(k, kind, param, p, R, pad);
@@ -395,7 +396,7 @@ public final class Theme {
                 argb[j * size + i] = (Math.round(a * 255) << 24) | 0xFFFFFF;
             }
         float mid = clamp01(f.at(sdf(box / 2f, box / 2f, box, box, R)));
-        ShapeAtlas.Region at = ShapeAtlas.add(size, size, argb);
+        ShapeAtlas.Region at = vantage.config.Prefs.Performance.HUD_BATCH.on() ? ShapeAtlas.add(size, size, argb) : null;
         if (at != null) {
             m = new Mask(at.id(), at.u(), at.v(), ShapeAtlas.SIZE, ShapeAtlas.SIZE, size, edge, mid >= 0.999f, at.generation());
         } else {
@@ -423,6 +424,7 @@ public final class Theme {
      * frame). It lives in the ShapeAtlas with every other shape, so the HUD's boxes all batch into one draw.
      */
     private static ShapeAtlas.Region exact(int kind, int param, float p, int W, int H, float R, int pad) {
+        if (!vantage.config.Prefs.Performance.HUD_BATCH.on()) return null;   // nine pieces, each mask its own texture
         int w = W + 2 * pad, h = H + 2 * pad;
         if (w <= 0 || h <= 0 || w > ShapeAtlas.MAX_SIDE || h > ShapeAtlas.MAX_SIDE) return null;
         long key = ((long) kind << 62) ^ ((long) (param & 0xFFFF) << 46) ^ ((long) w << 34) ^ ((long) h << 22)
