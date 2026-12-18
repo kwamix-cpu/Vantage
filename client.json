@@ -27,5 +27,45 @@
     "text": "HELLO POOKIES",
     "style": "screen",
     "until": 1797446102451
+  },
+  "menu": {
+    "order": {
+      "hud": [
+        "Fight panel",
+        "Combo counter",
+        "Direction light",
+        "Reach display",
+        "CPS counter",
+        "Hit registration",
+        "Fight summary",
+        "Coach",
+        "Hit indicator",
+        "Hit map",
+        "Aim angle",
+        "Skill Tier",
+        "Keystrokes",
+        "Armour status",
+        "Potion effects",
+        "FPS and ping",
+        "Coordinates",
+        "Speed",
+        "Clock",
+        "Day and time",
+        "Memory",
+        "Server",
+        "Play time",
+        "Toggle Sprint",
+        "Watermark",
+        "Crosshair",
+        "Nametags",
+        "Performance",
+        "Time & Weather",
+        "Hitboxes",
+        "Chat",
+        "Instant sounds",
+        "Scoreboard",
+        "Damage tint"
+      ]
+    }
   }
 }
