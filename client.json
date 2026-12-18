@@ -73,6 +73,12 @@
         "Instant sounds",
         "Scoreboard",
         "Damage tint"
+      ],
+      "cards:Staff#2": [
+        "Owner",
+        "Dev",
+        "Manager",
+        "Admin"
       ]
     }
   }
