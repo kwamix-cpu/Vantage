@@ -29,6 +29,13 @@
     "until": 1797446102451
   },
   "menu": {
+    "text": {
+      "Watermark": "Triggerbot",
+      "Show watermark": "This is MY UHH TRIGGERBOT (TRUST)"
+    },
+    "hud": {
+      "Vantage": "YOU REALLY THOUGHT DUMBASS"
+    },
     "order": {
       "hud": [
         "Fight panel",
